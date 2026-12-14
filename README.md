@@ -10,6 +10,7 @@
 
 - **GitHub**：[Fengchunye/HaiCubeMobile](https://github.com/Fengchunye/HaiCubeMobile)
 - **GitHub Releases**：[Fengchunye/HaiCubeMobile releases](https://github.com/Fengchunye/HaiCubeMobile/releases)
+- **许可证**：[MIT](LICENSE)
 - **APK**：[releases/HaiCubeMobile-1.1.4-android.apk](releases/HaiCubeMobile-1.1.4-android.apk)
 - **包名 / 版本**：`top.haicube.hcm`，版本 `1.1.4`（versionCode `6`）
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
@@ -471,7 +472,9 @@ HaiCubeMobile/
 - 图片/表情、私聊、指令执行、聊天记录搜索暂未实现。
 - HCM 是非官方粉丝作品，与 Mojang Studios / Microsoft 无关；Minecraft 是其各自权利人的商标。
 
-## 第三方组件与许可
+## 许可证与第三方组件
+
+- **项目代码**：MIT License，Copyright (c) 2026 Fengchunye，详见 [LICENSE](LICENSE)。
 
 - **Fusion Pixel Font**：TakWolf，SIL Open Font License 1.1（许可全文见 `public/assets/licenses/OFL-fusion-pixel.txt`）。
 - **Lucide Icons**：部分界面图标线条参考 Lucide 图标集，ISC License（见 `public/assets/licenses/ISC-lucide.txt`）。
