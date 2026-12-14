@@ -18,8 +18,8 @@ android {
         applicationId = "top.haicube.hcm"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.1.4"
+        versionCode = 7
+        versionName = "2.0.0-alpha.1"
         buildConfigField(
             "String",
             "DEFAULT_SERVER_URL",
@@ -76,7 +76,6 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.2.1")
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    implementation("com.squareup.okhttp3:okhttp-sse:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

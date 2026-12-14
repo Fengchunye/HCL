@@ -1,0 +1,561 @@
+package top.haicube.hcm.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import top.haicube.hcm.HcmViewModel
+import top.haicube.hcm.data.MinecraftVersion
+import top.haicube.hcm.data.ModrinthProject
+import top.haicube.hcm.ui.DownloadsUiState
+import top.haicube.hcm.ui.components.HcmCard
+import top.haicube.hcm.ui.components.ScreenHeading
+import top.haicube.hcm.ui.components.TagChip
+
+private enum class DownloadCategory(
+    val label: String,
+    val placeholderText: String? = null,
+    val modrinthType: String? = null,
+) {
+    GAME("游戏"),
+    LOADER(
+        "加载器",
+        "Fabric、Forge、NeoForge 的版本列表与安装会在启动内核移植阶段接入。当前可先在“游戏”页创建原版实例。",
+    ),
+    MOD("模组", modrinthType = "mod"),
+    RESOURCEPACK("材质", modrinthType = "resourcepack"),
+    SHADER("光影", modrinthType = "shader"),
+    MODPACK("整合包", modrinthType = "modpack"),
+}
+
+@Composable
+fun DownloadsScreen(
+    viewModel: HcmViewModel,
+    downloads: DownloadsUiState,
+) {
+    var category by rememberSaveable { mutableStateOf(DownloadCategory.GAME) }
+    var showSnapshots by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val modrinthType = category.modrinthType
+
+    LaunchedEffect(category) {
+        when {
+            category == DownloadCategory.GAME -> viewModel.loadMinecraftVersions()
+            modrinthType != null -> viewModel.searchModrinth(modrinthType, query)
+        }
+    }
+
+    val versions = remember(downloads.versions, showSnapshots) {
+        if (showSnapshots) downloads.versions else downloads.versions.filter { it.type == "release" }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            ScreenHeading(
+                eyebrow = "HCM Launcher",
+                title = "下载",
+                subtitle = "游戏版本、加载器与扩展资源",
+                trailing = {
+                    if (category == DownloadCategory.GAME) {
+                        IconButton(onClick = { viewModel.loadMinecraftVersions(force = true) }) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "刷新版本列表")
+                        }
+                    }
+                },
+            )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DownloadCategory.entries.forEach { item ->
+                    CategoryChip(
+                        label = item.label,
+                        selected = item == category,
+                        onClick = { category = item },
+                    )
+                }
+            }
+        }
+
+        when {
+            category == DownloadCategory.GAME -> {
+                item {
+                    VersionListHeader(
+                        downloads = downloads,
+                        versionCount = versions.size,
+                        showSnapshots = showSnapshots,
+                        onToggleSnapshots = { showSnapshots = !showSnapshots },
+                    )
+                }
+                when {
+                    downloads.loadingVersions && downloads.versions.isEmpty() -> {
+                        item { LoadingCard("正在获取 Minecraft 版本列表…") }
+                    }
+                    downloads.versionsError != null && downloads.versions.isEmpty() -> {
+                        item {
+                            ErrorCard(
+                                message = downloads.versionsError ?: "未知错误",
+                                onRetry = { viewModel.loadMinecraftVersions(force = true) },
+                            )
+                        }
+                    }
+                    versions.isEmpty() -> {
+                        item {
+                            MessageCard("没有可显示的版本。")
+                        }
+                    }
+                    else -> {
+                        items(versions, key = { it.id }) { version ->
+                            VersionCard(
+                                version = version,
+                                onCreate = { viewModel.createInstance(version) },
+                            )
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        text = "游戏版本列表来自 Mojang，当前可创建原版实例；游戏文件安装与启动将在启动内核阶段接入。",
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            modrinthType != null -> {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it.take(80) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            label = { Text("搜索${category.label}") },
+                            placeholder = { Text("例如 Sodium、Iris、Faithful") },
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                viewModel.searchModrinth(modrinthType, query)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            enabled = !downloads.searching,
+                        ) {
+                            Text("搜索")
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        text = "内容来自 Modrinth · 下载文件会保存到系统下载目录 HCM/",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                when {
+                    downloads.searching -> {
+                        item { LoadingCard("正在搜索 Modrinth…") }
+                    }
+                    downloads.searchError != null -> {
+                        item {
+                            ErrorCard(
+                                message = downloads.searchError ?: "未知错误",
+                                onRetry = { viewModel.searchModrinth(modrinthType, query) },
+                            )
+                        }
+                    }
+                    downloads.searchResults.isEmpty() -> {
+                        item {
+                            MessageCard("没有找到相关${category.label}，换个关键词试试。")
+                        }
+                    }
+                    else -> {
+                        items(downloads.searchResults, key = { it.id }) { project ->
+                            ModrinthProjectCard(
+                                project = project,
+                                downloading = downloads.downloadingProjectId == project.id,
+                                progress = downloads.downloadProgress,
+                                onDownload = { viewModel.downloadModrinthProject(project) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                item {
+                    HcmCard(
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                    ) {
+                        Text(
+                            text = category.label,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = category.placeholderText.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        TagChip("下一阶段接入")
+                    }
+                }
+            }
+        }
+
+        if (category == DownloadCategory.LOADER) {
+            item {
+                Text(
+                    text = "加载器、游戏文件安装与启动内核会在后续阶段逐步接入。",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            },
+        ),
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+@Composable
+private fun VersionListHeader(
+    downloads: DownloadsUiState,
+    versionCount: Int,
+    showSnapshots: Boolean,
+    onToggleSnapshots: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "游戏版本",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Text(
+                text = if (downloads.loadingVersions) {
+                    "正在刷新…"
+                } else {
+                    "共 $versionCount 个${if (showSnapshots) "版本" else "正式版"}"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = onToggleSnapshots) {
+            Text(if (showSnapshots) "仅正式版" else "显示快照")
+        }
+    }
+}
+
+@Composable
+private fun VersionCard(
+    version: MinecraftVersion,
+    onCreate: () -> Unit,
+) {
+    HcmCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = version.id,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (version.latest) {
+                        Spacer(Modifier.width(6.dp))
+                        TagChip("最新正式版")
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TagChip(
+                        when (version.type) {
+                            "release" -> "正式版"
+                            "snapshot" -> "快照"
+                            "old_beta" -> "旧测试版"
+                            "old_alpha" -> "旧版"
+                            else -> version.type
+                        },
+                    )
+                    if (version.releaseTime.isNotBlank()) {
+                        Text(
+                            text = version.releaseTime.take(10),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Button(
+                onClick = onCreate,
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("创建实例")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModrinthProjectCard(
+    project: ModrinthProject,
+    downloading: Boolean,
+    progress: Float?,
+    onDownload: () -> Unit,
+) {
+    HcmCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = project.title.take(1).uppercase(),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            ) {
+                Text(
+                    text = project.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${project.author.ifBlank { "未知作者" }} · ${formatCount(project.downloads)} 次下载",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (project.description.isNotBlank()) {
+                    Text(
+                        text = project.description,
+                        modifier = Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = onDownload,
+            enabled = !downloading,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            if (downloading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (progress != null && progress > 0f) {
+                        "下载中… ${(progress * 100).toInt()}%"
+                    } else {
+                        "正在下载…"
+                    },
+                )
+            } else {
+                Text("下载最新文件")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingCard(text: String) {
+    HcmCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageCard(text: String) {
+    HcmCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ErrorCard(
+    message: String,
+    onRetry: () -> Unit,
+) {
+    HcmCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+    ) {
+        Text(
+            text = "加载失败",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        TextButton(onClick = onRetry) {
+            Text("重试")
+        }
+    }
+}
+
+private fun formatCount(count: Long): String {
+    return when {
+        count >= 10_000_000 -> "${count / 1_000_000}M"
+        count >= 1_000_000 -> "${count / 100_000 / 10.0}M"
+        count >= 10_000 -> "${count / 1_000}K"
+        count >= 1_000 -> "${count / 100 / 10.0}K"
+        else -> count.toString()
+    }
+}

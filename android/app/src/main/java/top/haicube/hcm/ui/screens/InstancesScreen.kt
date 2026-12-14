@@ -1,0 +1,440 @@
+package top.haicube.hcm.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import top.haicube.hcm.HcmViewModel
+import top.haicube.hcm.data.GameInstance
+import top.haicube.hcm.data.LauncherStore
+import top.haicube.hcm.data.OfflineAccount
+import top.haicube.hcm.ui.components.HcmCard
+import top.haicube.hcm.ui.components.ScreenHeading
+import top.haicube.hcm.ui.components.TagChip
+
+@Composable
+fun InstancesScreen(
+    viewModel: HcmViewModel,
+    account: OfflineAccount?,
+    instances: List<GameInstance>,
+    onOpenDownloads: () -> Unit,
+) {
+    var showAccountDialog by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<GameInstance?>(null) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(bottom = 26.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            ScreenHeading(
+                eyebrow = "HCM Launcher",
+                title = "实例管理",
+                subtitle = "本地实例与离线账号",
+                trailing = {
+                    IconButton(onClick = onOpenDownloads) {
+                        Icon(Icons.Filled.Add, contentDescription = "去下载页新建实例")
+                    }
+                },
+            )
+        }
+
+        item {
+            AccountCard(
+                account = account,
+                onEdit = { showAccountDialog = true },
+            )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "我的实例",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = if (instances.isEmpty()) {
+                            "还没有创建实例"
+                        } else {
+                            "共 ${instances.size} 个实例"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onOpenDownloads) {
+                    Text("选择版本")
+                }
+            }
+        }
+
+        if (instances.isEmpty()) {
+            item {
+                HcmCard(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(46.dp),
+                            ) {}
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp),
+                        ) {
+                            Text(
+                                text = "创建第一个实例",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "前往下载页选择 Minecraft 版本，即可创建本地实例。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = onOpenDownloads,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("去下载页选择版本")
+                    }
+                }
+            }
+        } else {
+            items(instances, key = { it.id }) { instance ->
+                InstanceCard(
+                    instance = instance,
+                    onLaunch = { viewModel.launchInstance(instance) },
+                    onDelete = { pendingDelete = instance },
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
+            }
+        }
+
+        item {
+            HcmCard(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Text(
+                    text = "启动内核移植中",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "当前阶段先完成实例、账号与下载页面。后续将接入 GPL-3.0 开源启动内核，届时这里的实例会真正启动 Minecraft Java 版。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    if (showAccountDialog) {
+        AccountDialog(
+            account = account,
+            onDismiss = { showAccountDialog = false },
+            onSave = { name ->
+                if (viewModel.setOfflineAccount(name)) {
+                    showAccountDialog = false
+                }
+            },
+        )
+    }
+
+    pendingDelete?.let { instance ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除实例") },
+            text = { Text("确定删除“${instance.name}”吗？实例的本地数据不会被上传。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteInstance(instance.id)
+                        pendingDelete = null
+                    },
+                ) {
+                    Text("删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AccountCard(
+    account: OfflineAccount?,
+    onEdit: () -> Unit,
+) {
+    HcmCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(54.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = account?.name?.take(1)?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp),
+            ) {
+                Text(
+                    text = account?.name ?: "未设置账号",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (account == null) {
+                        "设置离线玩家名后即可继续"
+                    } else {
+                        "离线账号 · ${account.uuid.take(8)}…"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            OutlinedButton(onClick = onEdit) {
+                Text(if (account == null) "设置" else "修改")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TagChip("离线账号")
+            TagChip("微软登录待接入")
+        }
+    }
+}
+
+@Composable
+private fun InstanceCard(
+    instance: GameInstance,
+    onLaunch: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    HcmCard(modifier = modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.size(46.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "MC",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            ) {
+                Text(
+                    text = instance.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Minecraft ${instance.minecraftVersion} · ${instance.loader}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "删除实例",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TagChip(versionTypeLabel(instance.versionType))
+            Spacer(Modifier.width(8.dp))
+            TagChip(instance.loader)
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(onClick = onLaunch) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("启动")
+            }
+        }
+        Text(
+            text = "启动内核移植中，点击启动会提示当前进度。",
+            modifier = Modifier.padding(top = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun AccountDialog(
+    account: OfflineAccount?,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var name by remember { mutableStateOf(account?.name.orEmpty()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("离线账号") },
+        text = {
+            Column {
+                Text(
+                    text = "离线账号只保存在本机，用于后续启动游戏。玩家名最多 16 个字符。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        error = null
+                    },
+                    label = { Text("离线玩家名") },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { message -> { Text(message) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "微软正版登录将在配置 OAuth Client ID 后接入。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (!LauncherStore.isValidOfflineName(name)) {
+                        error = "请输入 1–16 个字符的玩家名，不能包含 <>/\\ 等符号"
+                    } else {
+                        onSave(name)
+                    }
+                },
+            ) {
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        },
+    )
+}
+
+private fun versionTypeLabel(type: String): String {
+    return when (type) {
+        "release" -> "正式版"
+        "snapshot" -> "快照"
+        "old_beta" -> "旧测试版"
+        "old_alpha" -> "旧版"
+        else -> type
+    }
+}

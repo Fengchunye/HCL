@@ -1,8 +1,5 @@
 # /etc/caddy/Caddyfile — 将 hcm.example.com 换成你的域名。
 # Caddy 会自动申请 Let's Encrypt 证书；DNS 的 A/AAAA 记录需要先指向 VPS。
 hcm.example.com {
-    reverse_proxy 127.0.0.1:8787 {
-        # SSE 聊天流不能被缓冲。
-        flush_interval -1
-    }
+    reverse_proxy 127.0.0.1:8787
 }

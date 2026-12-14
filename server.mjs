@@ -3,25 +3,20 @@ import http from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
-import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { APP, LINKS, SERVERS } from './src/config.mjs';
+import { APP } from './src/config.mjs';
 import { ReleaseService } from './src/release.mjs';
-import { StatusService } from './src/status.mjs';
-import { ChatHub, HttpError } from './src/chat.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
 const DEFAULT_PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-
+const MIME_TYPES = new Map([
+  ['.apk', 'application/vnd.android.package-archive'],
+]);
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
-
-const MIME_TYPES = new Map([
-  ['.apk', 'application/vnd.android.package-archive'],
-]);
 
 function readPort(value, fallback) {
   if (value === undefined || value === '') return fallback;
@@ -29,480 +24,123 @@ function readPort(value, fallback) {
   return Number.isInteger(port) && port >= 0 && port <= 65535 ? port : fallback;
 }
 
-function readPositiveInt(value, fallback) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
-}
-
-function readBearer(req) {
-  const header = req.headers.authorization || '';
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  return match ? match[1].trim() : '';
-}
-
-function bridgeRequestToken(req) {
-  return readBearer(req) || String(req.headers['x-bridge-token'] || '').trim();
-}
-
-function clientRequestToken(req) {
-  return readBearer(req) || String(req.headers['x-hcm-token'] || '').trim();
-}
-
-function tokensEqual(actual, expected) {
-  if (!actual || !expected) return false;
-  const a = Buffer.from(actual);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
-
-function clientIp(req) {
-  return req.socket?.remoteAddress || 'unknown';
-}
-
-function createRateLimiter({ windowMs = 10_000, max = 20, minIntervalMs = 350 } = {}) {
-  const buckets = new Map();
-  const timer = setInterval(() => {
-    const cutoff = Date.now() - windowMs * 2;
-    for (const [key, bucket] of buckets) {
-      if (bucket.last < cutoff) buckets.delete(key);
-    }
-  }, Math.max(windowMs, 30_000));
-  timer.unref?.();
-  return {
-    check(key) {
-      const now = Date.now();
-      let bucket = buckets.get(key);
-      if (!bucket || now - bucket.start >= windowMs) {
-        bucket = { start: now, count: 0, last: 0 };
-        buckets.set(key, bucket);
-      }
-      if (bucket.last && now - bucket.last < minIntervalMs) return false;
-      if (bucket.count >= max) return false;
-      bucket.count += 1;
-      bucket.last = now;
-      return true;
-    },
-    stop() {
-      clearInterval(timer);
-    },
-  };
-}
-
-function sendJson(res, statusCode, payload, extraHeaders = {}) {
-  const body = JSON.stringify(payload);
-  res.writeHead(statusCode, {
+function sendJson(res, status, payload, extraHeaders = {}) {
+  const body = Buffer.from(JSON.stringify(payload));
+  res.writeHead(status, {
     ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(body),
+    'Content-Length': body.length,
     'Cache-Control': 'no-store',
     ...extraHeaders,
   });
   res.end(body);
 }
 
-function sendError(res, error, logger) {
-  if (res.headersSent) {
-    try {
-      res.end();
-    } catch {
-      /* ignore */
-    }
-    return;
-  }
-  if (error instanceof HttpError) {
-    sendJson(res, error.status, {
-      error: { code: error.code, message: error.message },
-    });
-    return;
-  }
-  logger?.error?.('[api] unhandled error:', error?.stack || error);
-  sendJson(res, 500, {
-    error: { code: 'INTERNAL_ERROR', message: '服务器内部错误，请稍后再试' },
-  });
-}
-
-function readJsonBody(req, maxBytes = 16 * 1024) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    let settled = false;
-    const chunks = [];
-    const fail = (error) => {
-      if (settled) return;
-      settled = true;
-      reject(error);
-    };
-    req.on('data', (chunk) => {
-      if (settled) return;
-      size += chunk.length;
-      if (size > maxBytes) {
-        fail(new HttpError(413, 'PAYLOAD_TOO_LARGE', '请求内容过大'));
-        req.resume();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      if (settled) return;
-      settled = true;
-      if (size === 0) {
-        resolve({});
-        return;
-      }
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      } catch {
-        reject(new HttpError(400, 'INVALID_JSON', '无法解析 JSON 请求'));
-      }
-    });
-    req.on('error', (error) => fail(error));
-  });
-}
-
 function requireMethod(req, allowed) {
-  if (!allowed.includes(req.method || 'GET')) {
-    throw new HttpError(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
+  const method = req.method || 'GET';
+  if (!allowed.includes(method)) {
+    const error = new Error('Method Not Allowed');
+    error.status = 405;
+    error.code = 'METHOD_NOT_ALLOWED';
+    throw error;
   }
 }
 
-function parseSince(value) {
-  const n = Number(value);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+function sendError(res, error) {
+  const status = Number(error?.status) || 500;
+  sendJson(res, status, {
+    error: {
+      code: error?.code || (status === 404 ? 'NOT_FOUND' : 'INTERNAL_ERROR'),
+      message: status === 500 ? '服务器内部错误' : (error?.message || '请求失败'),
+    },
+  });
 }
 
-function sendEvent(res, event, data, id) {
-  let chunk = '';
-  if (id) chunk += `id: ${id}\n`;
-  chunk += `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+async function serveDownload(req, res, url, publicDir) {
+  const method = req.method || 'GET';
+  if (method !== 'GET' && method !== 'HEAD') {
+    sendJson(res, 405, {
+      error: { code: 'METHOD_NOT_ALLOWED', message: '不支持的请求方法' },
+    });
+    return;
+  }
+  let pathname;
   try {
-    res.write(chunk);
+    pathname = decodeURIComponent(url.pathname);
   } catch {
-    /* the close handler will clean up */
+    sendJson(res, 400, {
+      error: { code: 'BAD_REQUEST', message: '请求路径无效' },
+    });
+    return;
   }
+  if (pathname.includes('\0') || !pathname.startsWith('/downloads/')) {
+    sendJson(res, 404, {
+      error: { code: 'NOT_FOUND', message: '文件不存在' },
+    });
+    return;
+  }
+
+  const downloadsDir = path.join(publicDir, 'downloads');
+  const relative = pathname.slice('/downloads/'.length);
+  if (!relative) {
+    sendJson(res, 404, { error: { code: 'NOT_FOUND', message: '文件不存在' } });
+    return;
+  }
+  const filePath = path.resolve(downloadsDir, relative);
+  if (!filePath.startsWith(downloadsDir + path.sep)) {
+    sendJson(res, 404, { error: { code: 'NOT_FOUND', message: '文件不存在' } });
+    return;
+  }
+
+  let stats;
+  try {
+    stats = statSync(filePath);
+  } catch {
+    sendJson(res, 404, { error: { code: 'NOT_FOUND', message: '文件不存在' } });
+    return;
+  }
+  if (!stats.isFile()) {
+    sendJson(res, 404, { error: { code: 'NOT_FOUND', message: '文件不存在' } });
+    return;
+  }
+
+  const contentType = MIME_TYPES.get(path.extname(filePath).toLowerCase()) || 'application/octet-stream';
+  const etag = `W/"${stats.size.toString(16)}-${Math.floor(stats.mtimeMs).toString(16)}"`;
+  const headers = {
+    ...SECURITY_HEADERS,
+    'Content-Type': contentType,
+    'Cache-Control': 'no-cache',
+    ETag: etag,
+  };
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  headers['Content-Length'] = stats.size;
+  res.writeHead(200, headers);
+  if (method === 'HEAD') {
+    res.end();
+    return;
+  }
+  const stream = createReadStream(filePath);
+  stream.on('error', () => {
+    try { res.destroy(); } catch { /* ignore */ }
+  });
+  stream.pipe(res);
 }
 
 export function createHcmServer({
   env = process.env,
-  logger = console,
   publicDir = DEFAULT_PUBLIC_DIR,
-  chatHub = null,
-  statusService = null,
   releaseService = null,
+  logger = console,
 } = {}) {
-  const host = env.HOST || '127.0.0.1';
+  const host = String(env.HOST || '127.0.0.1');
   const port = readPort(env.PORT, 8787);
-  const chatMode = String(env.HCM_CHAT_MODE || 'demo').toLowerCase() === 'bridge'
-    ? 'bridge'
-    : 'demo';
-  const bridgeToken = String(env.HCM_CHAT_BRIDGE_TOKEN || '');
-  const outboundUrl = String(env.HCM_CHAT_OUTBOUND_URL || '');
-  const clientToken = String(env.HCM_CLIENT_TOKEN || '');
-  const rateLimitEnabled = env.HCM_RATE_LIMIT !== 'off';
-  const ttlMs = readPositiveInt(env.HCM_STATUS_TTL_MS, 25_000);
-  const dataDir = path.resolve(ROOT_DIR, env.HCM_DATA_DIR || 'data');
-
-  if (chatMode === 'bridge' && !chatHub && (!bridgeToken || !outboundUrl)) {
-    throw new Error(
-      'Bridge mode needs HCM_CHAT_BRIDGE_TOKEN and HCM_CHAT_OUTBOUND_URL. '
-      + 'See .env.example, or leave HCM_CHAT_MODE=demo.',
-    );
-  }
-
-  const hub = chatHub || new ChatHub({
-    mode: chatMode,
-    outboundUrl,
-    bridgeToken,
-    historyFile: chatMode === 'bridge' ? path.join(dataDir, 'chat-history.json') : null,
-    logger,
-  });
-  const status = statusService || new StatusService({ ttlMs, logger });
-  const release = releaseService || new ReleaseService({
-    publicDir,
-    logger,
-  });
-  const limiter = rateLimitEnabled ? createRateLimiter() : null;
-  const sseClients = new Set();
-
-  function requireClientWrite(req) {
-    if (!clientToken) return;
-    if (!tokensEqual(clientRequestToken(req), clientToken)) {
-      throw new HttpError(401, 'UNAUTHORIZED', '需要填写正确的服务访问令牌');
-    }
-  }
-
-  function requireBridge(req) {
-    if (!bridgeToken) {
-      throw new HttpError(503, 'BRIDGE_NOT_CONFIGURED', '聊天桥尚未配置共享令牌');
-    }
-    if (!tokensEqual(bridgeRequestToken(req), bridgeToken)) {
-      throw new HttpError(401, 'UNAUTHORIZED', '聊天桥令牌不正确');
-    }
-  }
-
-  function handleChatStream(req, res, url) {
-    res.writeHead(200, {
-      ...SECURITY_HEADERS,
-      'Content-Type': 'text/event-stream; charset=utf-8',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-      'X-Accel-Buffering': 'no',
-    });
-    res.write('retry: 3000\n\n');
-
-    let after = parseSince(url.searchParams.get('after'));
-    let instance = url.searchParams.get('instance') || null;
-    const lastEventId = req.headers['last-event-id'];
-
-    if (lastEventId) {
-      const separator = String(lastEventId).lastIndexOf(':');
-      if (separator > 0) {
-        const eventInstance = String(lastEventId).slice(0, separator);
-        const eventSeq = Number(String(lastEventId).slice(separator + 1));
-        if (Number.isInteger(eventSeq) && eventSeq >= 0) {
-          after = eventSeq;
-          instance = eventInstance;
-        }
-      }
-    }
-
-    if (instance && instance !== hub.instanceId) {
-      sendEvent(res, 'reset', hub.getSnapshot());
-    } else {
-      for (const message of hub.messagesAfter(after)) {
-        sendEvent(res, 'message', message, message.id);
-      }
-    }
-    sendEvent(res, 'ready', {
-      status: hub.getStatus(),
-      cursor: hub.seq,
-    });
-
-    const unsubscribe = hub.subscribe((event) => {
-      if (event.type === 'message') {
-        sendEvent(res, 'message', event.message, event.message.id);
-      } else if (event.type === 'status') {
-        sendEvent(res, 'status', event.status);
-      }
-    });
-
-    const ping = setInterval(() => {
-      try {
-        res.write(': ping\n\n');
-      } catch {
-        /* ignore */
-      }
-    }, 20_000);
-    ping.unref?.();
-
-    const client = { res };
-    sseClients.add(client);
-    const cleanup = () => {
-      clearInterval(ping);
-      unsubscribe();
-      sseClients.delete(client);
-    };
-    req.on('close', cleanup);
-    res.on('close', cleanup);
-    res.on('error', cleanup);
-  }
-
-  async function handleApi(req, res, url) {
-    const method = req.method || 'GET';
-    const pathname = url.pathname;
-
-    if (pathname === '/api/health') {
-      requireMethod(req, ['GET']);
-      sendJson(res, 200, {
-        ok: true,
-        app: { ...APP },
-        uptimeSeconds: Math.round(process.uptime()),
-      });
-      return true;
-    }
-
-    if (pathname === '/api/meta') {
-      requireMethod(req, ['GET']);
-      sendJson(res, 200, {
-        app: { ...APP },
-        links: LINKS,
-        chat: {
-          ...hub.getStatus(),
-          clientTokenRequired: Boolean(clientToken),
-        },
-      });
-      return true;
-    }
-
-    if (pathname === '/api/app/android') {
-      requireMethod(req, ['GET']);
-      const androidRelease = release.getAndroid();
-      if (!androidRelease) {
-        throw new HttpError(404, 'ANDROID_RELEASE_NOT_FOUND', '尚无 Android 安装包发布');
-      }
-      sendJson(res, 200, androidRelease);
-      return true;
-    }
-
-    if (pathname === '/api/status') {
-      requireMethod(req, ['GET']);
-      const force = ['1', 'true', 'yes'].includes(
-        String(url.searchParams.get('refresh') || '').toLowerCase(),
-      );
-      const result = await status.get({ force });
-      sendJson(res, 200, result);
-      return true;
-    }
-
-    if (pathname === '/api/chat/messages') {
-      if (method === 'GET') {
-        const after = parseSince(url.searchParams.get('after'));
-        sendJson(res, 200, hub.getSnapshot({ after }));
-        return true;
-      }
-      if (method === 'POST') {
-        requireClientWrite(req);
-        if (limiter && !limiter.check(clientIp(req))) {
-          throw new HttpError(429, 'RATE_LIMITED', '发送太快了，请稍等几秒再试');
-        }
-        const body = await readJsonBody(req);
-        const result = await hub.addClientMessage({
-          text: body?.text,
-          player: body?.player,
-          clientId: body?.clientId,
-        });
-        sendJson(res, 201, { ok: true, ...result });
-        return true;
-      }
-      requireMethod(req, ['GET', 'POST']);
-    }
-
-    if (pathname === '/api/chat/stream') {
-      requireMethod(req, ['GET']);
-      handleChatStream(req, res, url);
-      return true;
-    }
-
-    if (pathname === '/api/chat/status') {
-      requireMethod(req, ['GET']);
-      sendJson(res, 200, hub.getStatus());
-      return true;
-    }
-
-    if (pathname === '/api/chat/heartbeat') {
-      requireMethod(req, ['POST']);
-      requireBridge(req);
-      await readJsonBody(req);
-      const result = hub.heartbeat();
-      sendJson(res, 200, result);
-      return true;
-    }
-
-    if (pathname === '/api/chat/ingest') {
-      requireMethod(req, ['POST']);
-      requireBridge(req);
-      const body = await readJsonBody(req);
-      const result = hub.ingest(body);
-      sendJson(res, 201, { ok: true, ...result });
-      return true;
-    }
-
-    if (pathname.startsWith('/api/')) {
-      throw new HttpError(404, 'NOT_FOUND', '接口不存在');
-    }
-    return false;
-  }
-
-  async function serveStatic(req, res, url) {
-    const method = req.method || 'GET';
-    if (method !== 'GET' && method !== 'HEAD') {
-      sendJson(res, 405, {
-        error: { code: 'METHOD_NOT_ALLOWED', message: '不支持的请求方法' },
-      });
-      return;
-    }
-    let pathname;
-    try {
-      pathname = decodeURIComponent(url.pathname);
-    } catch {
-      sendJson(res, 400, {
-        error: { code: 'BAD_REQUEST', message: '请求路径无效' },
-      });
-      return;
-    }
-    if (pathname.includes('\0')) {
-      sendJson(res, 400, {
-        error: { code: 'BAD_REQUEST', message: '请求路径无效' },
-      });
-      return;
-    }
-    if (!pathname.startsWith('/downloads/')) {
-      sendJson(res, 404, {
-        error: { code: 'NOT_FOUND', message: '文件不存在' },
-      });
-      return;
-    }
-
-    const downloadsDir = path.join(publicDir, 'downloads');
-    const relative = pathname.slice('/downloads/'.length);
-    let filePath = path.resolve(downloadsDir, relative);
-    if (filePath !== downloadsDir && !filePath.startsWith(downloadsDir + path.sep)) {
-      sendJson(res, 404, {
-        error: { code: 'NOT_FOUND', message: '文件不存在' },
-      });
-      return;
-    }
-
-    let fileStats;
-    try {
-      fileStats = statSync(filePath);
-    } catch {
-      sendJson(res, 404, {
-        error: { code: 'NOT_FOUND', message: '文件不存在' },
-      });
-      return;
-    }
-    if (!fileStats.isFile()) {
-      sendJson(res, 404, {
-        error: { code: 'NOT_FOUND', message: '文件不存在' },
-      });
-      return;
-    }
-
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES.get(ext) || 'application/octet-stream';
-    const etag = `W/"${fileStats.size.toString(16)}-${Math.floor(fileStats.mtimeMs).toString(16)}"`;
-    const headers = {
-      ...SECURITY_HEADERS,
-      'Content-Type': contentType,
-      'Cache-Control': 'no-cache',
-      ETag: etag,
-    };
-
-    if (req.headers['if-none-match'] === etag) {
-      res.writeHead(304, { ...headers, ETag: etag });
-      res.end();
-      return;
-    }
-
-    headers['Content-Length'] = fileStats.size;
-    res.writeHead(200, headers);
-    if (method === 'HEAD') {
-      res.end();
-      return;
-    }
-    const stream = createReadStream(filePath);
-    stream.on('error', () => {
-      try {
-        res.destroy();
-      } catch {
-        /* ignore */
-      }
-    });
-    stream.pipe(res);
-  }
+  const release = releaseService || new ReleaseService({ publicDir, logger });
 
   const server = http.createServer(async (req, res) => {
-    const startedAt = Date.now();
     let url;
     try {
       url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -512,37 +150,58 @@ export function createHcmServer({
       });
       return;
     }
+
     try {
       if (url.pathname.startsWith('/api/')) {
-        const handled = await handleApi(req, res, url);
-        if (!handled) {
-          throw new HttpError(404, 'NOT_FOUND', '接口不存在');
+        if (url.pathname === '/api/health') {
+          requireMethod(req, ['GET']);
+          sendJson(res, 200, {
+            ok: true,
+            app: { ...APP },
+            uptimeSeconds: Math.round(process.uptime()),
+          });
+          return;
         }
-        if (url.pathname !== '/api/chat/stream') {
-          logger?.info?.(
-            `[api] ${req.method} ${url.pathname} ${res.statusCode} ${Date.now() - startedAt}ms`,
-          );
+        if (url.pathname === '/api/app/android') {
+          requireMethod(req, ['GET']);
+          const androidRelease = release.getAndroid();
+          if (!androidRelease) {
+            sendJson(res, 404, {
+              error: { code: 'NOT_FOUND', message: '尚未发布 Android 版本' },
+            });
+            return;
+          }
+          sendJson(res, 200, androidRelease);
+          return;
         }
-      } else if (url.pathname === '/') {
-        if (req.method !== 'GET') {
-          throw new HttpError(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
-        }
+        sendJson(res, 404, {
+          error: { code: 'NOT_FOUND', message: '接口不存在' },
+        });
+        return;
+      }
+
+      if (url.pathname === '/') {
+        requireMethod(req, ['GET']);
         sendJson(res, 200, {
-          service: 'HaiCubeMobile API',
+          service: 'HaiCubeMobile Update API',
           name: APP.name,
           version: APP.version,
           androidRelease: '/api/app/android',
           health: '/api/health',
         });
-      } else if (url.pathname.startsWith('/downloads/')) {
-        await serveStatic(req, res, url);
-      } else {
-        sendJson(res, 404, {
-          error: { code: 'NOT_FOUND', message: '资源不存在' },
-        });
+        return;
       }
+
+      if (url.pathname.startsWith('/downloads/')) {
+        await serveDownload(req, res, url, publicDir);
+        return;
+      }
+
+      sendJson(res, 404, {
+        error: { code: 'NOT_FOUND', message: '资源不存在' },
+      });
     } catch (error) {
-      sendError(res, error, logger);
+      sendError(res, error);
     }
   });
 
@@ -550,21 +209,7 @@ export function createHcmServer({
     if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
   });
 
-  let closed = false;
   async function close() {
-    if (closed) return;
-    closed = true;
-    limiter?.stop();
-    hub.close();
-    for (const client of sseClients) {
-      try {
-        client.res.end();
-        client.res.destroy();
-      } catch {
-        /* ignore */
-      }
-    }
-    sseClients.clear();
     await new Promise((resolve) => {
       if (!server.listening) {
         resolve();
@@ -575,28 +220,11 @@ export function createHcmServer({
     });
   }
 
-  server.on('close', () => {
-      if (!closed) {
-        closed = true;
-        limiter?.stop();
-        hub.close();
-    }
-  });
-
   return {
     server,
-    hub,
-    statusService: status,
     releaseService: release,
     close,
-    config: {
-      host,
-      port,
-      publicDir,
-      chatMode,
-      bridgeConfigured: chatMode === 'bridge',
-      clientTokenRequired: Boolean(clientToken),
-    },
+    config: { host, port, publicDir },
   };
 }
 
@@ -641,23 +269,14 @@ async function start() {
   });
 
   server.listen(config.port, config.host, () => {
-    const shownHost = config.host === '0.0.0.0' || config.host === '::'
-      ? '127.0.0.1'
-      : config.host;
-    const localUrl = `http://${shownHost}:${config.port}`;
+    const shownHost = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host;
     console.log('');
-    console.log(`HaiCubeMobile (HCM) API v${APP.version}`);
-    console.log(`Local:    ${localUrl}`);
+    console.log(`HaiCubeMobile (HCM) Update API v${APP.version}`);
+    console.log(`Local:    http://${shownHost}:${config.port}`);
     if (config.host === '0.0.0.0' || config.host === '::') {
       for (const url of lanUrls(config.port)) console.log(`LAN:      ${url}`);
     }
-    console.log(`Chat:     ${config.chatMode}${config.chatMode === 'demo' ? ' (simulated messages)' : ''}`);
-    if (config.chatMode === 'demo') {
-      console.log('Tip:      set HCM_CHAT_MODE=bridge in .env to connect real game chat.');
-    }
-    if (!instance.config.clientTokenRequired) {
-      console.log('Note:     HCM_CLIENT_TOKEN is empty; chat posting is open to anyone who can reach this server.');
-    }
+    console.log('Scope:    Android update manifest and APK downloads only');
     console.log('');
   });
 
@@ -682,5 +301,3 @@ const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).h
 if (isMain) {
   start();
 }
-
-export { SERVERS };

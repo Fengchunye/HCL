@@ -3,28 +3,23 @@ package top.haicube.hcm.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Dns
-import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -42,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,34 +44,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.haicube.hcm.BuildConfig
 import top.haicube.hcm.HcmViewModel
 import top.haicube.hcm.ui.components.HcmLogo
-import top.haicube.hcm.ui.screens.ChatScreen
-import top.haicube.hcm.ui.screens.HelpScreen
-import top.haicube.hcm.ui.screens.OnboardingScreen
+import top.haicube.hcm.ui.screens.DownloadsScreen
+import top.haicube.hcm.ui.screens.InstancesScreen
 import top.haicube.hcm.ui.screens.SettingsScreen
-import top.haicube.hcm.ui.screens.StatusScreen
 
 private data class DockItem(
     val tab: HcmTab,
-    val label: String,
     val icon: ImageVector,
 )
 
 private val DOCK_ITEMS = listOf(
-    DockItem(HcmTab.STATUS, "状态", Icons.Filled.Dns),
-    DockItem(HcmTab.CHAT, "聊天", Icons.Filled.Forum),
-    DockItem(HcmTab.HELP, "帮助", Icons.AutoMirrored.Filled.MenuBook),
-    DockItem(HcmTab.SETTINGS, "设置", Icons.Filled.Tune),
+    DockItem(HcmTab.INSTANCES, Icons.Filled.Home),
+    DockItem(HcmTab.DOWNLOADS, Icons.Filled.Download),
+    DockItem(HcmTab.SETTINGS, Icons.Filled.Tune),
 )
 
 @Composable
@@ -90,203 +77,152 @@ fun HcmApp(viewModel: HcmViewModel) {
 @Composable
 private fun HcmAppContent(viewModel: HcmViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val meta by viewModel.meta.collectAsStateWithLifecycle()
-    val status by viewModel.status.collectAsStateWithLifecycle()
-    val chat by viewModel.chat.collectAsStateWithLifecycle()
+    val account by viewModel.account.collectAsStateWithLifecycle()
+    val instances by viewModel.instances.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var currentTab by rememberSaveable { mutableStateOf(HcmTab.STATUS) }
+    var currentTab by rememberSaveable { mutableStateOf(HcmTab.INSTANCES) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
     }
-    LaunchedEffect(currentTab) {
-        viewModel.setChatVisible(currentTab == HcmTab.CHAT)
-    }
-
-    val density = LocalDensity.current
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val onboarding = settings.loaded && settings.serverUrl.isBlank()
-    val showDock = settings.loaded && !onboarding && !imeVisible
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        when {
-            !settings.loaded -> SplashScreen()
-            onboarding -> OnboardingScreen(viewModel)
-            else -> {
-                Column(Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    ) {
-                        when (currentTab) {
-                            HcmTab.STATUS -> StatusScreen(
-                                viewModel = viewModel,
-                                state = status,
-                                meta = meta,
-                                refreshSeconds = settings.refreshSeconds,
-                            )
-                            HcmTab.CHAT -> key(settings.serverUrl) {
-                                ChatScreen(
-                                    viewModel = viewModel,
-                                    state = chat,
-                                    meta = meta,
-                                    settings = settings,
-                                )
-                            }
-                            HcmTab.HELP -> HelpScreen(onNotify = viewModel::notifyUser)
-                            HcmTab.SETTINGS -> SettingsScreen(
-                                viewModel = viewModel,
-                                settings = settings,
-                                update = update,
-                                meta = meta,
-                                onOpenHelp = { currentTab = HcmTab.HELP },
-                            )
-                        }
-                    }
-                    if (showDock) {
-                        BottomDock(
-                            selected = currentTab,
-                            unread = chat.unread,
-                            onSelect = { currentTab = it },
+        if (!settings.loaded) {
+            SplashScreen()
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    when (currentTab) {
+                        HcmTab.INSTANCES -> InstancesScreen(
+                            viewModel = viewModel,
+                            account = account,
+                            instances = instances,
+                            onOpenDownloads = { currentTab = HcmTab.DOWNLOADS },
+                        )
+                        HcmTab.DOWNLOADS -> DownloadsScreen(
+                            viewModel = viewModel,
+                            downloads = downloads,
+                        )
+                        HcmTab.SETTINGS -> SettingsScreen(
+                            viewModel = viewModel,
+                            settings = settings,
+                            update = update,
                         )
                     }
                 }
+                BottomDock(
+                    selected = currentTab,
+                    onSelect = { currentTab = it },
+                )
             }
         }
 
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = if (showDock) {
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 100.dp)
-            } else {
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-            },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 84.dp),
         )
 
-        if (settings.loaded && !onboarding && update.latest != null && update.showDialog) {
-            UpdateDialog(viewModel = viewModel, update = update)
+        if (update.dialogVisible) {
+            UpdateDialog(viewModel, update)
         }
     }
 }
 
 @Composable
 private fun SplashScreen() {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentAlignment = Alignment.Center,
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            HcmLogo(70.dp)
-            Spacer(Modifier.height(18.dp))
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-        }
+        HcmLogo(76.dp)
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "HaiCubeMobile",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.ExtraBold,
+        )
+        Spacer(Modifier.height(14.dp))
+        CircularProgressIndicator(Modifier.size(24.dp))
     }
 }
 
 @Composable
 private fun BottomDock(
     selected: HcmTab,
-    unread: Int,
     onSelect: (HcmTab) -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        ),
+        shadowElevation = 8.dp,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(30.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
-            border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            ),
-            shadowElevation = 12.dp,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DOCK_ITEMS.forEach { item ->
-                    val isSelected = selected == item.tab
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(24.dp))
-                            .clickable { onSelect(item.tab) }
-                            .background(
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            .padding(vertical = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(21.dp),
-                            )
-                            if (item.tab == HcmTab.CHAT && unread > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 9.dp, y = (-7).dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.error)
-                                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = if (unread > 99) "99+" else unread.toString(),
-                                        color = MaterialTheme.colorScheme.onError,
-                                        fontSize = 8.5.sp,
-                                        lineHeight = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            text = item.label,
-                            modifier = Modifier.padding(top = 2.dp),
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
+            DOCK_ITEMS.forEach { item ->
+                val isSelected = selected == item.tab
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable { onSelect(item.tab) }
+                        .background(
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                MaterialTheme.colorScheme.surfaceContainerLow
                             },
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         )
-                    }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.tab.label,
+                        modifier = Modifier.size(22.dp),
+                        tint = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Text(
+                        text = item.tab.label,
+                        modifier = Modifier.padding(top = 2.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    )
                 }
             }
         }

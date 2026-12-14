@@ -1,53 +1,39 @@
 package top.haicube.hcm.ui
 
 import top.haicube.hcm.data.AndroidRelease
-import top.haicube.hcm.data.ChatMessage
-import top.haicube.hcm.data.ChatStatus
-import top.haicube.hcm.data.StatusSnapshot
+import top.haicube.hcm.data.MinecraftVersion
+import top.haicube.hcm.data.ModrinthProject
 
-enum class HcmTab {
-    STATUS,
-    CHAT,
-    HELP,
-    SETTINGS,
+enum class HcmTab(
+    val label: String,
+    val eyebrow: String,
+) {
+    INSTANCES("首页", "INSTANCES"),
+    DOWNLOADS("下载", "DOWNLOADS"),
+    SETTINGS("设置", "SETTINGS"),
 }
-
-data class StatusUiState(
-    val snapshot: StatusSnapshot? = null,
-    val refreshing: Boolean = false,
-    val error: String? = null,
-    val lastLoadedAt: Long = 0L,
-)
-
-enum class ChatConnection {
-    IDLE,
-    CONNECTING,
-    CONNECTED,
-    RECONNECTING,
-    OFFLINE,
-}
-
-data class ChatUiState(
-    val messages: List<ChatMessage> = emptyList(),
-    val status: ChatStatus? = null,
-    val connection: ChatConnection = ChatConnection.IDLE,
-    val loadError: String? = null,
-    val draft: String = "",
-    val sending: Boolean = false,
-    val sendError: String? = null,
-    val unread: Int = 0,
-    val instanceId: String? = null,
-    val cursor: Int = 0,
-    val initialLoading: Boolean = true,
-)
 
 data class UpdateUiState(
     val checking: Boolean = false,
     val latest: AndroidRelease? = null,
-    val showDialog: Boolean = false,
-    val error: String? = null,
+    val available: Boolean = false,
+    val dialogVisible: Boolean = false,
     val downloading: Boolean = false,
     val progress: Float = 0f,
     val downloadedFile: String? = null,
-    val lastCheckedAt: Long = 0L,
+    val error: String? = null,
+)
+
+data class DownloadsUiState(
+    val versions: List<MinecraftVersion> = emptyList(),
+    val loadingVersions: Boolean = false,
+    val versionsLoaded: Boolean = false,
+    val versionsError: String? = null,
+    val searchResults: List<ModrinthProject> = emptyList(),
+    val searching: Boolean = false,
+    val searchError: String? = null,
+    val searchedType: String = "",
+    val searchedQuery: String = "",
+    val downloadingProjectId: String? = null,
+    val downloadProgress: Float? = null,
 )
