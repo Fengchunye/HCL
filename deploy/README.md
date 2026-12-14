@@ -1,9 +1,9 @@
 # 部署到 VPS
 
-目标：在一台 Ubuntu/Debian VPS 上运行 HCM 服务端，通过 Caddy 提供 HTTPS，供 Android 原生客户端和 PWA 使用。
+目标：在一台 Ubuntu/Debian VPS 上运行 HCM 服务端，通过 Caddy 提供 HTTPS，供 Android 原生客户端使用。HCM 现在只有 API、SSE 与 APK 下载，不再提供网页界面。
 
 ```
-Android / PWA ──HTTPS──► Caddy :443 ──► HCM Node :8787（仅本机）
+Android 客户端 ──HTTPS──► Caddy :443 ──► HCM Node :8787（仅本机）
                                               │
                 ProxyChat-HCM ◄──HTTP POST────┘  (HCM 出站)
                 ProxyChat-HCM ──HTTPS POST /api/chat/ingest──► HCM
@@ -17,8 +17,8 @@ HCM 本身很轻（一个 Node 进程，几百 MB 内存以内）；如果 Veloc
 
 - 在宝塔的 Nginx vhost 目录新增 `/www/server/panel/vhost/nginx/hcm.fengchunye.top.conf`，其中 HTTP 80 负责 ACME challenge 和跳转 HTTPS，HTTPS 443 反向代理到 `127.0.0.1:8787`，SSE 路径关闭缓冲。
 - 用 certbot webroot（`/www/wwwroot/acme`）申请 `hcm.fengchunye.top` 的 Let's Encrypt 证书，证书在 `/etc/letsencrypt/live/hcm.fengchunye.top/`，续期 hook 会 reload 宝塔 Nginx。
-- HCM Node 通过 systemd 运行在 `/opt/hcm`，`.env` 中 `HOST=127.0.0.1`、`HCM_URL=https://hcm.fengchunye.top`；UFW 不再放行 8787。
-- 对外地址：`https://hcm.fengchunye.top`。
+- HCM Node 通过 systemd 运行在 `/opt/hcm`，`.env` 中 `HOST=127.0.0.1`；UFW 不再放行 8787。
+- 对外地址：`https://hcm.fengchunye.top`（Android API；根路径只返回 API 信息 JSON）。
 
 ## 需要的条件
 
@@ -84,9 +84,7 @@ sudo chmod 600 .env
 
 - `HCM_CHAT_BRIDGE_TOKEN`：与 ProxyChat 插件 `[hcm] token` 一致。
 - `HCM_CHAT_OUTBOUND_URL`：先确认 ProxyChat 插件所在位置（见下文）。
-- 建议设置 `HCM_CLIENT_TOKEN`，否则任何能访问网站的人都可以发送聊天。
-- 设置 `HCM_ADMIN_TOKEN`，用于管理公告和 PWA 更新推送。
-- `HCM_VAPID_SUBJECT` 改成你的邮箱。
+- 建议设置 `HCM_CLIENT_TOKEN`，否则任何能访问该服务的人都可以发送聊天。
 
 > 如果还没配置好 ProxyChat，可以先把 `HCM_CHAT_MODE=demo` 启动服务，验证状态页和 Android 客户端连接，再接聊天桥。切到 `bridge` 必须提供桥令牌和出站地址。
 
@@ -144,7 +142,7 @@ PORT=8787
 
 同时放行防火墙 `8787/tcp`，客户端服务器地址填 `http://VPS_IP:8787`。这只适合临时验证；当前 VPS 最终采用的是在现有 Nginx 上新增 `hcm.fengchunye.top` 站点，不开放 8787。
 
-注意：这是明文 HTTP，并非常规生产方案；Android 原生端可以工作，但 PWA 的 Service Worker、离线安装和 Web Push 在非 HTTPS 来源下不可用。建议之后为 HCM 配置独立（子）域名 + HTTPS，再通过重新构建 APK 的 `hcmDefaultServerUrl` 把默认地址换成域名。
+注意：这是明文 HTTP，并非常规生产方案。建议为 HCM 配置独立（子）域名 + HTTPS，再通过重新构建 APK 的 `hcmDefaultServerUrl` 把默认地址换成域名。
 
 ## 6. ProxyChat-HCM 接入
 
@@ -201,16 +199,7 @@ sudo -u hcm npm run publish:android -- \
 - 也可以在本机运行 `publish:android` 后，把 `public/android-release.json` 和 `public/downloads/` 同步到 VPS。
 - 命令会校验 APK 并计算 SHA-256，客户端下载后会再次校验该值。
 
-## 8. PWA 热更新与 Web Push（可选）
-
-```bash
-cd /opt/hcm
-sudo -u hcm npm run publish:update -- --version 1.2.0 --notes "更新说明"
-```
-
-如果 `.env` 配置了 `HCM_ADMIN_TOKEN`，脚本会自动调用 `POST /api/admin/announce` 给已订阅的 PWA 发送 Web Push。Android 原生端不使用 VAPID/Web Push；它通过 `/api/app/android` 检查更新，并由 WorkManager 定时检查后在后台发系统通知。
-
-## 9. 防火墙、备份和排障
+## 8. 防火墙、备份和排障
 
 UFW 示例（如果使用 UFW）：
 
@@ -237,10 +226,10 @@ curl -v https://hcm.example.com/api/health
 
 - `/opt/hcm/.env`
 - 项目里的 `public/android-release.json`、`public/downloads/`
-- `/var/lib/hcm/`（VAPID 密钥、Web Push 订阅、bridge 聊天历史）
+- `/var/lib/hcm/`（bridge 聊天历史）
 
-不要把 `.env`、`data/`、VAPID 私钥提交到 Git 或发送到聊天里。
+不要把 `.env`、`data/` 提交到 Git 或发送到聊天里。
 
 ## 关于真正的即时推送
 
-Android 原生端当前是 **WorkManager 约 6 小时一次的后台检查 + 本地系统通知**，不是服务器实时推送。若要做到“发布后马上弹通知”，需要再接入 FCM：在 Firebase 创建 Android 应用、放入 `google-services.json`、在 App 中集成 Firebase Messaging，并由 VPS 端用 FCM HTTP v1 API 发送。这部分尚未包含在当前版本里；Web Push（VAPID）只用于 PWA。
+Android 原生端当前是 **WorkManager 约 6 小时一次的后台检查 + 本地系统通知**，不是服务器实时推送。若要做到“发布后马上弹通知”，需要再接入 FCM：在 Firebase 创建 Android 应用、放入 `google-services.json`、在 App 中集成 Firebase Messaging，并由 VPS 端用 FCM HTTP v1 API 发送。这部分尚未包含在当前版本里。

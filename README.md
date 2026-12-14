@@ -1,10 +1,10 @@
 # HaiCubeMobile（HCM）
 
-> 海立方 Minecraft 社的移动端助手：原生 Android 客户端 + HCM 服务端 + PWA 网页版。服务器状态、跨服聊天、内置帮助中心、个性化设置。
+> 海立方 Minecraft 社的移动端助手：原生 Android 客户端 + HCM 服务端。服务器状态、跨服聊天、内置帮助中心、个性化设置。
 
-![HaiCubeMobile](public/assets/icon-512.png)
+<img src="branding/emblem.png" width="96" alt="HaiCubeMobile">
 
-## Android 原生应用（主客户端）
+## Android 原生应用
 
 主客户端是 **原生 Android 应用**（Kotlin + Jetpack Compose + Material 3），不是 WebView 套壳，也不是“网页安装到桌面”。
 
@@ -40,7 +40,7 @@ adb install releases/HaiCubeMobile-1.1.4-android.apk
 
 也可以把 APK 发送到手机后手动允许“安装未知应用”并安装。
 
-> Android 原生端使用 **后台定时检查 + 系统通知**，不是实时 FCM 推送。真正的即时推送需要接入 Firebase Cloud Messaging；目前 Web Push 只用于 PWA 网页版。
+> Android 原生端使用 **后台定时检查 + 系统通知**，不是实时 FCM 推送。真正的即时推送需要接入 Firebase Cloud Messaging。
 
 ### 构建 Android APK
 
@@ -82,36 +82,9 @@ npm run publish:android -- \
 
 脚本会把 APK 复制到 `public/downloads/`，计算 SHA-256，并写入 `public/android-release.json`；客户端通过 `GET /api/app/android` 读取。APK 也可直接从 `/downloads/<文件名>` 下载。
 
-## PWA 网页版界面预览
+## HCM 服务端
 
-以下截图是网页版界面；Android 原生版沿用同一套 Material 3 视觉风格，但使用原生组件。
-
-| 服务器状态 | 跨服聊天 |
-| --- | --- |
-| ![服务器状态（深色）](docs/screenshots/status-dark.png) | ![跨服聊天](docs/screenshots/chat-dark.png) |
-| **帮助文档** | **设置** |
-| ![帮助文档](docs/screenshots/docs-dark.png) | ![设置](docs/screenshots/settings-dark.png) |
-
-浅色主题下的状态页：`docs/screenshots/status-light.png`。
-
-更新与推送：
-
-| 更新与通知 | 应用内更新对话框 |
-| --- | --- |
-| ![更新与通知](docs/screenshots/settings-updates.png) | ![更新对话框](docs/screenshots/update-dialog.png) |
-
-## PWA 网页版功能
-
-- **服务器状态**：用 Minecraft 服务器列表协议直连探测原版服、模组服、哈皮列车与小游戏合集服；直连失败时自动回退到 mcstatus.io / mcsrvstat.us。卡片展示在线状态、玩家数、版本、直连延迟、MOTD、服务器图标与全部线路，可一键复制地址，状态每 15/30/60 秒自动刷新，离线时显示上次缓存。
-- **跨服聊天**：还原 Minecraft 聊天栏的观感与交互，支持玩家名着色、进服/退服/系统消息、像素字体、可选时间戳、发送中状态、发送失败重试提示、断线自动重连、未读数角标与回到底部按钮。默认是本地演示对话，可以通过聊天桥接入真实游戏聊天。
-- **帮助文档**：内嵌 [docs.haicube.top](https://docs.haicube.top/)，带“下载游戏、服务器地址、登录教程、跨服聊天、服务器菜单、传送系统、领地系统”快捷入口、刷新、外部打开和加载失败兜底。
-- **设置**：浅色/深色/跟随系统；海盐、草绿、钻石、紫晶、熔岩、樱花六套 Material 风格主题色；自动刷新间隔；游戏 ID；聊天时间戳与像素字体开关；可选的服务访问令牌；安装到桌面；开源许可；恢复默认设置。
-- **PWA**：可安装到 Android / iOS / 桌面，带应用图标、Maskable 图标、快捷方式和离线应用外壳。底部 Dock 栏在四个界面之间切换并保留各页状态。
-- **更新与推送**：应用内检查更新、更新说明对话框、Service Worker 热更新；可选的 Web Push 更新通知、测试通知和带管理员令牌的发布推送。
-
-## PWA 与 HCM 服务端
-
-要求 **Node.js 22 或更高版本**。先安装依赖（Web Push 使用 `web-push`），再启动：
+要求 **Node.js 22 或更高版本**。服务端现在只提供 API、SSE 聊天和 Android APK 下载，**不再包含网页界面**：
 
 ```bash
 cd HaiCubeMobile
@@ -119,7 +92,12 @@ npm install
 npm start
 ```
 
-打开 <http://127.0.0.1:8787>。
+启动后可检查：
+
+```bash
+curl http://127.0.0.1:8787/api/health
+curl http://127.0.0.1:8787/api/app/android
+```
 
 ```bash
 # 可选：换端口
@@ -129,11 +107,11 @@ PORT=9000 npm start
 HOST=0.0.0.0 npm start
 ```
 
-> 在手机上安装为 PWA、启用 Service Worker 离线缓存，需要通过 **HTTPS** 或 `localhost` 访问。局域网 `http://192.168.x.x:8787` 可以正常使用网页版，但浏览器不会启用完整的安装/离线能力。正式部署建议放在 Caddy、Nginx 等 HTTPS 反向代理后面。
+> Android 客户端连接服务端以及下载更新 APK 建议使用 HTTPS。正式部署请放在 Caddy、Nginx 等 HTTPS 反向代理后面。
 
 ### 部署到 VPS
 
-Android 原生客户端和 PWA 都需要一个手机可访问的 HCM 服务。VPS 部署清单、Caddy HTTPS、systemd、ProxyChat 同机/异机配置、APK 更新发布和安全事项见 [deploy/README.md](deploy/README.md)。标准结构是反向代理监听 80/443 → 转发到 `127.0.0.1:8787` 的 Node 进程，`8787` 和 ProxyChat 的 `3214` 都不对公网开放。当前 VPS 的 80/443 被现有 Nginx/宝塔站点占用，所以新增了域名 `hcm.fengchunye.top` 的 Nginx vhost（文件也已收录在 [deploy/nginx-hcm.fengchunye.top.conf](deploy/nginx-hcm.fengchunye.top.conf)），并用 certbot webroot 申请证书；临时也可以直接公开 `8787`，但那是明文 HTTP，不推荐。
+Android 原生客户端需要一个手机可访问的 HCM 服务。VPS 部署清单、Caddy HTTPS、systemd、ProxyChat 同机/异机配置、APK 更新发布和安全事项见 [deploy/README.md](deploy/README.md)。标准结构是反向代理监听 80/443 → 转发到 `127.0.0.1:8787` 的 Node 进程，`8787` 和 ProxyChat 的 `3214` 都不对公网开放。当前 VPS 的 80/443 被现有 Nginx/宝塔站点占用，所以新增了域名 `hcm.fengchunye.top` 的 Nginx vhost（文件也已收录在 [deploy/nginx-hcm.fengchunye.top.conf](deploy/nginx-hcm.fengchunye.top.conf)），并用 certbot webroot 申请证书；临时也可以直接公开 `8787`，但那是明文 HTTP，不推荐。
 
 运行测试：
 
@@ -219,11 +197,8 @@ cd bridge/proxychat-hcm
 | `HCM_CHAT_MODE` | `demo` | `demo` 或 `bridge`。 |
 | `HCM_CHAT_OUTBOUND_URL` | 空 | `bridge` 模式必填：HCM 把消息 POST 到游戏侧桥的地址。 |
 | `HCM_CHAT_BRIDGE_TOKEN` | 空 | `bridge` 模式必填：HCM 与游戏侧桥共用的共享令牌。 |
-| `HCM_CLIENT_TOKEN` | 空 | 可选：客户端发送聊天前必须提供的访问令牌。公开部署时强烈建议设置。 |
-| `HCM_ADMIN_TOKEN` | 空 | 可选：设置后允许调用 `POST /api/admin/announce` 广播更新推送；`npm run publish:update` 也用它发送通知。 |
-| `HCM_VAPID_PUBLIC_KEY` / `HCM_VAPID_PRIVATE_KEY` | 空 | 可选：自定义 Web Push VAPID 密钥；留空时首次启动会自动生成并保存到 `data/vapid.json`。 |
-| `HCM_VAPID_SUBJECT` | `mailto:admin@haicube.top` | 可选：VAPID 联系邮箱。 |
-| `HCM_DATA_DIR` | `./data` | 保存聊天历史（bridge 模式）、Web Push 订阅与 VAPID 密钥的目录。 |
+| `HCM_CLIENT_TOKEN` | 空 | 可选：Android 客户端发送聊天前必须提供的访问令牌。公开部署时强烈建议设置。 |
+| `HCM_DATA_DIR` | `./data` | 保存聊天历史（`bridge` 模式）的目录。 |
 | `HCM_RATE_LIMIT` | 开启 | 设为 `off` 可关闭单 IP 发消息限流（仅建议本地/内网使用）。 |
 
 ### 自定义桥接协议（其他游戏侧桥）
@@ -316,72 +291,15 @@ location / {
 
 聊天是 Server-Sent Events 长连接，务必关闭该路径的代理缓冲，并给足读超时。
 
-## PWA 热更新与 Web Push
-
-> Android 原生客户端的应用内 APK 更新与后台更新通知见上文“Android 原生应用”和“发布 Android 更新”。下面的内容适用于 PWA 网页版。
-
-HCM 把前端资源（HTML/CSS/JS/图标/字体）当作可热更新的 PWA 应用外壳，修改版本后无需重新安装：
-
-1. 运行发布脚本，写入新的版本清单、客户端版本标记并更新 Service Worker 缓存版本：
-
-   ```bash
-   npm run publish:update -- --version 1.0.1 \
-     --notes "新增 xxx" --notes "修复 xxx"
-   ```
-
-   脚本会更新：
-
-   - `public/app-release.json`：`/api/app/version` 的返回值（version、build、发布时间、更新说明）。
-   - `public/version.js`：当前客户端加载的版本标记 `window.__HCM_RELEASE__`。
-   - `public/sw.js`：`CACHE_NAME` 自动变为 `hcm-shell-v<version>-<build>`，浏览器因此安装新的 Service Worker。
-   - `package.json`：版本号保持一致。
-
-2. 已打开的 HCM 会在启动、每 15 分钟以及回到前台时请求 `/api/app/version`。发现新版本后会弹出更新对话框，展示更新说明；用户点击“立即更新”时，页面会触发新的 Service Worker 安装、发送 `SKIP_WAITING` 并刷新到新版本。也可以在“设置 → 更新与通知”里手动检查更新。
-3. 更新对话框可以“稍后”关闭；同一个 build 不会反复打扰，新的 build 会再次提示。
-
-其他参数：`--notes-file <文件>` 从文本文件逐行读取更新说明；`--title` 自定义标题；`--no-notify` 只发布不推送；`--url` 添加发布链接。对于只修改代理/服务端代码的发布，仍需重启对应进程；前端热更新不需要重启 Node 服务。
-
-### Web Push 更新通知
-
-1. 在 `.env` 里设置管理员令牌（以及可选的 VAPID 覆盖密钥）：
-
-   ```dotenv
-   HCM_ADMIN_TOKEN=一串足够长的随机字符串
-   HCM_VAPID_SUBJECT=mailto:you@example.com
-   ```
-
-   如果不提供 VAPID 密钥，HCM 首次启动时自动生成一对并写入 `data/vapid.json`。
-
-2. 在 HCM 的“设置 → 更新与通知”里打开“更新推送”，浏览器会请求通知权限；开启后可以点击“发送测试通知”验证。订阅信息保存在 `data/push-subscriptions.json`，失效订阅（HTTP 404/410）会自动清理。
-3. 之后运行 `npm run publish:update -- --version 1.1.0 --notes "..."`。如果 `.env` 中设置了 `HCM_ADMIN_TOKEN`，脚本会自动调用 `POST /api/admin/announce` 推送更新通知；没有管理员令牌时默认只发布、不推送，也可以显式加 `--notify`（仍需要令牌）。
-4. 不经过发布脚本时，也可以手动触发：
-
-   ```bash
-   curl -X POST http://127.0.0.1:8787/api/admin/announce \
-     -H "Authorization: Bearer $HCM_ADMIN_TOKEN" \
-     -H "Content-Type: application/json" \
-     -d '{}'
-   ```
-
-   请求体可选 `{ "title": "…", "body": "…" }` 覆盖通知标题/正文。发布脚本使用的服务地址默认为 `http://127.0.0.1:8787`，可以通过环境变量 `HCM_URL` 或 `PORT` 调整。
-
-5. 点击系统通知会打开或聚焦 HCM，并触发一次更新检查（`/?update=1#/status`）。Service Worker 已实现 `push`、`notificationclick` 和 `SKIP_WAITING` 消息。
-
-> Web Push 需要 **HTTPS**（`localhost` 除外）、用户允许通知、浏览器可访问其推送服务（Chrome/Edge 使用 FCM、Firefox 使用 Mozilla Push、Safari 使用 Apple Push）。iOS Safari 需要先把 HCM“添加到主屏幕”后才支持 Web Push。当前实现的是 PWA 的 Web Push；如果以后用 Capacitor 等封装成原生安装包并希望走 APNs/FCM，需要再增加原生推送通道。
-
 ## API 一览
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| `GET` | `/` | 服务信息 JSON；HCM 不再提供网页界面。 |
 | `GET` | `/api/health` | 健康检查。 |
 | `GET` | `/api/meta` | 应用信息、链接、聊天模式与令牌要求。 |
-| `GET` | `/api/app/version` | 最新 PWA 发布清单（version、build、发布时间、更新说明），用于网页版检查更新。 |
 | `GET` | `/api/app/android` | 最新 Android APK 发布清单（versionCode、versionName、apkUrl、sha256、size、更新说明），没有发布时返回 404。 |
-| `GET` | `/api/push/config` | 获取 VAPID 公钥与订阅状态。 |
-| `POST` | `/api/push/subscribe` | 保存浏览器 `PushSubscription`（endpoint、keys、expirationTime）。 |
-| `POST` | `/api/push/unsubscribe` | 取消订阅，参数 `{ id }` 或 `{ endpoint }`。 |
-| `POST` | `/api/push/test` | 向指定订阅发送一条测试通知，参数 `{ id }`。 |
-| `POST` | `/api/admin/announce` | 需要 `HCM_ADMIN_TOKEN`；向全部订阅广播更新通知，可选 `{ title, body }`。 |
+| `GET` / `HEAD` | `/downloads/<文件名>` | 下载已发布的 Android APK。 |
 | `GET` | `/api/status` | 服务器状态。`?refresh=1` 强制刷新。 |
 | `GET` | `/api/chat/messages` | 当前聊天快照（实例 ID、游标、消息、桥状态）。 |
 | `GET` | `/api/chat/stream` | SSE 事件流；参数 `after`、`instance`，也支持 `Last-Event-ID`。 |
@@ -396,12 +314,9 @@ HCM 把前端资源（HTML/CSS/JS/图标/字体）当作可热更新的 PWA 应�
 
 - 默认只监听 `127.0.0.1`，不向局域网/公网暴露。
 - 默认未设置 `HCM_CLIENT_TOKEN`，任何能访问服务的人都能发送聊天；**公开部署前务必设置**，并放在 HTTPS 之后。
-- 默认未设置 `HCM_ADMIN_TOKEN`，`/api/admin/announce` 会返回 503；公开部署时请把它与 `HCM_CLIENT_TOKEN` 分开设置，并只通过 HTTPS 调用。
-- 聊天桥令牌只保存在服务端环境变量中，不会出现在前端页面或 API 响应里。PWA 的“服务访问令牌”保存在本机浏览器，Android 原生版本的令牌保存在应用私有 DataStore 中，均指 `HCM_CLIENT_TOKEN`。
-- VAPID 私钥保存在 `data/vapid.json`（可通过环境变量覆盖）；该文件与 `data/push-subscriptions.json`、`.env` 一样属于敏感数据，已被 `.gitignore` 忽略，不要提交到版本库，并注意备份/文件权限。
-- Push 订阅 ID 由 endpoint 的 SHA-256 前缀生成，`/api/push/test` 只允许向已保存的订阅发送，不能指定任意 URL。
-- 聊天内容在写入 DOM 时全部使用 `textContent`，服务器返回的状态文本、MOTD、服务器名也经过转义。
-- 页面带有 CSP、`X-Content-Type-Options`、`Referrer-Policy` 等安全响应头；`frame-ancestors 'none'` 禁止被其他站点嵌入。
+- 聊天桥令牌只保存在服务端环境变量中，不会出现在 API 响应里；Android 客户端填写的“服务访问令牌”保存在应用私有 DataStore 中。
+- 状态文本、MOTD、服务器名在 Android 端由 Compose 渲染，不会作为 HTML 执行。
+- API 响应带 `X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy` 等安全响应头；根路径只返回 JSON，不提供网页界面。
 - Android 更新包会校验发布清单中的 SHA-256 后再交给系统安装器；系统仍会要求用户允许 HCM 安装未知应用。APK 下载与更新清单走 HTTP(S)，正式部署建议全程 HTTPS。
 - 本文档不包含任何真实服务器凭据，`.env` 与 `data/` 已加入 `.gitignore`。
 
@@ -409,13 +324,12 @@ HCM 把前端资源（HTML/CSS/JS/图标/字体）当作可热更新的 PWA 应�
 
 ```
 HaiCubeMobile/
-├── server.mjs              # Node HTTP 服务：静态资源、API、SSE、桥接端点
+├── server.mjs              # Node HTTP 服务：API、SSE、桥接端点、APK 下载
 ├── src/
 │   ├── config.mjs          # 应用、链接与服务器分组配置
 │   ├── status.mjs          # Minecraft 协议 ping、公共接口回退、状态缓存
 │   ├── chat.mjs            # 聊天状态机：演示模式、桥接模式、校验、去重、历史
-│   ├── release.mjs         # 读取 PWA / Android 发布清单，提供最新版本信息
-│   └── push.mjs            # Web Push 订阅、VAPID 密钥、测试通知与广播
+│   └── release.mjs         # 读取 Android APK 更新清单
 ├── android/                # 原生 Android 客户端（Kotlin + Jetpack Compose）
 │   ├── app/src/main/java/top/haicube/hcm/
 │   │   ├── data/           # 设置、API 客户端、JSON 解析与模型
@@ -425,22 +339,13 @@ HaiCubeMobile/
 │   ├── app/src/main/res/   # 图标、Fusion Pixel 字体、主题资源
 │   └── gradlew / gradlew.bat
 ├── public/
-│   ├── index.html          # 单页应用外壳
-│   ├── app.css             # Material 3 风格设计系统与响应式样式
-│   ├── boot.js             # CSP 友好的首屏主题引导
-│   ├── app-release.json    # 最新发布元数据（由 publish-update 生成）
-│   ├── version.js          # 当前客户端版本标记（由 publish-update 生成）
 │   ├── android-release.json # Android APK 更新清单（由 publish-android 生成）
-│   ├── downloads/          # 对外提供的 Android APK
-│   ├── sw.js               # Service Worker（应用外壳离线缓存）
-│   ├── manifest.webmanifest
-│   ├── js/                 # 无构建步骤的原生 ES 模块
-│   └── assets/             # 图标、聊天像素背景、Fusion Pixel 字体及许可
+│   └── downloads/          # 对外提供的 Android APK
 ├── tests/                  # Node 内置测试运行器的单元/集成测试
 ├── branding/emblem.png     # 海立方 Minecraft 社社徽源文件（2048×2048）
-├── scripts/make-icons.py   # 用 Pillow 从社徽生成 Android/PWA 图标
-├── scripts/publish-update.mjs # 发布热更新并触发 Web Push 通知
+├── scripts/make-icons.py   # 用 Pillow 从社徽生成 Android 图标
 ├── scripts/publish-android.mjs # 发布 Android APK 与更新清单
+├── LICENSE                 # MIT License
 ├── releases/               # APK 交付副本（也作为 publish-android 的输入）
 ├── deploy/                 # VPS 部署：Caddyfile、systemd 单元、生产环境示例与步骤
 ├── bridge/
@@ -451,24 +356,19 @@ HaiCubeMobile/
 
 ## 自定义
 
-- **服务器分组 / 探测地址 / 文档与官网链接**：`src/config.mjs`。
-- **主题色**：`public/js/store.js` 的 `ACCENTS`。前端根据选中的种子色自动推导 Material 风格的明暗色阶。
-- **新增界面**：在 `public/index.html` 增加 `.view[data-view]`，在 `public/js/app.js` 的 `VIEW_NAMES` / `createView` 中注册，并在 Dock 加一个链接。
-- **发布新版本**：修改前端后运行 `npm run publish:update -- --notes "…"`；如新增了静态文件，记得把它加入 `public/sw.js` 的 `SHELL_ASSETS`。
+- **服务器分组 / 探测地址 / 官网与地图链接**：`src/config.mjs`。
 - **发布 Android 新版本**：在 `android/app/build.gradle.kts` 递增 `versionCode` / `versionName`，构建后用 `npm run publish:android -- ...` 发布；客户端通过 `/api/app/android` 获取更新。
 - **Android 主题与页面**：在 `android/app/src/main/java/top/haicube/hcm/ui/theme/Theme.kt` 调整强调色；页面在 `ui/screens/`，底部 Dock 在 `ui/HcmApp.kt`。
-- **重新生成图标**：`python scripts/make-icons.py`（需要 Pillow）。高分辨率社徽源文件为 `branding/emblem.png`，脚本会同时生成 PWA 图标、Android 各密度图标、自适应前景/单色图标、通知小图标和页面 Logo。
+- **重新生成图标**：`python scripts/make-icons.py`（需要 Pillow）。高分辨率社徽源文件为 `branding/emblem.png`，脚本会生成 Android 各密度图标、自适应前景/单色图标、通知小图标和页面 Logo。
 
 ## 已知限制
 
 - 真实聊天需要安装 ProxyChat-HCM（或自行实现通用桥接协议）；在配置之前保持演示模式。ProxyChat-HCM 当前只同步首次进服与离服，不同步子服切换通知。
+- HCM 不再提供网页版 / PWA；服务端根路径只返回 API 信息 JSON，旧网页版客户端会被移除为 404。
 - 公共状态查询接口是第三方服务，可能限流或返回空列表；直连协议探测优先。
 - 状态页展示的版本、MOTD、延迟以最后一次成功探测为准；回退公共接口时不展示直连延迟（显示为 `—`），以免误导。
-- PWA 的帮助文档仍通过 `iframe` 内嵌 docs.haicube.top（离线时不可用）；Android 端帮助中心已改为 APK 内置内容，离线可读，不再打开 WebView 或外部网站。
-- Web Push 需要 HTTPS、浏览器通知权限和可访问的浏览器推送服务；iOS 需要先安装到主屏幕。
 - Android 原生端目前使用 WorkManager 后台定时检查（约每 6 小时）+ 系统通知，不是实时 FCM 推送；真正的即时推送需要接入 Firebase Cloud Messaging。iOS 原生客户端尚未实现。
 - Android 更新需要用户允许 HCM 安装未知应用；当前 release APK 使用 debug 签名，仅适合侧载测试，正式分发需改用独立 release 签名。
-- `publish:update` 的“热更新”只覆盖前端资源；Node 服务端代码或环境变量变更仍需重启服务。
 - 图片/表情、私聊、指令执行、聊天记录搜索暂未实现。
 - HCM 是非官方粉丝作品，与 Mojang Studios / Microsoft 无关；Minecraft 是其各自权利人的商标。
 
@@ -476,9 +376,7 @@ HaiCubeMobile/
 
 - **项目代码**：MIT License，Copyright (c) 2026 Fengchunye，详见 [LICENSE](LICENSE)。
 
-- **Fusion Pixel Font**：TakWolf，SIL Open Font License 1.1（许可全文见 `public/assets/licenses/OFL-fusion-pixel.txt`）。
-- **Lucide Icons**：部分界面图标线条参考 Lucide 图标集，ISC License（见 `public/assets/licenses/ISC-lucide.txt`）。
+- **Fusion Pixel Font**：TakWolf，SIL Open Font License 1.1（许可全文见 `android/app/src/main/res/raw/ofl_fusion_pixel.txt`）。
 - **ProxyChat**：Railgun19457，MIT License；HCM 适配分支源码位于 `bridge/proxychat-hcm/`，上游项目 <https://github.com/Railgun19457/ProxyChat>。
-- **web-push**：MIT License，用于发送 VAPID Web Push 通知。
 - 服务器状态公共回退：mcstatus.io、mcsrvstat.us。
 - 帮助文档与官网内容版权归海立方 Minecraft 社及原文档作者所有。

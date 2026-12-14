@@ -12,28 +12,6 @@ function normalizeDate(value, fallback = null) {
   return new Date(time).toISOString();
 }
 
-export function normalizeRelease(raw, fallback = {}) {
-  const version = cleanText(raw?.version, 32) || fallback.version || '1.0.0';
-  const build = cleanText(raw?.build, 64) || fallback.build || 'dev';
-  const notes = Array.isArray(raw?.notes)
-    ? raw.notes
-      .filter((note) => typeof note === 'string' && note.trim())
-      .map((note) => cleanText(note, 400))
-      .slice(0, 24)
-    : [];
-  const url = typeof raw?.url === 'string' && /^https?:\/\//i.test(raw.url.trim())
-    ? raw.url.trim().slice(0, 400)
-    : null;
-  return Object.freeze({
-    version,
-    build,
-    publishedAt: normalizeDate(raw?.publishedAt, fallback.publishedAt || null),
-    title: cleanText(raw?.title, 120) || `HaiCubeMobile ${version}`,
-    notes,
-    url,
-  });
-}
-
 export function normalizeAndroidRelease(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const versionCode = Number(raw.versionCode);
@@ -70,30 +48,9 @@ export function normalizeAndroidRelease(raw) {
 }
 
 export class ReleaseService {
-  constructor({ publicDir, fallbackVersion = '1.0.0', logger = console } = {}) {
-    this.file = path.join(publicDir, 'app-release.json');
+  constructor({ publicDir, logger = console } = {}) {
     this.androidFile = path.join(publicDir, 'android-release.json');
-    this.fallback = {
-      version: fallbackVersion,
-      build: 'dev',
-      publishedAt: null,
-      title: `HaiCubeMobile ${fallbackVersion}`,
-      notes: [],
-      url: null,
-    };
     this.logger = logger;
-  }
-
-  getLatest() {
-    try {
-      const raw = JSON.parse(readFileSync(this.file, 'utf8'));
-      return normalizeRelease(raw, this.fallback);
-    } catch (error) {
-      if (error?.code !== 'ENOENT') {
-        this.logger?.warn?.('[release] Could not read app-release.json:', error?.message || error);
-      }
-      return normalizeRelease({}, this.fallback);
-    }
   }
 
   getAndroid() {

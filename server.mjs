@@ -6,29 +6,12 @@ import path from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, LINKS, SERVERS } from './src/config.mjs';
-import { PushService } from './src/push.mjs';
 import { ReleaseService } from './src/release.mjs';
 import { StatusService } from './src/status.mjs';
 import { ChatHub, HttpError } from './src/chat.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
 const DEFAULT_PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "frame-src https://haicube.top https://*.haicube.top",
-  "worker-src 'self'",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ');
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -37,23 +20,7 @@ const SECURITY_HEADERS = {
 };
 
 const MIME_TYPES = new Map([
-  ['.html', 'text/html; charset=utf-8'],
-  ['.css', 'text/css; charset=utf-8'],
-  ['.js', 'text/javascript; charset=utf-8'],
-  ['.mjs', 'text/javascript; charset=utf-8'],
-  ['.json', 'application/json; charset=utf-8'],
-  ['.webmanifest', 'application/manifest+json; charset=utf-8'],
-  ['.svg', 'image/svg+xml; charset=utf-8'],
-  ['.png', 'image/png'],
-  ['.ico', 'image/x-icon'],
-  ['.jpg', 'image/jpeg'],
-  ['.jpeg', 'image/jpeg'],
-  ['.webp', 'image/webp'],
   ['.apk', 'application/vnd.android.package-archive'],
-  ['.woff2', 'font/woff2'],
-  ['.woff', 'font/woff'],
-  ['.txt', 'text/plain; charset=utf-8'],
-  ['.md', 'text/markdown; charset=utf-8'],
 ]);
 
 function readPort(value, fallback) {
@@ -221,7 +188,6 @@ export function createHcmServer({
   chatHub = null,
   statusService = null,
   releaseService = null,
-  pushService = null,
 } = {}) {
   const host = env.HOST || '127.0.0.1';
   const port = readPort(env.PORT, 8787);
@@ -231,7 +197,6 @@ export function createHcmServer({
   const bridgeToken = String(env.HCM_CHAT_BRIDGE_TOKEN || '');
   const outboundUrl = String(env.HCM_CHAT_OUTBOUND_URL || '');
   const clientToken = String(env.HCM_CLIENT_TOKEN || '');
-  const adminToken = String(env.HCM_ADMIN_TOKEN || '');
   const rateLimitEnabled = env.HCM_RATE_LIMIT !== 'off';
   const ttlMs = readPositiveInt(env.HCM_STATUS_TTL_MS, 25_000);
   const dataDir = path.resolve(ROOT_DIR, env.HCM_DATA_DIR || 'data');
@@ -253,20 +218,9 @@ export function createHcmServer({
   const status = statusService || new StatusService({ ttlMs, logger });
   const release = releaseService || new ReleaseService({
     publicDir,
-    fallbackVersion: APP.version,
-    logger,
-  });
-  const push = pushService || new PushService({
-    dataDir,
-    subject: env.HCM_VAPID_SUBJECT || 'mailto:admin@haicube.top',
-    publicKey: env.HCM_VAPID_PUBLIC_KEY || '',
-    privateKey: env.HCM_VAPID_PRIVATE_KEY || '',
     logger,
   });
   const limiter = rateLimitEnabled ? createRateLimiter() : null;
-  const pushLimiter = rateLimitEnabled
-    ? createRateLimiter({ windowMs: 60_000, max: 20, minIntervalMs: 500 })
-    : null;
   const sseClients = new Set();
 
   function requireClientWrite(req) {
@@ -282,21 +236,6 @@ export function createHcmServer({
     }
     if (!tokensEqual(bridgeRequestToken(req), bridgeToken)) {
       throw new HttpError(401, 'UNAUTHORIZED', '聊天桥令牌不正确');
-    }
-  }
-
-  function requireAdmin(req) {
-    if (!adminToken) {
-      throw new HttpError(503, 'ADMIN_NOT_CONFIGURED', '管理员令牌尚未配置');
-    }
-    if (!tokensEqual(clientRequestToken(req), adminToken)) {
-      throw new HttpError(401, 'UNAUTHORIZED', '管理员令牌不正确');
-    }
-  }
-
-  function requirePush(method) {
-    if (!push || typeof push[method] !== 'function') {
-      throw new HttpError(503, 'PUSH_NOT_CONFIGURED', '推送服务不可用');
     }
   }
 
@@ -373,11 +312,9 @@ export function createHcmServer({
 
     if (pathname === '/api/health') {
       requireMethod(req, ['GET']);
-      const latest = release.getLatest();
       sendJson(res, 200, {
         ok: true,
-        app: { ...APP, version: latest.version },
-        release: { build: latest.build, publishedAt: latest.publishedAt },
+        app: { ...APP },
         uptimeSeconds: Math.round(process.uptime()),
       });
       return true;
@@ -385,15 +322,9 @@ export function createHcmServer({
 
     if (pathname === '/api/meta') {
       requireMethod(req, ['GET']);
-      const latest = release.getLatest();
       sendJson(res, 200, {
-        app: { ...APP, version: latest.version },
+        app: { ...APP },
         links: LINKS,
-        release: {
-          version: latest.version,
-          build: latest.build,
-          publishedAt: latest.publishedAt,
-        },
         chat: {
           ...hub.getStatus(),
           clientTokenRequired: Boolean(clientToken),
@@ -402,88 +333,13 @@ export function createHcmServer({
       return true;
     }
 
-    if (pathname === '/api/app/version') {
-      requireMethod(req, ['GET']);
-      sendJson(res, 200, release.getLatest());
-      return true;
-    }
-
     if (pathname === '/api/app/android') {
       requireMethod(req, ['GET']);
-      const androidRelease = typeof release.getAndroid === 'function' ? release.getAndroid() : null;
+      const androidRelease = release.getAndroid();
       if (!androidRelease) {
         throw new HttpError(404, 'ANDROID_RELEASE_NOT_FOUND', '尚无 Android 安装包发布');
       }
       sendJson(res, 200, androidRelease);
-      return true;
-    }
-
-    if (pathname === '/api/push/config') {
-      requireMethod(req, ['GET']);
-      requirePush('getConfig');
-      const config = push.getConfig();
-      sendJson(res, 200, {
-        enabled: config.enabled !== false,
-        publicKey: config.publicKey || '',
-        subject: config.subject || '',
-      });
-      return true;
-    }
-
-    if (pathname === '/api/push/subscribe') {
-      requireMethod(req, ['POST']);
-      requirePush('subscribe');
-      if (pushLimiter && !pushLimiter.check(clientIp(req))) {
-        throw new HttpError(429, 'RATE_LIMITED', '操作太频繁，请稍后再试');
-      }
-      const body = await readJsonBody(req);
-      const subscription = body?.subscription ?? body;
-      const result = push.subscribe(subscription, {
-        userAgent: String(req.headers['user-agent'] || ''),
-      });
-      sendJson(res, 200, { ok: true, ...result });
-      return true;
-    }
-
-    if (pathname === '/api/push/unsubscribe') {
-      requireMethod(req, ['POST']);
-      requirePush('unsubscribe');
-      const body = await readJsonBody(req);
-      const result = push.unsubscribe({
-        id: body?.id,
-        endpoint: body?.endpoint,
-      });
-      sendJson(res, 200, { ok: true, ...result });
-      return true;
-    }
-
-    if (pathname === '/api/push/test') {
-      requireMethod(req, ['POST']);
-      requirePush('sendTest');
-      if (pushLimiter && !pushLimiter.check(clientIp(req))) {
-        throw new HttpError(429, 'RATE_LIMITED', '操作太频繁，请稍后再试');
-      }
-      const body = await readJsonBody(req);
-      const result = await push.sendTest(body?.id);
-      sendJson(res, 200, { ok: true, ...result });
-      return true;
-    }
-
-    if (pathname === '/api/admin/announce') {
-      requireMethod(req, ['POST']);
-      requireAdmin(req);
-      requirePush('notifyUpdate');
-      const body = await readJsonBody(req);
-      const latest = release.getLatest();
-      const result = await push.notifyUpdate(latest, {
-        title: typeof body?.title === 'string' ? body.title : '',
-        body: typeof body?.body === 'string' ? body.body : '',
-      });
-      sendJson(res, 200, {
-        ok: true,
-        release: { version: latest.version, build: latest.build },
-        ...result,
-      });
       return true;
     }
 
@@ -573,20 +429,25 @@ export function createHcmServer({
       });
       return;
     }
-    if (pathname === '/') pathname = '/index.html';
-    if (pathname === '/favicon.ico') pathname = '/assets/favicon.png';
     if (pathname.includes('\0')) {
       sendJson(res, 400, {
         error: { code: 'BAD_REQUEST', message: '请求路径无效' },
       });
       return;
     }
-
-    const relative = pathname.replace(/^[/\\]+/, '');
-    let filePath = path.resolve(publicDir, relative);
-    if (filePath !== publicDir && !filePath.startsWith(publicDir + path.sep)) {
+    if (!pathname.startsWith('/downloads/')) {
       sendJson(res, 404, {
-        error: { code: 'NOT_FOUND', message: '页面不存在' },
+        error: { code: 'NOT_FOUND', message: '文件不存在' },
+      });
+      return;
+    }
+
+    const downloadsDir = path.join(publicDir, 'downloads');
+    const relative = pathname.slice('/downloads/'.length);
+    let filePath = path.resolve(downloadsDir, relative);
+    if (filePath !== downloadsDir && !filePath.startsWith(downloadsDir + path.sep)) {
+      sendJson(res, 404, {
+        error: { code: 'NOT_FOUND', message: '文件不存在' },
       });
       return;
     }
@@ -594,19 +455,15 @@ export function createHcmServer({
     let fileStats;
     try {
       fileStats = statSync(filePath);
-      if (fileStats.isDirectory()) {
-        filePath = path.join(filePath, 'index.html');
-        fileStats = statSync(filePath);
-      }
     } catch {
       sendJson(res, 404, {
-        error: { code: 'NOT_FOUND', message: '页面不存在' },
+        error: { code: 'NOT_FOUND', message: '文件不存在' },
       });
       return;
     }
     if (!fileStats.isFile()) {
       sendJson(res, 404, {
-        error: { code: 'NOT_FOUND', message: '页面不存在' },
+        error: { code: 'NOT_FOUND', message: '文件不存在' },
       });
       return;
     }
@@ -620,8 +477,6 @@ export function createHcmServer({
       'Cache-Control': 'no-cache',
       ETag: etag,
     };
-    if (ext === '.html') headers['Content-Security-Policy'] = CSP;
-    if (pathname === '/sw.js') headers['Service-Worker-Allowed'] = '/';
 
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, { ...headers, ETag: etag });
@@ -668,8 +523,23 @@ export function createHcmServer({
             `[api] ${req.method} ${url.pathname} ${res.statusCode} ${Date.now() - startedAt}ms`,
           );
         }
-      } else {
+      } else if (url.pathname === '/') {
+        if (req.method !== 'GET') {
+          throw new HttpError(405, 'METHOD_NOT_ALLOWED', '不支持的请求方法');
+        }
+        sendJson(res, 200, {
+          service: 'HaiCubeMobile API',
+          name: APP.name,
+          version: APP.version,
+          androidRelease: '/api/app/android',
+          health: '/api/health',
+        });
+      } else if (url.pathname.startsWith('/downloads/')) {
         await serveStatic(req, res, url);
+      } else {
+        sendJson(res, 404, {
+          error: { code: 'NOT_FOUND', message: '资源不存在' },
+        });
       }
     } catch (error) {
       sendError(res, error, logger);
@@ -685,7 +555,6 @@ export function createHcmServer({
     if (closed) return;
     closed = true;
     limiter?.stop();
-    pushLimiter?.stop();
     hub.close();
     for (const client of sseClients) {
       try {
@@ -707,11 +576,10 @@ export function createHcmServer({
   }
 
   server.on('close', () => {
-    if (!closed) {
-      closed = true;
-      limiter?.stop();
-      pushLimiter?.stop();
-      hub.close();
+      if (!closed) {
+        closed = true;
+        limiter?.stop();
+        hub.close();
     }
   });
 
@@ -720,7 +588,6 @@ export function createHcmServer({
     hub,
     statusService: status,
     releaseService: release,
-    pushService: push,
     close,
     config: {
       host,
@@ -729,8 +596,6 @@ export function createHcmServer({
       chatMode,
       bridgeConfigured: chatMode === 'bridge',
       clientTokenRequired: Boolean(clientToken),
-      pushEnabled: Boolean(push && typeof push.getConfig === 'function'),
-      adminConfigured: Boolean(adminToken),
     },
   };
 }
@@ -765,10 +630,6 @@ async function start() {
     return;
   }
   const { server, config } = instance;
-  const latestRelease = instance.releaseService?.getLatest?.() || {
-    version: APP.version,
-    build: 'dev',
-  };
 
   server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
@@ -785,7 +646,7 @@ async function start() {
       : config.host;
     const localUrl = `http://${shownHost}:${config.port}`;
     console.log('');
-    console.log(`HaiCubeMobile (HCM) v${latestRelease.version} (build ${latestRelease.build})`);
+    console.log(`HaiCubeMobile (HCM) API v${APP.version}`);
     console.log(`Local:    ${localUrl}`);
     if (config.host === '0.0.0.0' || config.host === '::') {
       for (const url of lanUrls(config.port)) console.log(`LAN:      ${url}`);
@@ -793,12 +654,6 @@ async function start() {
     console.log(`Chat:     ${config.chatMode}${config.chatMode === 'demo' ? ' (simulated messages)' : ''}`);
     if (config.chatMode === 'demo') {
       console.log('Tip:      set HCM_CHAT_MODE=bridge in .env to connect real game chat.');
-    }
-    if (config.pushEnabled) {
-      console.log('Updates:  in-app update checks and Web Push are enabled.');
-    }
-    if (!config.adminConfigured) {
-      console.log('Tip:      set HCM_ADMIN_TOKEN to allow push announcements for new releases.');
     }
     if (!instance.config.clientTokenRequired) {
       console.log('Note:     HCM_CLIENT_TOKEN is empty; chat posting is open to anyone who can reach this server.');

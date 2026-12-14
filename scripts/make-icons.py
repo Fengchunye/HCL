@@ -1,4 +1,4 @@
-"""Generate brand icons for HaiCubeMobile from the club emblem.
+"""Generate Android launcher and brand icons for HaiCubeMobile from the club emblem.
 
 Usage: python scripts/make-icons.py
 Requires Pillow.
@@ -11,7 +11,6 @@ from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 EMBLEM = ROOT / "branding" / "emblem.png"
-ASSETS = ROOT / "public" / "assets"
 ANDROID_RES = ROOT / "android" / "app" / "src" / "main" / "res"
 SUPERSAMPLE = 4
 LIGHT_TOP = (252, 253, 255)
@@ -91,25 +90,6 @@ def white_silhouette(source: Image.Image) -> Image.Image:
 
 
 def main() -> None:
-    ASSETS.mkdir(parents=True, exist_ok=True)
-
-    # In-app and browser mark (transparent corners, suitable on any theme).
-    emblem(1024).save(ASSETS / "emblem.png", optimize=True)
-    print("wrote public/assets/emblem.png")
-
-    # PWA icons.
-    save_png(make_icon(192), ASSETS / "icon-192.png")
-    save_png(make_icon(512), ASSETS / "icon-512.png")
-    save_png(
-        make_icon(512, emblem_ratio=0.68, shape="none"),
-        ASSETS / "maskable-512.png",
-    )
-    save_png(
-        make_icon(180, emblem_ratio=0.82, shape="none"),
-        ASSETS / "apple-touch-icon.png",
-    )
-    save_png(emblem(64), ASSETS / "favicon.png")
-
     # Android launcher icons (legacy fallback; API 26+ uses the adaptive icon).
     densities = {
         "mdpi": 48,

@@ -22,7 +22,7 @@ async function listen(instance) {
   return `http://127.0.0.1:${instance.server.address().port}`;
 }
 
-test("API meta, status, static shell and security headers", async () => {
+test("API meta, status, root JSON and removed PWA paths", async () => {
   const hub = new ChatHub({
     mode: "demo",
     demoReplies: false,
@@ -33,7 +33,6 @@ test("API meta, status, static shell and security headers", async () => {
     env: { HCM_CHAT_MODE: "demo", HCM_RATE_LIMIT: "off" },
     chatHub: hub,
     statusService: fakeStatus,
-    pushService: {},
     logger: quietLogger,
   });
   const base = await listen(instance);
@@ -48,31 +47,25 @@ test("API meta, status, static shell and security headers", async () => {
     assert.equal(meta.app.shortName, "HCM");
     assert.equal(meta.chat.mode, "demo");
     assert.equal(meta.chat.clientTokenRequired, false);
-    assert.equal(meta.links.docs, "https://docs.haicube.top/");
+    assert.equal(meta.links.docs, undefined);
     assert.equal(meta.links.qqGroup, "365828945");
+    assert.equal(meta.release, undefined);
 
     const statusResponse = await fetch(`${base}/api/status`);
     assert.equal(statusResponse.status, 200);
     assert.deepEqual(await statusResponse.json(), await fakeStatus.get());
 
-    const htmlResponse = await fetch(`${base}/`);
-    assert.equal(htmlResponse.status, 200);
-    assert.match(htmlResponse.headers.get("content-type"), /text\/html/);
-    const csp = htmlResponse.headers.get("content-security-policy");
-    assert.match(csp, /frame-ancestors 'none'/);
-    assert.match(csp, /frame-src https:\/\/haicube\.top https:\/\/\*\.haicube\.top/);
-    const html = await htmlResponse.text();
-    assert.match(html, /HaiCubeMobile/);
-    assert.match(html, /manifest\.webmanifest/);
+    const rootResponse = await fetch(`${base}/`);
+    assert.equal(rootResponse.status, 200);
+    assert.match(rootResponse.headers.get("content-type"), /application\/json/);
+    const root = await rootResponse.json();
+    assert.equal(root.service, "HaiCubeMobile API");
+    assert.equal(root.androidRelease, "/api/app/android");
 
-    const manifestResponse = await fetch(`${base}/manifest.webmanifest`);
-    assert.equal(manifestResponse.status, 200);
-    assert.match(
-      manifestResponse.headers.get("content-type"),
-      /application\/manifest\+json/,
-    );
-    const manifest = await manifestResponse.json();
-    assert.equal(manifest.short_name, "HCM");
+    for (const removed of ["/index.html", "/manifest.webmanifest", "/sw.js", "/assets/icon-192.png"]) {
+      const response = await fetch(`${base}${removed}`);
+      assert.equal(response.status, 404);
+    }
 
     const missingApi = await fetch(`${base}/api/nope`);
     assert.equal(missingApi.status, 404);
@@ -80,6 +73,8 @@ test("API meta, status, static shell and security headers", async () => {
 
     const traversal = await fetch(`${base}/..%2f..%2fpackage.json`);
     assert.equal(traversal.status, 404);
+    const downloadTraversal = await fetch(`${base}/downloads/..%2f..%2fpackage.json`);
+    assert.equal(downloadTraversal.status, 404);
 
     const wrongMethod = await fetch(`${base}/api/chat/heartbeat`);
     assert.equal(wrongMethod.status, 405);
@@ -100,7 +95,6 @@ test("posting a chat message reaches an open SSE stream", async () => {
     env: { HCM_CHAT_MODE: "demo", HCM_RATE_LIMIT: "off" },
     chatHub: hub,
     statusService: fakeStatus,
-    pushService: {},
     logger: quietLogger,
   });
   const base = await listen(instance);
@@ -177,7 +171,6 @@ test("HCM_CLIENT_TOKEN protects posting chat", async () => {
     },
     chatHub: hub,
     statusService: fakeStatus,
-    pushService: {},
     logger: quietLogger,
   });
   const base = await listen(instance);
@@ -224,7 +217,6 @@ test("bridge ingest and heartbeat require the bridge token", async () => {
     },
     chatHub: hub,
     statusService: fakeStatus,
-    pushService: {},
     logger: quietLogger,
   });
   const base = await listen(instance);
@@ -267,22 +259,13 @@ test("bridge ingest and heartbeat require the bridge token", async () => {
   }
 });
 
-test("release, push and admin announcement endpoints", async () => {
+test("Android release endpoint and removed PWA endpoints", async () => {
   const hub = new ChatHub({
     mode: "demo",
     demoReplies: false,
     demoSeed: false,
     logger: quietLogger,
   });
-  const calls = { subscribe: [], unsubscribe: [], test: [], notify: [] };
-  const release = {
-    version: "9.9.9",
-    build: "test-build",
-    publishedAt: "2026-12-15T00:00:00.000Z",
-    title: "Test release",
-    notes: ["测试更新说明"],
-    url: null,
-  };
   const androidRelease = {
     available: true,
     versionCode: 4,
@@ -296,117 +279,40 @@ test("release, push and admin announcement endpoints", async () => {
     minVersionCode: null,
   };
   const releaseService = {
-    getLatest: () => release,
     getAndroid: () => androidRelease,
-  };
-  const pushService = {
-    getConfig: () => ({
-      enabled: true,
-      publicKey: "test-public-key",
-      subject: "mailto:test@example.com",
-      subscriptionCount: 0,
-    }),
-    subscribe(subscription, meta) {
-      calls.subscribe.push({ subscription, meta });
-      return { id: "abc123", count: 1 };
-    },
-    unsubscribe(payload) {
-      calls.unsubscribe.push(payload);
-      return { removed: true, count: 0 };
-    },
-    async sendTest(id) {
-      calls.test.push(id);
-      return { ok: true, gone: false, statusCode: 0 };
-    },
-    async notifyUpdate(latest, overrides) {
-      calls.notify.push({ latest, overrides });
-      return { total: 1, sent: 1, failed: 0, removed: 0 };
-    },
   };
   const instance = createHcmServer({
     env: {
       HCM_CHAT_MODE: "demo",
       HCM_RATE_LIMIT: "off",
-      HCM_ADMIN_TOKEN: "admin-secret",
     },
     chatHub: hub,
     statusService: fakeStatus,
     releaseService,
-    pushService,
     logger: quietLogger,
   });
   const base = await listen(instance);
   try {
-    const version = await (await fetch(`${base}/api/app/version`)).json();
-    assert.deepEqual(version, release);
-
     const android = await (await fetch(`${base}/api/app/android`)).json();
     assert.deepEqual(android, androidRelease);
 
     const meta = await (await fetch(`${base}/api/meta`)).json();
-    assert.equal(meta.app.version, "9.9.9");
-    assert.equal(meta.release.build, "test-build");
+    assert.equal(meta.app.name, "HaiCubeMobile");
+    assert.equal(meta.release, undefined);
+    assert.equal(meta.links.docs, undefined);
 
-    const pushConfig = await (await fetch(`${base}/api/push/config`)).json();
-    assert.equal(pushConfig.enabled, true);
-    assert.equal(pushConfig.publicKey, "test-public-key");
-
-    const subscription = {
-      endpoint: "https://push.example.test/sub-one",
-      keys: { p256dh: "test-p256dh", auth: "test-auth" },
-    };
-    const subscribeResponse = await fetch(`${base}/api/push/subscribe`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "user-agent": "HCM test" },
-      body: JSON.stringify(subscription),
-    });
-    assert.equal(subscribeResponse.status, 200);
-    assert.deepEqual(await subscribeResponse.json(), { ok: true, id: "abc123", count: 1 });
-    assert.equal(calls.subscribe[0].subscription.endpoint, subscription.endpoint);
-    assert.equal(calls.subscribe[0].meta.userAgent, "HCM test");
-
-    const testResponse = await fetch(`${base}/api/push/test`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: "abc123" }),
-    });
-    assert.equal(testResponse.status, 200);
-    assert.equal((await testResponse.json()).ok, true);
-    assert.deepEqual(calls.test, ["abc123"]);
-
-    const unsubscribeResponse = await fetch(`${base}/api/push/unsubscribe`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id: "abc123" }),
-    });
-    assert.equal(unsubscribeResponse.status, 200);
-    assert.equal((await unsubscribeResponse.json()).removed, true);
-
-    const denied = await fetch(`${base}/api/admin/announce`, { method: "POST" });
-    assert.equal(denied.status, 401);
-    assert.equal((await denied.json()).error.code, "UNAUTHORIZED");
-
-    const wrong = await fetch(`${base}/api/admin/announce`, {
-      method: "POST",
-      headers: { authorization: "Bearer wrong-token" },
-    });
-    assert.equal(wrong.status, 401);
-
-    const announced = await fetch(`${base}/api/admin/announce`, {
-      method: "POST",
-      headers: {
-        authorization: "Bearer admin-secret",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({}),
-    });
-    assert.equal(announced.status, 200);
-    const announcedBody = await announced.json();
-    assert.equal(announcedBody.ok, true);
-    assert.equal(announcedBody.sent, 1);
-    assert.equal(announcedBody.release.version, "9.9.9");
-    assert.equal(calls.notify.length, 1);
-    assert.equal(calls.notify[0].latest.build, "test-build");
+    for (const removed of [
+      "/api/app/version",
+      "/api/push/config",
+      "/api/push/subscribe",
+      "/api/push/unsubscribe",
+      "/api/push/test",
+      "/api/admin/announce",
+    ]) {
+      const response = await fetch(`${base}${removed}`, { method: "POST" });
+      assert.equal(response.status, 404);
+      assert.equal((await response.json()).error.code, "NOT_FOUND");
+    }
   } finally {
     await instance.close();
   }

@@ -13,7 +13,6 @@ export const APP = {
 
 export const LINKS = {
   website: 'https://www.haicube.top/',
-  docs: 'https://docs.haicube.top/',
   map: 'https://map.haicube.top/',
   qqGroup: '365828945',
 };
