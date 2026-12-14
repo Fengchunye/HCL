@@ -1,0 +1,20 @@
+[Unit]
+Description=HaiCubeMobile (HCM) server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hcm
+Group=hcm
+WorkingDirectory=/opt/hcm
+# 确认 `command -v node`；NodeSource 安装通常就是 /usr/bin/node。
+ExecStart=/usr/bin/node server.mjs
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

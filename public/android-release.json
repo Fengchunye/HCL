@@ -1,0 +1,16 @@
+{
+  "available": true,
+  "versionCode": 6,
+  "versionName": "1.1.4",
+  "title": "HaiCubeMobile Android 1.1.4",
+  "apkUrl": "/downloads/HaiCubeMobile-1.1.4-6.apk",
+  "sha256": "5b314e99785726876e577ce4cd357a41a1ea01f3dd851dccb87249bdb345de24",
+  "size": 15859074,
+  "publishedAt": "2026-12-14T20:57:55.048Z",
+  "minVersionCode": null,
+  "notes": [
+    "全面启用海立方 Minecraft 社社徽：应用图标、自适应用标、通知图标、页面 Logo 与状态页主视觉",
+    "帮助中心改为 APK 内置的原生 Compose 页面，离线可读，不再打开外部文档网站",
+    "默认主题统一为社徽蓝与深海蓝配色，聊天面板同步调整"
+  ]
+}

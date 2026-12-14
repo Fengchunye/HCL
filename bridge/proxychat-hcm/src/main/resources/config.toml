@@ -1,0 +1,111 @@
+# ProxyChat 主配置文件。
+
+[meta]
+# 配置版本占位，后续升级时可用于迁移。
+config-version = 1
+
+[update]
+# 是否检查 GitHub Release 更新。
+check = true
+# 是否向拥有权限节点 `proxychat.notify.update` 的玩家发送更新提醒。
+notify-admins = true
+
+[logging]
+# 是否在控制台打印跨服聊天内容。
+print-chat = true
+# 是否输出调试日志。
+debug = false
+
+[chat]
+# 跨服聊天总开关。
+enabled = true
+# 跨服聊天模板。支持 MiniMessage。
+# 占位符支持两种写法：{server}/{player}/{message} 或 <server>/<player>/<message>。
+format = "<gray>[{server}]</gray> <white><{player}></white> <white>{message}</white>"
+
+[chat-routing]
+# 是否启用按子服控制发送/接收的路由规则。
+enabled = false
+# 未在发送规则表里定义的子服，默认是否允许向外发送跨服消息。
+default-send = true
+# 未在接收规则表里定义的子服，默认是否允许接收跨服消息。
+default-receive = true
+
+[chat-routing.send]
+# 示例：设置为 false 后，该子服可以接收但不能向外转发。
+# skyblock = false
+# lobby = true
+
+[chat-routing.receive]
+# 示例：设置为 false 后，该子服可以发送但不接收。
+# lobby = false
+# survival = true
+
+[chat-filter]
+# 是否启用正则过滤；命中规则的聊天将不进行跨服转发。
+enabled = false
+# 支持多条规则，按顺序匹配，命中任意一条即拦截转发。
+rules = [
+	"(?i)^test$",
+	".*屏蔽词.*"
+]
+
+[server-alias]
+# 是否启用子服务器别名。
+enabled = true
+
+[server-alias.map]
+# 这里把真实子服名映射成对玩家展示的名称，支持 MiniMessage。
+lobby = "<hover:show_text:'点击切换'><click:suggest_command:'/server lobby'><light_purple>大厅</light_purple></click></hover>"
+survival = "<hover:show_text:'点击切换'><click:suggest_command:'/server survival'><blue>生存服</blue></click></hover>"
+creative = "<hover:show_text:'点击切换'><click:suggest_command:'/server creative'><green>创造服</green></click></hover>"
+minigames = "<hover:show_text:'点击切换'><click:suggest_command:'/server minigames'><gold>小游戏</gold></click></hover>"
+
+[join-leave]
+# 进服、切服和离服通知总开关。
+enabled = true
+# 首次进入群组服时的广播模板。
+first-join = "<green>+ <white>{player}</white> <gray>进入了 <gray>[{server}]</gray></gray>"
+# 切换子服时的广播模板，占位符有 {from} 和 {to}。
+switch-server = "<white>{player}</white> <gray>从 <gray>[{from}]</gray> 切换到 <gray>[{to}]</gray></gray>"
+# 离开群组服时的广播模板。
+leave = "<red>- <white>{player}</white> <gray>离开了游戏</gray>"
+
+[at]
+# AT 功能总开关。
+enabled = true
+# 是否发送标题提醒。
+notify-title-enabled = true
+# 是否发送聊天消息提醒。
+notify-message-enabled = true
+# 是否发送动作栏提醒。
+notify-action-bar-enabled = false
+# 被点名玩家看到的标题。
+notify-title = "<gold>@ 提醒</gold>"
+# 被点名玩家看到的聊天提示。
+notify-message = "<click:suggest_command:'/at '><yellow>{player}</yellow></click> <gray>@了你:</gray> <white>{message}</white>"
+# 被点名玩家的动作栏提示，可留空关闭。
+notify-action-bar = "<yellow>{player}</yellow> <gray>@了你:</gray> <white>{message}</white>"
+
+[hcm]
+# HCM（HaiCubeMobile）双向聊天桥。默认关闭。
+# 开启后，ProxyChat 已允许转发的聊天/进出服事件会 POST 给 HCM；
+# HCM 发出到游戏内的消息通过下方本地 HTTP 端口进入代理并广播给全部在线玩家。
+enabled = false
+# HCM 服务地址。请确保 Velocity 所在宿主机可以访问该地址。
+base-url = "http://127.0.0.1:8787"
+# 与 HCM 服务端环境变量 HCM_CHAT_BRIDGE_TOKEN 保持一致。
+token = ""
+# HCM 向游戏内发送消息时连接的本地地址（/hcm/outbound）。
+listen-host = "127.0.0.1"
+listen-port = 3214
+# 向 HCM 发送心跳的间隔（秒）。
+heartbeat-seconds = 20
+# 访问 HCM 的超时时间（毫秒）。
+timeout-ms = 3000
+# 是否把已通过 ProxyChat 规则的游戏内聊天同步到 HCM。
+forward-chat = true
+# 是否把首次进服与离服事件同步到 HCM。
+forward-join-leave = true
+# HCM 发出的消息在游戏内的显示格式（MiniMessage）。
+format = "<gray>[HCM]</gray> <white><{player}></white> <white>{message}</white>"
