@@ -34,10 +34,11 @@ data class AvatarExportResult(
  *  - base front face: 8×8 at (8, 8)
  *  - hat / outer layer: 8×8 at (40, 8) for 64×64 (and scaled 128×128/256×256) skins
  *  - legacy 64×32 (and scaled 128×64/256×128) skins have no outer layer
- * Coordinates are multiplied by width/64 for HD skins. The outer layer is first drawn one
+ * Coordinates are multiplied by width/64 for HD skins. The outer layer is first drawn half a
  * texture pixel larger on every side, so its hair/shell pixels remain visible (with their
- * transparent cut-outs preserved) around the face; the base face and then the regular outer
- * layer are composited over the center. Everything is nearest-neighbour upscaled to 64×64.
+ * transparent cut-outs preserved) without shrinking the face too much; the base face and then
+ * the regular outer layer are composited over the center. Everything is nearest-neighbour
+ * upscaled to 64×64.
  *
  * Default 64×64 Steve/Alex textures are the PCL Steve.png / Alex.png assets (PCL credit is in
  * the README), stored in res/drawable-nodpi as hcl_skin_steve.png / hcl_skin_alex.png.
@@ -105,17 +106,22 @@ object AccountSkins {
             faceCanvas.drawBitmap(outerFace, 0f, 0f, paint)
         }
         if (outerFace != null && hasOpaqueBorder(outerFace)) {
-            val border = scale
-            val enlargedSide = faceSide + border * 2
+            val enlargedSide = FACE_SIZE * 9 / 8
+            val border = (enlargedSide - FACE_SIZE) / 2
             val enlarged = Bitmap.createBitmap(enlargedSide, enlargedSide, Bitmap.Config.ARGB_8888)
             val enlargedCanvas = Canvas(enlarged)
             enlargedCanvas.drawBitmap(
-                outerFace,
-                null,
-                Rect(0, 0, enlargedSide, enlargedSide),
+                Bitmap.createScaledBitmap(outerFace, enlargedSide, enlargedSide, false),
+                0f,
+                0f,
                 paint,
             )
-            enlargedCanvas.drawBitmap(face, border.toFloat(), border.toFloat(), paint)
+            enlargedCanvas.drawBitmap(
+                Bitmap.createScaledBitmap(face, FACE_SIZE, FACE_SIZE, false),
+                border.toFloat(),
+                border.toFloat(),
+                paint,
+            )
             return Bitmap.createScaledBitmap(enlarged, FACE_SIZE, FACE_SIZE, false)
         }
         return Bitmap.createScaledBitmap(face, FACE_SIZE, FACE_SIZE, false)
@@ -408,6 +414,6 @@ object AccountSkins {
         // Keep the whole (already safe) skin file name so the cached face stays unique for
         // every imported skin and a replaced avatar can never show a stale cached face. The
         // version prefix invalidates faces cached before the outer-hair silhouette rendering.
-        return File(File(context.cacheDir, FACE_DIR_NAME), "face-v2-$skinFile")
+        return File(File(context.cacheDir, FACE_DIR_NAME), "face-v3-$skinFile")
     }
 }
