@@ -483,7 +483,7 @@ private fun AboutCard(
             }
         }
         Text(
-            text = "Minecraft Java 版启动器：实例管理、离线账号、资源下载与开源启动内核。Java 17+ 的原版与 Fabric 实例可在 arm64 环境试用启动（实验，GLFW/1.17–1.21.11）；初版触摸控制（摇杆、动作键与光标/视角切换）已加入；Java 8 旧版与 Forge/NeoForge 启动仍在接入中。",
+            text = "Minecraft Java 版启动器：实例管理、离线账号、资源下载与开源启动内核。Java 17+ 的原版、Fabric、Forge 与 NeoForge 实例可在 arm64 环境试用启动（实验，GLFW/1.17–1.21.11；Forge/NeoForge 首次启动会安装加载器）；初版触摸控制（摇杆、动作键与光标/视角切换）已加入；Java 8 旧版仍在接入中。",
             modifier = Modifier.padding(top = 14.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.millida.launcher.AndroidProcessorRunner
 import net.millida.launcher.PackInputSink
 import net.millida.launcher.PackRuntime
 import net.millida.launcher.core.GameLayout
@@ -49,8 +50,14 @@ import net.millida.launcher.core.install.InstallStage
 import net.millida.launcher.core.launch.LaunchRequest
 import net.millida.launcher.core.launch.LaunchSpecBuilder
 import net.millida.launcher.core.loader.MetaLoaderInstaller
+import net.millida.launcher.core.loader.ForgeFamilyInstaller
+import net.millida.launcher.core.loader.ForgeInstallStep
+import net.millida.launcher.core.loader.ForgeLaunch
+import net.millida.launcher.core.mojang.ResolvedVersion
 import net.millida.launcher.core.mojang.VersionResolver
+import net.millida.launcher.core.runtime.InstalledRuntime
 import net.millida.launcher.core.runtime.JavaRequirement
+import net.millida.launcher.core.runtime.PhoneJvmArgs
 import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
 import net.millida.launcher.runtime.GameKeepAliveService
@@ -231,44 +238,75 @@ class GameActivity : ComponentActivity() {
             val resolver = VersionResolver(gameLayout, downloader)
             val installer = GameInstaller(gameLayout, downloader, resolver)
 
-            val actualVersionId = when (loader) {
-                "Vanilla" -> versionId
+            val runtimeInstaller = RuntimeInstaller(engineLayout, downloader, runtimeManifestUrl(abi))
+            var runtime: InstalledRuntime? = null
+            var actualVersionId = versionId
+
+            when (loader) {
+                "Vanilla" -> Unit
                 "Fabric" -> {
                     if (loaderVersion.isBlank()) {
                         showError("Fabric 实例缺少加载器版本。")
                         return
                     }
                     postStatus("获取 Fabric 加载器配置…")
-                    withContext(Dispatchers.IO) {
+                    actualVersionId = withContext(Dispatchers.IO) {
                         MetaLoaderInstaller.fabric(gameLayout, downloader)
                             .install(versionId, loaderVersion)
                     }
                 }
+                "Forge", "NeoForge" -> {
+                    if (loaderVersion.isBlank()) {
+                        showError("$loader 实例缺少加载器版本。")
+                        return
+                    }
+                    postStatus("读取版本描述…")
+                    val base = withContext(Dispatchers.IO) { resolver.resolve(versionId) }
+                    if (!versionSupported(base, versionId)) return
+                    val baseRequirement = JavaRequirement.of(base.javaMajor, base.mainClass)
+                    postStatus("准备运行时组件（Java ${baseRequirement.minimum}）…")
+                    val installed = runtimeInstaller.install(
+                        javaMajor = baseRequirement.minimum,
+                        abi = abi,
+                        rendererId = null,
+                        javaMaximum = baseRequirement.maximum,
+                    ) { transfer -> reportTransfer("下载运行时组件", transfer) }
+                    runtime = installed
+                    postStatus("安装 $loader 加载器…")
+                    val processors = AndroidProcessorRunner(
+                        context = applicationContext,
+                        layout = gameLayout,
+                        runtime = { installed },
+                        heapMb = { heapSizeMb() },
+                    )
+                    actualVersionId = withContext(Dispatchers.IO) {
+                        val factory = if (loader == "Forge") {
+                            ForgeFamilyInstaller.forge(
+                                layout = gameLayout,
+                                downloader = downloader,
+                                processors = processors,
+                                game = installer,
+                            )
+                        } else {
+                            ForgeFamilyInstaller.neoforge(
+                                layout = gameLayout,
+                                downloader = downloader,
+                                processors = processors,
+                                game = installer,
+                            )
+                        }
+                        factory.install(versionId, loaderVersion) { step -> reportLoaderStep(step) }
+                    }
+                }
                 else -> {
-                    showError("${loader} 实例的启动尚未接入；当前支持原版与 Fabric。")
+                    showError("${loader} 实例的启动尚未接入；当前支持原版、Fabric、Forge 与 NeoForge。")
                     return
                 }
             }
 
             postStatus("读取版本描述…")
             val resolved = withContext(Dispatchers.IO) { resolver.resolve(actualVersionId) }
-            if (resolved.sdlWindow) {
-                showError(
-                        "Minecraft $actualVersionId 需要 SDL3 窗口层。\n" +
-                        "当前接入的是 GLFW 路径，SDL3 版本（Minecraft 26.3 及以后）暂不能启动；" +
-                        "请先用 1.21.11 或更早的原版版本测试。",
-                )
-                return
-            }
-            if (resolved.javaMajor <= 8) {
-                showError(
-                    "Minecraft $actualVersionId 使用 Java 8。\n" +
-                        "HCM 当前只先放行 Java 17+ 的原版/Fabric 实例；Java 8 旧版" +
-                        "（一般为 1.16.5 及更早）在现成窗口层上的兼容性还未验证。\n" +
-                        "请先用 Minecraft 1.17–1.21.11 的原版实例测试。",
-                )
-                return
-            }
+            if (!versionSupported(resolved, actualVersionId)) return
 
             postStatus("检查游戏文件…")
             withContext(Dispatchers.IO) {
@@ -276,14 +314,15 @@ class GameActivity : ComponentActivity() {
             }
 
             val requirement = JavaRequirement.of(resolved.javaMajor, resolved.mainClass)
-            postStatus("准备运行时组件（Java ${requirement.minimum}）…")
-            val runtimeInstaller = RuntimeInstaller(engineLayout, downloader, runtimeManifestUrl(abi))
-            val runtime = runtimeInstaller.install(
-                javaMajor = requirement.minimum,
-                abi = abi,
-                rendererId = null,
-                javaMaximum = requirement.maximum,
-            ) { transfer -> reportTransfer("下载运行时组件", transfer) }
+            val gameRuntime = runtime?.takeIf { it.javaMajor >= requirement.minimum } ?: run {
+                postStatus("准备运行时组件（Java ${requirement.minimum}）…")
+                runtimeInstaller.install(
+                    javaMajor = requirement.minimum,
+                    abi = abi,
+                    rendererId = null,
+                    javaMaximum = requirement.maximum,
+                ) { transfer -> reportTransfer("下载运行时组件", transfer) }
+            }
 
             postStatus("生成启动参数…")
             val heapMb = heapSizeMb()
@@ -303,18 +342,22 @@ class GameActivity : ComponentActivity() {
             if (surface == null || windowWidth <= 0 || windowHeight <= 0) {
                 throw IllegalStateException("游戏画面没有准备好，请重试")
             }
-            val spec = LaunchSpecBuilder(gameLayout).build(
-                LaunchRequest(
-                    version = resolved,
-                    session = session,
-                    gameDir = instanceDir,
-                    memoryMb = heapMb,
-                    windowWidth = windowWidth,
-                    windowHeight = windowHeight,
-                    launcherName = "HCM",
-                    launcherVersion = appVersionName(),
-                ),
+            val launchRequest = LaunchRequest(
+                version = resolved,
+                session = session,
+                gameDir = instanceDir,
+                memoryMb = heapMb,
+                windowWidth = windowWidth,
+                windowHeight = windowHeight,
+                launcherName = "HCM",
+                launcherVersion = appVersionName(),
             )
+            val builtSpec = if (loader == "Forge" || loader == "NeoForge") {
+                ForgeLaunch.build(gameLayout, launchRequest)
+            } else {
+                LaunchSpecBuilder(gameLayout).build(launchRequest)
+            }
+            val spec = builtSpec.copy(jvmArgs = PhoneJvmArgs.filter(builtSpec.jvmArgs, gameRuntime.javaMajor))
 
             val logFile = File(gameLayout.logs, "hcm-game.log").apply {
                 parentFile?.mkdirs()
@@ -325,7 +368,7 @@ class GameActivity : ComponentActivity() {
             // classes: it uses the launcher's own Java-17 GLFW bridge, whose
             // data classes do not match the version the game was compiled
             // against (NoSuchMethodError in GLFWVidMode.Buffer).
-            val pack = PackRuntime(applicationContext, runtime, logFile)
+            val pack = PackRuntime(applicationContext, gameRuntime, logFile)
             packRuntime = pack
             postStatus("准备窗口层…")
             pack.prepare(instanceDir, windowWidth, windowHeight)
@@ -334,7 +377,7 @@ class GameActivity : ComponentActivity() {
             surfaceView.sink.screenSize(windowWidth, windowHeight)
             surfaceView.sink.focus(true)
 
-            val bridgeJars = runtime.bridgeClasspath.filterNot {
+            val bridgeJars = gameRuntime.bridgeClasspath.filterNot {
                 it.name.startsWith("millida-glfw")
             }
             withContext(Dispatchers.Main.immediate) {
@@ -373,6 +416,37 @@ class GameActivity : ComponentActivity() {
             Log.e(TAG, "Minecraft launch failed", error)
             showError("启动失败：${error.message ?: error.javaClass.simpleName}\n日志目录：${File(instanceDir, "logs").absolutePath}")
         }
+    }
+
+    private fun versionSupported(version: ResolvedVersion, versionId: String): Boolean {
+        if (version.sdlWindow) {
+            showError(
+                "Minecraft $versionId 需要 SDL3 窗口层。\n" +
+                    "当前接入的是 GLFW 路径，SDL3 版本（Minecraft 26.3 及以后）暂不能启动；" +
+                    "请先用 1.21.11 或更早的版本测试。",
+            )
+            return false
+        }
+        if (version.javaMajor <= 8) {
+            showError(
+                "Minecraft $versionId 需要 Java 8。\n" +
+                    "HCM 当前只先放行 Java 17+ 的实例（原版、Fabric、Forge 与 NeoForge）；Java 8 旧版" +
+                    "（一般为 1.16.5 及更早）在现成窗口层上的兼容性还未验证。\n" +
+                    "请先用 Minecraft 1.17–1.21.11 的实例测试。",
+            )
+            return false
+        }
+        return true
+    }
+
+    private fun reportLoaderStep(step: ForgeInstallStep) {
+        val text = when (step) {
+            ForgeInstallStep.Installer -> "下载加载器安装包…"
+            is ForgeInstallStep.Libraries -> "下载加载器依赖库（${step.done}/${step.total}）…"
+            ForgeInstallStep.Client -> "构建加载器客户端…"
+            is ForgeInstallStep.Processors -> "运行加载器处理器（${step.done}/${step.total}）…"
+        }
+        postStatus(text)
     }
 
     private fun reportInstallStage(stage: InstallStage) {

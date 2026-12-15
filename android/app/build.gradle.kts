@@ -1,4 +1,11 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+import org.gradle.jvm.tasks.Jar
 
 plugins {
     id("com.android.application")
@@ -18,8 +25,8 @@ android {
         applicationId = "top.haicube.hcm"
         minSdk = 26
         targetSdk = 37
-        versionCode = 17
-        versionName = "2.0.0-alpha.11"
+        versionCode = 18
+        versionName = "2.0.0-alpha.12"
         buildConfigField(
             "String",
             "DEFAULT_SERVER_URL",
@@ -58,6 +65,32 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+/** The Forge/NeoForge patch-step driver that runs inside the game's Java machine. */
+abstract class CopyProcessorsJar : DefaultTask() {
+    @get:InputFile
+    abstract val jarFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val directory = outputDir.get().asFile
+        directory.mkdirs()
+        jarFile.get().asFile.copyTo(directory.resolve("millida-processors.jar"), overwrite = true)
+    }
+}
+
+val copyProcessorsJar = tasks.register<CopyProcessorsJar>("copyProcessorsJar") {
+    jarFile.set(project(":processors").tasks.named<Jar>("jar").flatMap { it.archiveFile })
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(copyProcessorsJar, CopyProcessorsJar::outputDir)
     }
 }
 

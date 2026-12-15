@@ -199,12 +199,12 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
             notifyUser("请先在首页设置离线账号，再启动游戏")
             return
         }
-        if (instance.loader !in setOf("Vanilla", "Fabric")) {
-            notifyUser("${instance.loader} 实例的启动尚未接入，目前支持原版与 Fabric")
+        if (instance.loader !in setOf("Vanilla", "Fabric", "Forge", "NeoForge")) {
+            notifyUser("${instance.loader} 实例的启动尚未接入，目前支持原版、Fabric、Forge 与 NeoForge")
             return
         }
-        if (instance.loader == "Fabric" && instance.loaderVersion.isBlank()) {
-            notifyUser("Fabric 实例缺少加载器版本")
+        if (instance.loader != "Vanilla" && instance.loaderVersion.isBlank()) {
+            notifyUser("${instance.loader} 实例缺少加载器版本")
             return
         }
         if (installJob?.isActive == true) {

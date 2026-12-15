@@ -17,7 +17,7 @@
 
 ## 已完成
 
-- 引入 `engine/core` 与 `engine/runtime` 两个 Gradle 模块（`:core`、`:runtime`）。
+- 引入 `engine/core`、`engine/runtime` 与 `engine/processors` 三个 Gradle 模块（`:core`、`:runtime`、`:processors`）。
 - `:core` 以 Kotlin 2.4.21 编译通过。
 - `:runtime` 的 Kotlin 与 NDK C++（arm64-v8a）编译通过，生成 AAR。
 - 保留上游许可证、THIRD-PARTY、TRADEMARK 和 runtime_sources.json 到 `docs/upstream/millida/`，并更新 `NOTICE`。
@@ -25,11 +25,13 @@
   - 直接使用 HCM 现有实例目录作为游戏文件 `GameLayout`（因此无需迁移实例文件布局）；
   - JRE、bridge 和渲染器另存在应用内部共享目录 `files/engine` 中。Android 链接器禁止 Java 进程从 `/storage/emulated/0/Android/data/...` dlopen 原生库，因此运行时不能在实例外部目录里；
   - 启动时用 `GameInstaller` 补齐版本/客户端/依赖库/资源，用 `RuntimeInstaller` 下载 JRE、bridge 和渲染器；
-  - Fabric 实例通过 Millida `MetaLoaderInstaller` 安装 profile（版本 ID 形如 `1.18.2-fabric-0.20.1`）和加载器依赖，再走同一条启动链路；Forge/NeoForge 尚未接入；
+  - Fabric 实例通过 Millida `MetaLoaderInstaller` 安装 profile（版本 ID 形如 `1.18.2-fabric-0.20.1`）和加载器依赖，再走同一条启动链路；
+  - Forge/NeoForge 实例通过 `ForgeFamilyInstaller` 安装加载器：下载安装包与依赖库，运行处理器，然后从生成的 profile 解析启动参数（`ForgeLaunch`）。处理器驱动来自 `:processors` 模块并作为 APK 资源打包；`GameActivity` 启动独立 `:installer` 进程中的 `ForgeProcessorService`，由该进程用已安装 JRE 运行 Java 方式执行处理器，主进程轮询进度/状态文件；`jobOf` 的路径白名单同时接受应用内部存储与外部文件目录，以适配 HCM 的实例布局；
+  - Forge/NeoForge 首次启动会检查所基于的 Minecraft 版本文件并安装加载器，之后安装生成的 Forge profile；当前每次启动都会重新进入这套检查/安装流程，后续可缓存安装结果以减少启动等待；
   - 用 `OfflineAuth` 构造离线 session、`LaunchSpecBuilder` 生成参数，改用运行时包自带的 ready-made 窗口层（`PackRuntime` + `VMLauncher`），由它在应用的 `:game` 进程里创建 JVM 并接管 EGL 窗口；`GameRunner` 自有窗口层保留在 runtime 模块中但不再用于 HCM 启动；
   - 为 JVM 参数补上 `-Djava.library.path`，使运行时包的 GLFW 类能通过 `System.loadLibrary("pojavexec")` 找到原生桥接；
   - 初版触摸控制：`GameTouchArea` 负责触屏视角、菜单光标、热键栏点击和触屏攻击；HCM 的 Compose 叠加层提供虚拟摇杆、跳/蹲/用/打/包、Esc 与光标/视角切换，并绘制光标；`GameActivity` 在首帧前后按运行时包相同节奏 arm 输入队列并同步窗口尺寸；游戏抓取鼠标时自动切换视角/光标模式，也可手动切换；系统返回键在游戏中发送 Esc，游戏未运行时才退出 Activity；
-  - 目前只放行原版（Vanilla）与 Fabric 实例；拒绝需要 SDL3 窗口层的版本；Forge/NeoForge 尚未接入；
+  - 目前放行原版（Vanilla）、Fabric、Forge 与 NeoForge 实例；拒绝需要 SDL3 窗口层的版本；
   - 通过 `nativeLibraryDir` 判断应用实际加载的 ABI，仅允许 arm64-v8a 启动；Java 8 版本（一般为 1.16.5 及更早）仍会提示暂不支持，需要进一步验证现成窗口层在 Java 8 下的窗口/JRE 行为，当前只放行 Java 17+ 且非 SDL3 的版本；
   - 错误时显示原因；退出游戏 Activity 时结束 `:game` 进程，避免重复创建 JVM；游戏运行中系统返回键发送 Esc，不直接结束游戏；
   - 启动器的保活前台服务已通过 manifest 覆盖到 `:game` 进程（否则 Android 15 会因服务未及时确认前台而杀死启动器进程）。
@@ -48,17 +50,18 @@
   - 通过临时 arm64 JNI 辅助库把启动器设置的 `MILLIDA_RENDER`、`LD_LIBRARY_PATH` 等环境变量写入转译后的 arm64 libc 环境，绕过 `Os.setenv` 只作用于 x86_64 宿主 libc 的问题。
   以上补丁不需要预期出现在真实 arm64 设备上，但意味着当前“到标题画面”的验收还不能替代真机验收。进入标题画面时可见非致命的 JNA/narrator 版本冲突（游戏 JNA 5.10.0 期望 native 6.1.2，而运行时包带的是 7.0.2），游戏仍继续加载并进入标题界面。
 - **2026-12 触摸控制验收（alpha.11 工作）**：在同一模拟器测试构建上，Minecraft 1.18.2 + Fabric 已通过触摸光标点击标题画面的 Singleplayer 并进入 Create New World；左上角按钮可在光标/视角模式间切换，视角模式显示虚拟摇杆和动作键；HUD 的 Esc 按钮和系统返回键都返回到了标题画面；HUD 的攻击按钮点击了游戏当前光标位置（聚焦了 New World 输入框）。新建世界进入“Preparing for world creation”后，按 ARM 转译模拟器的生成速度，本轮没有等到世界完全生成，因此**世界内摇杆移动、跳跃/攻击手感、鼠标自动抓取的完整流程尚未验收**。
+- **2026-12 Forge 验收（alpha.12 工作）**：在同一模拟器测试构建上，将 1.18.2 实例的加载器改为 Forge 40.2.0 后启动。`GameActivity` 下载运行时与 Forge 库，安装 70 项依赖并运行 5 个处理器步骤；安装日志以 `[millida] session end: net.millida.launcher.processors.ProcessorDriver.main returned normally` 结束；随后出现 `Launching target 'forgeclient'`、`Forge mod loading, version 40.2.0`、`MinecraftForge v40.2.0 Initialized`，并进入显示 `Forge 40.2.0 / Minecraft 1.18.2 / 2 mods loaded` 的标题画面，HCM 触摸 HUD 同时可见。处理器进程也使用了模拟器专用 JVM 参数。此次测试没有单独验证 NeoForge，也没有在空白实例目录上从零下载基础版本；**NeoForge、冷启动与真机处理器执行仍待验收**。
 
-**Java 17+ 原版/Fabric 版本在 arm64 真机上的实际游戏启动仍待验证。**
+**Java 17+ 原版/Fabric/Forge/NeoForge 版本在 arm64 真机上的实际游戏启动仍待验证。**
 
 构建验证环境：NDK `27.0.12077973`、CMake `3.22.1`、JDK 25、SDK platform 37。当前 Windows 工作区路径含中文时 CMake 会在 C++ 编译器检测阶段崩溃，因此引擎模块需在纯 ASCII 路径下构建；这是 Windows/CMake 的路径限制，不是源码问题。
 
 ## 下一步
 
-1. 在 arm64 真机上验收原版/Fabric 离线启动并收集日志；确认 PackRuntime 路径在真机上的 JLI、环境、渲染与输入行为。
+1. 在 arm64 真机上验收原版/Fabric/Forge/NeoForge 离线启动并收集日志；确认 PackRuntime 路径和 `:installer` 处理器服务在真机上的 JLI、环境、渲染与输入行为。
 2. 在真实 arm64 与游戏世界内验收触摸控制（摇杆移动、跳跃/攻击/使用、自动抓取、按键手感），并完善按键布局、灵敏度和设置。
 3. 支持 SDL3 窗口层（Minecraft 26.3+ 必需）并让新版实例可启动；`SdlHost` 目前只是编译占位实现，需要和运行时包一起接入。
-4. 接入 Forge/NeoForge 启动与加载器安装（复用 `core` 的加载器和 `processors`）；确认 Java 8 旧版在 PackRuntime 路径下的窗口/JRE 行为后再决定是否放开限制。
+4. 单独验收 NeoForge、Forge/NeoForge 冷启动以及二次启动的处理器/库复用；确认 Java 8 旧版在 PackRuntime 路径下的窗口/JRE 行为后再决定是否放开限制。
 5. 把 runtime manifest 改为 HCM 自建或明确授权的组件源，保持 SHA-256 校验和上游声明。
 6. Microsoft 正版登录（等待 Azure Client ID）。
 
@@ -94,8 +97,8 @@
 
 ## 当前风险
 
-- 当前 APK 已接通 Java 17+ 原版与 Fabric 启动链路，并在 ARM 转译模拟器上用临时补丁到达 Minecraft 1.18.2 + Fabric 标题画面，但尚未在 arm64 真机上验收；对外只能标注为实验功能。
+- 当前 APK 已接通 Java 17+ 原版、Fabric 与 Forge 启动链路，并在 ARM 转译模拟器上用临时补丁到达 Minecraft 1.18.2 + Fabric/Forge 标题画面，但尚未在 arm64 真机上验收；对外只能标注为实验功能。
 - 运行时组件只有 arm64（JRE/渲染器）；本机通过 ARM 原生转译验证了 JVM 与主类加载，但仍需要 arm64 真机做图形/输入在内的最终验收。
 - 运行时组件来自上游存储，正式发布前需要解决自建镜像、下载校验和许可证合规。
-- 触摸控制初版已接入并在模拟器上验证了菜单光标点击、模式切换、HUD 按钮与返回键；游戏世界内的摇杆/动作键和真机手感尚未验收。SDL3 版本、Java 8 旧版和 Forge/NeoForge 启动尚未接入；PackRuntime 现成窗口层已移植，但 Java 8 还没有验收。
+- 触摸控制初版已接入并在模拟器上验证了菜单光标点击、模式切换、HUD 按钮与返回键；游戏世界内的摇杆/动作键和真机手感尚未验收。Forge/NeoForge 加载器已接入：Forge 40.2.0 在模拟器上到达标题画面，但 NeoForge、冷启动、真机处理器执行与重复安装优化仍待验收。SDL3 版本和 Java 8 旧版尚未接入；PackRuntime 现成窗口层已移植，但 Java 8 还没有验收。
 - 在本工作区（非 ASCII 路径）构建引擎原生模块会触发 Windows/CMake 崩溃；需要 ASCII 路径构建或在 CI/真机环境验证。

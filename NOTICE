@@ -17,7 +17,8 @@ Third-party components and data sources currently used:
   https://github.com/millida/launcher-mobile
   The application module also contains ported non-UI window-layer code
   (`net.millida.launcher.PackRuntime`, `PackInputSink`, `TapTargetFile`,
-  `GameGuards`, `net.millida.launcher.ui.GameTouchArea`) and the JNI bridge wrappers (`ZLBridge`, `LoggerBridge`,
+  `GameGuards`, `ForgeProcessors`, `net.millida.launcher.ui.GameTouchArea`),
+  the Forge/NeoForge processor driver (`engine/processors`), and the JNI bridge wrappers (`ZLBridge`, `LoggerBridge`,
   `ZLNativeInvoker`, `VMLauncher`, `org.lwjgl.glfw.CallbackBridge`) needed by
   that layer.
   Upstream notices, runtime component sources and trademark notes are copied
