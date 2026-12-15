@@ -60,6 +60,7 @@
 - **2026-12 alpha.24 验证**：真机诊断日志显示 26.4 在 Krypton 渲染器下于 `GL33C.glVertexAttribDivisor` 报“No context is current or a function that is not available”，随后 JVM 中止；原因是 26.3+ RenderPearl 需要 GL 3.3 入口而 Krypton 不提供。代码现按 `RendererChoice` 规则为 26.3+ 与 Sodium 系列选择 MobileGlues，待真机复测。模拟器上验证了首页单行实例列表、悬浮启动胶囊与版本下拉、实例设置的模组列表开关/禁用改名，以及下载详情页版本列表与“选择安装实例”弹窗。
 - **2026-12 alpha.25 验证**：在 Android 15 模拟器上验证首页安装进度条、顶部半透明提示、启动胶囊箭头翻转、实例模组图标提取（真实 Sodium jar）、下载详情按 Minecraft 版本折叠/快捷跳转/点击版本打开目标弹窗、设置中的自动检查更新下拉框和官方源/BMCLAPI 下载源选项。应用更新自动检查、BMCLAPI 路由以及 MBE 十字方向键/布局编辑在本地编译通过，触控手感、自定义布局持久化与镜像实际提速仍需真机验收。
 - **2026-12 alpha.26 验证**：按 FCL `TouchPad.java` 与 MBE 1.9.6 控制器数据补齐触控层：键盘按钮接入 `GameSurfaceView.toggleDirectKeyboard()`，聊天按钮发送 T 并唤起输入法；还原顶部键盘/聊天/F5/暂停按钮与左右功能面板（左侧快捷键、右侧 Enter/方向键/Ctrl+A/C/V/F2 等）；绝对/相对鼠标改为 FCL 的 CLICK/SLIDE 光标移动模式，与游戏抓取状态驱动的视角/光标模式解耦，光标在自由光标模式下始终显示并从屏幕中心开始。当前工作区编译通过，尚未在真机或模拟器游戏内验证键盘输入、侧面板和两条鼠标路径。
+- **2026-12 alpha.27 验证**：按 MBE 参考继续修正触控：自由光标模式左侧增加 Shift/Ctrl/Tab/F3 与真实触摸板（触摸板通过 `CursorTouchpadHooks` 驱动同一个 CursorMark 并发送游戏指针），右侧动作区改为 MBE 十字格（上/中跳、左攻击、右使用、下潜行），疾跑移入左侧面板；功能面板移除全屏半黑遮罩并改为非模态，打开时游戏控件仍可用。当前工作区编译通过；真机交互仍需确认。
 
 **Java 17+ 原版/Fabric/Forge/NeoForge 版本在 arm64 真机上的实际游戏启动仍待验证。**
 

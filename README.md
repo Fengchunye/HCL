@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.26-android.apk](releases/HCL-2.0.0-alpha.26-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.26`（versionCode `32`）
+- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.27-android.apk](releases/HCL-2.0.0-alpha.27-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.27`（versionCode `33`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.26）
+## 当前状态（2.0.0-alpha.27）
 
 HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-alpha.16 完成了完整的身份迁移：Android 包名与 namespace 改为 `top.haicube.hcl`，应用源码包、类名、偏好设置、资源与 HUD 组件统一为 HCL；GitHub 仓库改为 `Fengchunye/HCL`，更新服务迁至 `https://hcl.fengchunye.top`，加载器缓存标记改为 `.hcl-loader-profile.txt`，发布产物统一命名为 `HCL-...`。由于包名变化，本版本不能覆盖升级旧 HCM（`top.haicube.hcm`）；旧版设置、实例数据和加载器缓存不会迁移，需要在 HCL 中重新配置。
 
@@ -34,6 +34,8 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 2.0.0-alpha.25 补齐启动器交互与触控：主页面切换使用淡入滑动过渡，下载详情与实例设置进入时也有过渡动画；首页启动胶囊的箭头会随版本菜单翻转；实例安装游戏核心时在主页显示进度条；安装提示移到屏幕顶部并改为半透明，不再遮挡启动按钮。下载页图标移除背景与边框，项目版本按 Minecraft 版本折叠并提供快捷跳转按钮，版本条目移除独立下载按钮，点击版本直接进入安装或整合包导入流程；实例设置的模组、光影、资源包显示从文件元数据提取的图标。应用更新移除“后台检查更新”开关，改为自动检查更新频率下拉框（每次打开 / 每天 / 每周 / 每月），更新说明只在检测到新版本时显示；设置新增“游戏下载”来源（官方源 / BMCLAPI 镜像）。游戏内触控改为 FCL MBE 十字方向键，顶部增加相对/绝对鼠标切换与“布局”编辑入口，可拖动控件并保存自定义位置。
 
 2.0.0-alpha.26 继续补全 MBE 触控：顶部中间新增常驻键盘按钮，聊天按钮会发送 T 并唤起输入法；新增 MBE 左侧快捷键面板与右侧功能面板（T/Tab/F1/F3/F4/退格/~、Shift/Ctrl/Alt、Enter/方向键/Ctrl+A/C/V/F2 截图等），并恢复顶部聊天、F5、暂停按钮。绝对/相对鼠标不再改变视角/光标模式：现在只切换光标移动方式，两者在自由光标模式下都会显示鼠标指针；继续由游戏的鼠标抓取状态自动切换视角/光标。重写的光标逻辑支持绝对点击拖动、相对滑动移动光标与轻点左键，并加入光标模式专用左键/右键按钮；软键盘唤起后 HUD 不再被输入法顶起。
+
+2.0.0-alpha.27 按 MBE 参考图继续修正触控：自由光标模式左侧显示 Shift、Ctrl、Tab、F3 和一块可拖动移动光标的触摸板；右侧动作区改成 MBE 十字格（上跳、左攻击、中跳、右使用、下潜行），疾跑移到左侧面板作为可锁存按钮。左右功能面板移除全屏半黑遮罩并改为非模态，打开时游戏控件仍然可见可用，面板自身的点击区域不会穿透；顶部按钮、十字格、光标侧控件与触摸板都进入自定义布局。
 
 此前在模拟器测试构建中验证了 Forge 1.18.2 的世界内触摸控制：游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证，具体记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）与 SDL3 版本（Minecraft 26.3+）；Java 8 旧版（1.16.5 及更早）仍待接入，**arm64 真机验收、MBE 布局动作按钮与文本输入（软键盘）仍待完成**。
 
@@ -65,7 +67,7 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
   - 新增 `:game` 进程的 `GameActivity`，原版、Fabric、Forge 与 NeoForge 实例点击“启动”后会补齐游戏文件、生成离线启动参数并打开游戏画面；JRE、桥接和渲染器由首次运行准备页面预装，游戏文件则由创建实例时的自动下载预装；
   - 启动改用运行时包的 ready-made 窗口层：移植 Millida 的 `PackRuntime`、`PackInputSink` 及其 JNI 桥接类，通过 VMLauncher 启动 JVM、由运行时包绘制 EGL 窗口；之前的 `GameRunner` 自有 Java 17 桥接层在 Minecraft 1.18.2 上会因为 `GLFWVidMode.Buffer` 的 LWJGL API 版本不一致而失败；
   - 为 JVM 补上 `java.library.path`，让运行时包的 GLFW 桥接可以通过 `System.loadLibrary` 找到 `libpojavexec`；
-  - 触摸控制：移植 `GameTouchArea` 处理手势/菜单指针/触屏攻击；HCL 叠加层按 FCL 的 MBE 主游戏键位布局，提供左下十字方向键（W/A/S/D，支持组合斜向，不再使用摇杆）、跳跃（Space）/潜行（Shift）/疾跑（Left Ctrl 锁存）/攻击（左键）/使用（右键）、底栏背包（E）/切换副手（F）/丢弃（Q）、左上角 Esc。顶部还原 MBE 的左侧快捷键面板与右侧功能面板、聊天（T）、F5 切换视角和暂停按钮；中间新增键盘按钮唤起系统输入法，左侧面板与右侧面板内也有键盘按钮。鼠标模式改为 FCL 的 CLICK（绝对，触摸绝对定位并按住左键）与 SLIDE（相对，拖动按位移移动光标、轻点左键），由顶部“绝对鼠标/相对鼠标”按钮切换；两种模式在自由光标下都显示光标，视角/光标仍由游戏鼠标抓取状态自动切换，光标模式另提供左键/右键按钮。顶部“布局”按钮进入编辑模式，可切换编辑游戏键与光标键并保存自定义位置，支持“复位”恢复默认位置。JVM 首帧后自动 arm 输入队列，并在窗口尺寸变化时重新同步；系统返回键改为向游戏发送 Esc；
+  - 触摸控制：移植 `GameTouchArea` 处理手势/菜单指针/触屏攻击；HCL 叠加层按 FCL 的 MBE 主游戏键位布局，提供左下十字方向键（W/A/S/D，支持组合斜向，不再使用摇杆）、右侧 MBE 十字格动作区（上跳/中跳为 Space、左攻击为鼠标左键、右使用为鼠标右键、下潜行为 Left Shift）、底栏背包（E）/切换副手（F）/丢弃（Q）、左上角 Esc；疾跑（Left Ctrl 锁存）放在左侧功能面板。自由光标模式左侧提供 Shift、Ctrl、Tab、F3 和触摸板（拖动移动光标、轻点左键），右侧保留光标左键/右键按钮。顶部还原 MBE 的左侧快捷键面板与右侧功能面板、聊天（T）、F5 切换视角和暂停按钮；中间新增键盘按钮唤起系统输入法，两个面板内也有键盘按钮。鼠标模式改为 FCL 的 CLICK（绝对，触摸绝对定位并按住左键）与 SLIDE（相对，拖动按位移移动光标、轻点左键），由顶部“绝对鼠标/相对鼠标”按钮切换；两种模式在自由光标下都显示光标，视角/光标仍由游戏鼠标抓取状态自动切换。功能面板没有全屏遮罩，也不是模态，打开时游戏控件仍可使用。顶部“布局”按钮进入编辑模式，可切换编辑游戏键与光标键并保存自定义位置，支持“复位”恢复默认位置。JVM 首帧后自动 arm 输入队列，并在窗口尺寸变化时重新同步；系统返回键改为向游戏发送 Esc；
   - 游玩时可通过游戏真正的鼠标抓取状态自动切换相对鼠标/绝对鼠标模式；也可用右上角按钮手动切换。十字方向键、相对/绝对鼠标切换与自定义布局的完整真机手感验收尚未完成；
   - Fabric 实例启动时通过 Millida `MetaLoaderInstaller` 安装 Fabric profile（版本 ID 形如 `1.18.2-fabric-0.20.1`）和加载器依赖，再走同一套启动流程；
   - Forge/NeoForge 实例启动时使用 `ForgeFamilyInstaller` 下载加载器安装包、依赖库并运行处理器；处理器驱动（`:processors` Gradle 模块）作为 APK 资源打包，由独立的 `:installer` 前台服务进程执行，完成后 `GameActivity` 安装 Forge profile 并用 `ForgeLaunch` 启动。该路径要求 Java 17+；Forge 1.16.5 及更早的旧加载器暂不支持；
@@ -117,7 +119,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.26`（versionCode 32）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.27`（versionCode 33）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -191,8 +193,8 @@ curl http://127.0.0.1:8787/api/status
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.26-android.apk \
-  --version-code 32 --version-name 2.0.0-alpha.26 \
+  --apk releases/HCL-2.0.0-alpha.27-android.apk \
+  --version-code 33 --version-name 2.0.0-alpha.27 \
   --notes "更新内容"
 ```
 

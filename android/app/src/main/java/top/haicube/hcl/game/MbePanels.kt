@@ -99,12 +99,15 @@ private val PanelUtilityStyle = PanelStyle(
 /**
  * MBE's "左侧面板" (opened by the top-left ▽): keyboard, T, Tab, F1/F3/F4,
  * Backspace, ~, Shift/Ctrl/Alt. Shift/Ctrl/Alt are hold keys, the rest report
- * press/release like MBE's pressEvent does.
+ * press/release like MBE's pressEvent does. The sticky 疾跑 toggle carries the
+ * sprint key that no longer has a slot in MBE's action cross.
  */
 @Composable
 internal fun MbeLeftPanel(
     modifier: Modifier,
     keySize: Dp,
+    sprintOn: Boolean,
+    onToggleSprint: () -> Unit,
     sink: GameInputSink,
     onFocusInput: () -> Unit,
     onToggleKeyboard: () -> Unit,
@@ -226,6 +229,18 @@ internal fun MbeLeftPanel(
                 sink = sink,
                 onFocusInput = onFocusInput,
                 keyCodes = listOf(HudKeys.LEFT_ALT),
+            )
+            PanelToggleButton(
+                text = "疾跑",
+                description = "疾跑：切换左 Ctrl 的按住状态",
+                modifier = Modifier.size(keySize),
+                style = PanelLeftStyle,
+                fontSize = 12.sp,
+                active = sprintOn,
+                onTap = {
+                    onFocusInput()
+                    onToggleSprint()
+                },
             )
         }
     }
@@ -390,6 +405,17 @@ private fun PanelSurface(
             .width(panelWidth)
             .background(Color(0xCC101113))
             .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(0.dp))
+            // Non-modal overlay: swallow touches that miss the keys so they do not
+            // fall through to the game or to a control sitting under the panel. Child
+            // buttons still receive the Main pass first and work normally.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            }
             .padding(PANEL_PAD),
         verticalArrangement = Arrangement.spacedBy(PANEL_GAP),
     ) {
@@ -567,5 +593,30 @@ private fun PanelActionButton(
         pressed = false,
     ) {
         PanelGlyph(text, style, false, fontSize)
+    }
+}
+
+/** A toggle (used for the sticky 疾跑 key); [active] draws the pressed style. */
+@Composable
+private fun PanelToggleButton(
+    text: String,
+    description: String,
+    modifier: Modifier,
+    style: PanelStyle,
+    fontSize: TextUnit,
+    active: Boolean,
+    onTap: () -> Unit,
+) {
+    val tap by rememberUpdatedState(onTap)
+    PanelChrome(
+        modifier = modifier
+            .semantics { contentDescription = description }
+            .pointerInput(Unit) {
+                detectTapGestures { tap() }
+            },
+        style = style,
+        pressed = active,
+    ) {
+        PanelGlyph(text, style, active, fontSize)
     }
 }

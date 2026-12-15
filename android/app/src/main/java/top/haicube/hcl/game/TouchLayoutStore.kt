@@ -22,15 +22,23 @@ internal enum class TouchGroup { NONE, HOTBAR }
  * [defaultX]/[defaultY] are normalized FCL/MBE per-mille positions divided by
  * 1000. Sources: FCL-Controllers id a90a5e03, "MBE键位（基岩版触控）" 1.9.6:
  *  - "方向键"   group: D-pad at 68/750 with a 500‰ (of screen height) box;
- *  - "新触控"   group: jump/sprint/sneak/attack/use action cluster;
+ *  - "十字格"   group: the action cross — jump/space at 818/439, attack/left
+ *    mouse at 728/656, centre diamond/space at 818/656, use/right mouse at
+ *    907/656 and sneak/left shift at 816/873, all 145‰ boxes;
  *  - "物品栏按键" group: inventory, swap-hands and drop strip at 995;
- *  - "游戏外"   group: left mouse button at 741/659 and right button at 820/471
- *    (160‰ boxes), shown while the free cursor is active;
+ *  - "游戏外"   group: Shift at 200/20 and Ctrl at 287/20 (160×100‰ boxes),
+ *    the blank mouse pad at 107/809 (250‰ square), left mouse button at
+ *    741/659 and right button at 820/471 (160‰ boxes), shown while the free
+ *    cursor is active. HCL adds Tab and F3 beside Shift/Ctrl and lays the four
+ *    out as a 2×2 block at 200/340‰ × 120/240‰ so it clears HCL's top bar and
+ *    the keys never overlap each other;
  *  - "按钮-顶" / "顶部按钮" groups: Esc at 30/10, ▽ at 73/10, ⊙/▼ at 962/920,
  *    top-centre chat/perspective/pause at 500/458/542.
  * The top-bar slots are respaced slightly so the tappable boxes in HCL's
  * always-visible top bar do not overlap at 4:3…21:9; HCL's layout button replaces
  * MBE's ◢ quick-window button and the mouse-mode pill replaces MBE's ⊙ hide key.
+ * The old "新触控" action keys (jump/sprint/sneak/attack/use) are gone; their
+ * saved positions are simply ignored (sprint now lives in the left panel).
  */
 internal enum class TouchItem(
     val key: String,
@@ -41,19 +49,24 @@ internal enum class TouchItem(
     // MBE "方向键": the cross D-pad at the lower left.
     DPAD("dpad", 68f / 1000f, 750f / 1000f),
 
-    // MBE "新触控" action cluster.
-    JUMP("jump", 948f / 1000f, 293f / 1000f),
-    SPRINT("sprint", 838f / 1000f, 412f / 1000f),
-    SNEAK("sneak", 947f / 1000f, 548f / 1000f),
-    ATTACK("attack", 838f / 1000f, 697f / 1000f),
-    USE("use", 947f / 1000f, 814f / 1000f),
+    // MBE "十字格": the 3×3 action cross (all 145‰ boxes).
+    CROSS_UP("cross_up", 818f / 1000f, 439f / 1000f),
+    CROSS_LEFT("cross_left", 728f / 1000f, 656f / 1000f),
+    CROSS_CENTER("cross_center", 818f / 1000f, 656f / 1000f),
+    CROSS_RIGHT("cross_right", 907f / 1000f, 656f / 1000f),
+    CROSS_DOWN("cross_down", 816f / 1000f, 873f / 1000f),
 
     // MBE "物品栏按键" strip above the hotbar; its three keys move as one strip.
     INV_E("inv_e", 701f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
     INV_F("inv_f", 733f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
     INV_Q("inv_q", 765f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
 
-    // MBE "游戏外": the left/right mouse buttons shown while the cursor is free.
+    // MBE "游戏外": controls shown while the free cursor is active.
+    CURSOR_SHIFT("cursor_shift", 200f / 1000f, 120f / 1000f),
+    CURSOR_CTRL("cursor_ctrl", 340f / 1000f, 120f / 1000f),
+    CURSOR_TAB("cursor_tab", 200f / 1000f, 240f / 1000f),
+    CURSOR_F3("cursor_f3", 340f / 1000f, 240f / 1000f),
+    CURSOR_PAD("cursor_pad", 107f / 1000f, 809f / 1000f),
     CURSOR_LEFT("cursor_left", 741f / 1000f, 659f / 1000f),
     CURSOR_RIGHT("cursor_right", 820f / 1000f, 471f / 1000f),
 

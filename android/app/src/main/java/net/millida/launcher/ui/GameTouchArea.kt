@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -86,6 +87,30 @@ private const val RING_TICK_DP = 4f
  * The cursor marker stays visible in both modes while the free cursor is active.
  */
 internal enum class MouseMoveMode { CLICK, SLIDE }
+
+/**
+ * Lets the MBE cursor touchpad (a HUD control drawn above GameTouchArea) move and
+ * click the same free cursor that GameTouchArea renders. While GameTouchArea owns
+ * a cursor it installs [moveBy] and [click]; the pad calls them from its own drag
+ * gesture, so the CursorMark, the game pointer and the touchpad stay in sync.
+ */
+internal class CursorTouchpadHooks {
+    internal var moveBy: ((Float, Float) -> Unit)? = null
+    internal var click: (() -> Unit)? = null
+
+    fun move(dx: Float, dy: Float) {
+        moveBy?.invoke(dx, dy)
+    }
+
+    fun tap() {
+        click?.invoke()
+    }
+
+    internal fun clear() {
+        moveBy = null
+        click = null
+    }
+}
 
 /**
  * Pointer events of the game's own menus in one ordered line. A menu works out
@@ -215,6 +240,7 @@ internal fun GameTouchArea(
     acceleration: Boolean = false,
     invertY: Boolean = false,
     cursorSensitivity: Float = 1f,
+    cursorPad: CursorTouchpadHooks? = null,
     onFirstTouch: () -> Unit,
     onMouseLook: () -> Unit,
     onMouse: () -> Unit,
@@ -256,6 +282,30 @@ internal fun GameTouchArea(
         var cursor by remember { mutableStateOf(Offset.Unspecified) }
         val currentMouseMode by rememberUpdatedState(mouseMode)
         val currentCursorSensitivity by rememberUpdatedState(cursorSensitivity)
+
+        // The HUD's MBE touchpad moves this very cursor state (and therefore the
+        // CursorMark below and the game pointer) while cursor mode is active.
+        DisposableEffect(cursorPad, menu, lookMode, widthPx, heightPx) {
+            if (cursorPad != null && !lookMode) {
+                cursorPad.moveBy = { dx, dy ->
+                    val base = if (cursor == Offset.Unspecified) {
+                        Offset(widthPx / 2f, heightPx / 2f)
+                    } else {
+                        cursor
+                    }
+                    val moved = Offset(
+                        (base.x + dx).coerceIn(0f, widthPx),
+                        (base.y + dy).coerceIn(0f, heightPx),
+                    )
+                    cursor = moved
+                    menu.move(moved.x, moved.y)
+                }
+                cursorPad.click = { menu.click(GameSurfaceView.BUTTON_LEFT) }
+            }
+            onDispose {
+                cursorPad?.clear()
+            }
+        }
 
         // FCL shows the cursor and re-centres the game pointer when cursor mode is
         // enabled. Seeding the centre here makes the marker visible at once instead
