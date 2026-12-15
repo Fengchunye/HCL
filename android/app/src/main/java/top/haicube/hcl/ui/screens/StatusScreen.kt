@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,8 @@ fun StatusScreen(
     viewModel: HclViewModel,
     state: StatusUiState,
     refreshSeconds: Int,
+    compactCards: Boolean,
+    onCompactCardsChange: (Boolean) -> Unit,
 ) {
     val snapshot = state.snapshot
     val context = LocalContext.current
@@ -140,12 +143,18 @@ fun StatusScreen(
         }
 
         item {
-            ServerListHeading(snapshot = snapshot, refreshSeconds = refreshSeconds)
+            ServerListHeading(
+                snapshot = snapshot,
+                refreshSeconds = refreshSeconds,
+                compact = compactCards,
+                onToggleCompact = { onCompactCardsChange(!compactCards) },
+            )
         }
 
         items(snapshot.servers, key = { it.id.ifBlank { "${it.name}-${it.addresses.firstOrNull()?.address}" } }) { server ->
             ServerCard(
                 server = server,
+                compact = compactCards,
                 onCopy = { address ->
                     val copied = copyToClipboard(
                         context,
@@ -160,7 +169,7 @@ fun StatusScreen(
                     }
                 },
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(if (compactCards) 8.dp else 12.dp))
         }
     }
 }
@@ -338,7 +347,12 @@ private fun StatusHero(snapshot: StatusSnapshot) {
 }
 
 @Composable
-private fun ServerListHeading(snapshot: StatusSnapshot, refreshSeconds: Int) {
+private fun ServerListHeading(
+    snapshot: StatusSnapshot,
+    refreshSeconds: Int,
+    compact: Boolean,
+    onToggleCompact: () -> Unit,
+) {
     val refreshText = if (refreshSeconds <= 0) {
         "自动刷新已关闭"
     } else {
@@ -348,7 +362,7 @@ private fun ServerListHeading(snapshot: StatusSnapshot, refreshSeconds: Int) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -363,12 +377,22 @@ private fun ServerListHeading(snapshot: StatusSnapshot, refreshSeconds: Int) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        TextButton(
+            onClick = onToggleCompact,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = if (compact) "切换为大卡片" else "切换为小卡片",
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 
 @Composable
 private fun ServerCard(
     server: ServerInfo,
+    compact: Boolean,
     onCopy: (String) -> Unit,
     onOpenMap: (String) -> Unit,
 ) {
@@ -380,11 +404,11 @@ private fun ServerCard(
 
     HclCard(
         modifier = Modifier.padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(if (compact) 12.dp else 16.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Surface(
-                modifier = Modifier.size(46.dp),
+                modifier = Modifier.size(if (compact) 38.dp else 46.dp),
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
@@ -401,7 +425,7 @@ private fun ServerCard(
                             imageVector = Icons.Filled.ViewInAr,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(if (compact) 22.dp else 26.dp),
                         )
                     }
                 }
@@ -409,13 +433,17 @@ private fun ServerCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 12.dp),
+                    .padding(start = if (compact) 10.dp else 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = server.name,
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (compact) {
+                            MaterialTheme.typography.titleSmall
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -432,18 +460,18 @@ private fun ServerCard(
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (server.type.isNotBlank()) {
                         TagChip(server.type.uppercase())
                     }
-                    server.tags.take(2).forEach { tag -> TagChip(tag) }
+                    server.tags.take(if (compact) 1 else 2).forEach { tag -> TagChip(tag) }
                 }
             }
         }
 
-        if (server.description.isNotBlank()) {
+        if (!compact && server.description.isNotBlank()) {
             Text(
                 text = server.description,
                 modifier = Modifier.padding(top = 12.dp),
@@ -459,7 +487,7 @@ private fun ServerCard(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        if (server.motd.isNotBlank() && server.motd != server.description) {
+        if (!compact && server.motd.isNotBlank() && server.motd != server.description) {
             Spacer(Modifier.height(8.dp))
             Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -478,35 +506,64 @@ private fun ServerCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
+        if (compact) {
+            Spacer(Modifier.height(8.dp))
+            val summary = if (server.online) {
+                listOfNotNull(
+                    "在线 ${server.players.online}/${server.players.max}",
+                    server.latencyMs?.let { "延迟 $it ms" },
+                    server.version.name.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+            } else {
+                "离线"
+            }
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
             ) {
-                StatColumn(
-                    label = "在线玩家",
-                    value = if (server.online) "${server.players.online}/${server.players.max}" else "—",
-                    modifier = Modifier.weight(1f),
-                )
-                StatColumn(
-                    label = "延迟",
-                    value = if (server.online && server.latencyMs != null) "${server.latencyMs} ms" else "—",
-                    modifier = Modifier.weight(0.85f),
-                )
-                StatColumn(
-                    label = "版本",
-                    value = if (server.online) server.version.name.ifBlank { "—" } else "—",
-                    modifier = Modifier.weight(1.25f),
+                Text(
+                    text = summary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.height(8.dp))
+        } else {
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                ) {
+                    StatColumn(
+                        label = "在线玩家",
+                        value = if (server.online) "${server.players.online}/${server.players.max}" else "—",
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatColumn(
+                        label = "延迟",
+                        value = if (server.online && server.latencyMs != null) "${server.latencyMs} ms" else "—",
+                        modifier = Modifier.weight(0.85f),
+                    )
+                    StatColumn(
+                        label = "版本",
+                        value = if (server.online) server.version.name.ifBlank { "—" } else "—",
+                        modifier = Modifier.weight(1.25f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
 
-        Spacer(Modifier.height(12.dp))
         if (primaryAddress != null) {
             AddressPill(
                 address = primaryAddress.address,

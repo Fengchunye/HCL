@@ -4,8 +4,9 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { APP } from './src/config.mjs';
+import { APP, SERVERS } from './src/config.mjs';
 import { ReleaseService } from './src/release.mjs';
+import { StatusConfigFile } from './src/status-config.mjs';
 import { StatusService } from './src/status.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
@@ -142,15 +143,33 @@ export function createHclServer({
   publicDir = DEFAULT_PUBLIC_DIR,
   releaseService = null,
   statusService = null,
+  statusServiceFactory = null,
+  statusConfigFile = null,
   logger = console,
 } = {}) {
   const host = String(env.HOST || '127.0.0.1');
   const port = readPort(env.PORT, 8787);
   const release = releaseService || new ReleaseService({ publicDir, logger });
-  const status = statusService || new StatusService({
-    ttlMs: readPositiveInt(env.HCL_STATUS_TTL_MS, 25_000),
-    logger,
-  });
+  const statusTtlMs = readPositiveInt(env.HCL_STATUS_TTL_MS, 25_000);
+  const makeStatusService = (servers) => statusServiceFactory
+    ? statusServiceFactory(servers)
+    : new StatusService({ servers, ttlMs: statusTtlMs, logger });
+  let statusConfig = null;
+  let status;
+  if (statusService) {
+    status = statusService;
+  } else {
+    const configuredFile = statusConfigFile
+      || (env.HCL_STATUS_SERVERS
+        ? path.resolve(ROOT_DIR, String(env.HCL_STATUS_SERVERS))
+        : path.join(ROOT_DIR, 'data', 'status-servers.json'));
+    statusConfig = new StatusConfigFile({
+      file: configuredFile,
+      fallback: SERVERS,
+      logger,
+    });
+    status = makeStatusService(statusConfig.servers);
+  }
 
   const server = http.createServer(async (req, res) => {
     let url;
@@ -191,6 +210,12 @@ export function createHclServer({
           const force = ['1', 'true', 'yes'].includes(
             String(url.searchParams.get('refresh') || '').toLowerCase(),
           );
+          if (statusConfig) {
+            const update = statusConfig.refresh();
+            if (update.changed) {
+              status = makeStatusService(update.servers);
+            }
+          }
           const result = await status.get({ force });
           sendJson(res, 200, result);
           return;
@@ -246,7 +271,7 @@ export function createHclServer({
     server,
     releaseService: release,
     close,
-    config: { host, port, publicDir },
+    config: { host, port, publicDir, statusConfigFile: statusConfig?.file || null },
   };
 }
 
@@ -299,6 +324,9 @@ async function start() {
       for (const url of lanUrls(config.port)) console.log(`LAN:      ${url}`);
     }
     console.log('Scope:    Android updates and Minecraft server status');
+    if (config.statusConfigFile) {
+      console.log(`Status:   ${config.statusConfigFile} (hot reload)`);
+    }
     console.log('');
   });
 

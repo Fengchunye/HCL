@@ -2,7 +2,8 @@ node_modules/
 .env
 .env.*
 !.env.example
-/data/
+/data/*
+!/data/status-servers.json
 *.log
 .DS_Store
 .tmp/

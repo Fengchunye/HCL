@@ -35,7 +35,7 @@ Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCL Node :8787
 sudo useradd --system --create-home --home-dir /opt/hcm --shell /usr/sbin/nologin hcm
 sudo mkdir -p /opt/hcm
 sudo chown -R hcm:hcm /opt/hcm
-# 把仓库中的 server.mjs、src/、package.json、package-lock.json、public/、scripts/ 等部署文件上传到 /opt/hcm
+# 把仓库中的 server.mjs、src/、data/、package.json、package-lock.json、public/、scripts/ 等部署文件上传到 /opt/hcm
 cd /opt/hcm
 sudo -u hcm npm ci --omit=dev
 ```
@@ -47,6 +47,8 @@ HOST=127.0.0.1
 PORT=8787
 # 可选：服务器状态缓存时间（毫秒），默认 25000
 # HCL_STATUS_TTL_MS=25000
+# 可选：状态页服务器列表的热更新文件，默认 data/status-servers.json
+# HCL_STATUS_SERVERS=data/status-servers.json
 ```
 
 systemd：
@@ -75,8 +77,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.18-android.apk \
-  --version-code 24 --version-name 2.0.0-alpha.18 \
+  --apk releases/HCL-2.0.0-alpha.19-android.apk \
+  --version-code 25 --version-name 2.0.0-alpha.19 \
   --notes "更新说明"
 ```
 
@@ -90,7 +92,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.18-24.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.19-25.apk
 ```
 
 注意：
@@ -98,6 +100,15 @@ curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.18-24.apk
 - 新 APK 必须使用与旧版相同的签名；当前本地 release 构建仍使用 debug keystore 签名，正式分发前应换成固定 release keystore。
 - `versionCode` 必须大于当前版本，否则 Android 不会覆盖安装。
 - `publish:android` 会计算 SHA-256，客户端下载后会再次校验。
+
+## 状态页热更新
+
+`/api/status` 的服务器列表来自 `/opt/hcm/data/status-servers.json`。该文件在每次状态请求时按内容检查；在宝塔面板或其他服务器面板中编辑保存后，下一次请求就会使用新列表，**不需要重启 `hcm`，也不需要更新 App**。App 端每 30 秒轮询一次状态。
+
+- 首次部署时上传仓库里的 `data/status-servers.json`，并保证 `hcm` 用户可读（例如 `chmod 644`）。
+- 字段与 `src/config.mjs` 中的 `SERVERS` 相同，示例和完整说明见仓库 README 的“状态页热更新”。
+- 保存后可用 `curl -fsS https://hcl.fengchunye.top/api/status` 检查。JSON 或字段无效时，服务会记录 warning 并保留上一次有效列表。
+- 文件路径可通过 `.env` 的 `HCL_STATUS_SERVERS` 覆盖（相对路径以 `/opt/hcm` 为基准）。
 
 ## 安全与排障
 

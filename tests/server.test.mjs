@@ -148,3 +148,45 @@ test("downloads path serves APKs and blocks traversal", async () => {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("status server file is reloaded without restarting the server", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "hcl-server-"));
+  try {
+    const configFile = path.join(directory, "status-servers.json");
+    const config = (id, name) => JSON.stringify({
+      servers: [{ id, name, addresses: [{ address: "127.0.0.1:25565" }] }],
+    });
+    await writeFile(configFile, config("one", "One"));
+    const createdServices = [];
+    const instance = createHclServer({
+      env: {},
+      publicDir: directory,
+      releaseService: { getAndroid: () => androidRelease },
+      statusConfigFile: configFile,
+      statusServiceFactory: (servers) => {
+        createdServices.push(servers);
+        return {
+          get: async () => ({
+            serverCount: servers.length,
+            servers: servers.map((server) => ({ id: server.id, name: server.name })),
+          }),
+        };
+      },
+      logger: quietLogger,
+    });
+    const base = await listen(instance);
+    try {
+      const first = await (await fetch(`${base}/api/status`)).json();
+      assert.deepEqual(first.servers, [{ id: "one", name: "One" }]);
+
+      await writeFile(configFile, config("two", "Two"));
+      const second = await (await fetch(`${base}/api/status`)).json();
+      assert.deepEqual(second.servers, [{ id: "two", name: "Two" }]);
+      assert.equal(createdServices.length, 2);
+    } finally {
+      await instance.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

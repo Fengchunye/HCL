@@ -18,8 +18,11 @@ Third-party components and data sources currently used:
   - NeoForge icon, copyright (C) the NeoForged team, artwork by Ridanisaurus,
     licensed under CC BY 4.0, from
     https://github.com/neoforged/.github/tree/main/art.
-- The grass-block icon in HCL is an original illustration by HCL contributors,
-  not a Mojang game asset.
+- Grass-block icon from Plain Craft Launcher 2 (PCL), copyright (C) PCL
+  developers, `Plain Craft Launcher 2/Images/Blocks/Grass.png`. Used with
+  attribution under the PCL repository fair-use guidelines; HCL is not
+  affiliated with PCL.
+  https://github.com/Meloong-Git/PCL/blob/main/LICENCE
 - NeoForge version metadata via the official NeoForged Maven repository and
   the BMCLAPI mirror.
 - Millida Launcher for Android, copyright (C) Millida Launcher contributors,

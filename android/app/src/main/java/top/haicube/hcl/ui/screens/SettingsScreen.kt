@@ -288,11 +288,11 @@ private fun DiagnosticsCard(
         SectionTitle(
             icon = Icons.Filled.BugReport,
             title = "诊断与日志",
-            subtitle = "排查实机启动失败",
+            subtitle = "排查实机启动失败与无提示退出",
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "游戏日志位于 Android/data/top.haicube.hcl/files/instances/<实例ID>/logs/；Android 11 及以上通常无法在文件管理器中直接看到。点击下方按钮会打包 HCL 与各实例日志，并打开系统分享面板。",
+            text = "游戏日志位于 Android/data/top.haicube.hcl/files/instances/<实例ID>/logs/；Android 11 及以上通常无法在文件管理器中直接看到。如果游戏在出现 HUD 后无提示退出，请重新打开 HCL 后从这里导出日志：压缩包会包含 hcl-game.log 与可能存在的 native-crash.txt。点击下方按钮会打包 HCL 与各实例日志，并打开系统分享面板。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

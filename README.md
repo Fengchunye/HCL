@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.18-android.apk](releases/HCL-2.0.0-alpha.18-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.18`（versionCode `24`）
+- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.19-android.apk](releases/HCL-2.0.0-alpha.19-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.19`（versionCode `25`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.18）
+## 当前状态（2.0.0-alpha.19）
 
 HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-alpha.16 完成了完整的身份迁移：Android 包名与 namespace 改为 `top.haicube.hcl`，应用源码包、类名、偏好设置、资源与 HUD 组件统一为 HCL；GitHub 仓库改为 `Fengchunye/HCL`，更新服务迁至 `https://hcl.fengchunye.top`，加载器缓存标记改为 `.hcl-loader-profile.txt`，发布产物统一命名为 `HCL-...`。由于包名变化，本版本不能覆盖升级旧 HCM（`top.haicube.hcm`）；旧版设置、实例数据和加载器缓存不会迁移，需要在 HCL 中重新配置。
 
@@ -19,18 +19,21 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 
 2.0.0-alpha.18 根据真机日志修复了 Android 17（API 37）上启动游戏失败的问题：运行时原生库在加载前现在是只读的，避免 `Attempt to load writable file`（根因是 `libpojavexec.so` 位于可写目录）。启动游戏时改为屏幕中心显示转圈，不再显示左侧状态文字；应用内社徽使用白底；下载页的游戏图标改为草方块，Fabric/Forge/NeoForge 使用各自图标；状态页移除了模组服并将“哈皮列车”更正为“哈比列车”；设置页移除了更新与状态服务地址栏。
 
+2.0.0-alpha.19 将服务器状态页的服务器列表改为服务端热更新：可直接在服务器面板修改 `/opt/hcm/data/status-servers.json`，保存后下一次 `/api/status` 请求就会使用新配置，无需重启 Node 服务或发布新版 App；状态页新增“小卡片 / 大卡片”切换；草方块图标改用 PCL 同款图标；设置页的诊断导出说明补充了游戏出现 HUD 后静默退出的排查方式。
+
 上一轮完成了游戏世界内触摸控制验收：Forge 1.18.2 在模拟器测试构建中进入扁平测试世界，游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证；具体玩家数据记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）与 SDL3（26.3+）尚未接入，**arm64 真机验收、世界内跳跃/蹲下/攻击/使用按钮与文本输入（软键盘）仍待完成**。
 
 **已完成**
 
 - 去掉网页版、聊天、内置帮助文档和 ProxyChat 桥接；服务器状态页已恢复。
 - Android 为四页：**首页（实例管理 + 顶部账号信息）**、**下载**、**状态**、**设置**。
-- 服务器状态：恢复旧的服务器状态页，展示原版服、哈比列车小游戏服和小游戏合集服的在线状态、玩家数、延迟、版本、线路和网页地图入口。数据来自 Node 服务的 `/api/status`，状态页每 30 秒刷新一次。
+- 服务器状态：恢复旧的服务器状态页，展示原版服、哈比列车小游戏服和小游戏合集服的在线状态、玩家数、延迟、版本、线路和网页地图入口。数据来自 Node 服务的 `/api/status`，状态页每 30 秒刷新一次。服务器列表默认从服务端 `data/status-servers.json` 读取，支持热更新，详见下方服务端章节。
 - 离线账号：本机保存玩家名和离线 UUID，首页顶部展示账号；微软正版登录入口已预留，等待配置并审批 Azure OAuth Client ID，申请步骤见 [docs/microsoft-login.md](docs/microsoft-login.md)。
 - 本地实例管理：从 Mojang 版本列表选择版本创建实例，实例信息持久化到本机；每个实例会在应用外部文件目录建立 `instances/<id>/`，包含 `mods`、`resourcepacks`、`shaderpacks`、`saves`、`config`。
 - 创建实例后自动开始下载游戏核心：原版下载版本 JSON、客户端 JAR、按 Linux 规则筛选的 Mojang 依赖库、资源索引与资源对象到实例目录；Fabric 额外下载对应的 Fabric loader profile JSON 与加载器依赖库；Forge/NeoForge 先下载原版基础文件，加载器安装包与处理器仍在首次启动时处理。下载过程中显示阶段与进度，实例卡片的按钮在完成前显示“下载游戏核心”，完成后变为“启动”。
 - 首次进入且尚未准备运行时，先显示清单式准备页面，逐项下载并显示进度：运行时清单、GLFW 桥接与默认渲染器、Java 21 运行时、Java 25 运行时；游戏客户端、资源文件和加载器仍按实例下载。
-- 下载页与实例页补充了图标：游戏版本与“游戏”分类使用草方块；Fabric、Forge、NeoForge 使用各自的官方图标；实例卡片和 Modrinth 项目也显示对应图标。应用内社徽统一使用白底。
+- 下载页与实例页补充了图标：游戏版本与“游戏”分类使用 PCL 同款草方块；Fabric、Forge、NeoForge 使用各自的官方图标；实例卡片和 Modrinth 项目也显示对应图标。应用内社徽统一使用白底。
+- 服务器状态页支持“小卡片 / 大卡片”切换：小卡片会缩小图标和间距，收起描述与 MOTD，并用一行显示在线人数、延迟和版本；线路展开、复制地址和网页地图入口保留。切换结果保存在本机设置中。
 - 下载页已接入真实数据：
   - Mojang 版本清单（正式版 / 快照）；
   - Fabric、Forge、NeoForge 加载器版本列表（Fabric Meta、Forge/NeoForge Maven 元数据，支持更换 Minecraft 版本），可创建带加载器信息的实例；
@@ -64,6 +67,7 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 **进行中**
 
 - 在 arm64 真机上验收 Java 17+ 原版、Fabric、Forge 与 NeoForge 的启动流程（目前只在 ARM 转译模拟器上用测试补丁到达标题画面）；alpha.17 在 Android 17 上暴露的原生库只读加载错误已在 alpha.18 修复，待真机复测。
+- 继续排查 Android 17 真机上 HUD 出现约 1 秒后游戏静默退出的问题；需要当前实例的 `hcl-game.log` 与可能存在的 `native-crash.txt`，可在 HCL 设置页导出诊断日志。
 - 在真实 arm64 上继续验收触摸控制；世界内跳跃/蹲下/攻击/使用按钮、软键盘输入与按键布局/自定义仍待完善。
 - 验证 Forge 的二次启动缓存复用、处理器产物缺失时的重装路径，以及 NeoForge/Forge 在真实 arm64 上的首次安装与处理器执行。
 - SDL3 窗口层（Minecraft 26.3+）与 Java 8 旧版的原生窗口/JRE 验证。
@@ -89,7 +93,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.18`（versionCode 24）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.19`（versionCode 25）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -130,12 +134,41 @@ curl http://127.0.0.1:8787/api/status
 
 部署到 VPS 的说明见 [deploy/README.md](deploy/README.md)。当前线上地址：`https://hcl.fengchunye.top`。
 
+### 状态页热更新
+
+服务器状态页的列表和文案由 `data/status-servers.json` 提供。每次 `GET /api/status` 都会检查文件内容；服务运行期间修改文件即可生效，不需要重启 Node 服务，也不需要更新 App（客户端下一次 30 秒轮询会自动刷新）。线上文件为 `/opt/hcm/data/status-servers.json`，可直接在宝塔面板的文件编辑器中修改。
+
+文件格式为 `{ "servers": [ ... ] }`（也兼容直接写数组）。每项服务器必须包含 `id`、`name` 和至少一个 `addresses` 地址；地址支持 `label`、`primary`、`probe`。其余文案字段与 `src/config.mjs` 中的 `SERVERS` 相同。
+
+```json
+{
+  "servers": [
+    {
+      "id": "vanilla",
+      "name": "原版服",
+      "type": "Survival",
+      "description": "包含 生存/创造，长期开放",
+      "versionHint": "推荐 26.4",
+      "tags": ["原版", "生存", "创造"],
+      "addresses": [
+        { "label": "主线路", "address": "mc.haicube.top", "primary": true }
+      ],
+      "mapUrl": "https://map.haicube.top/survival"
+    }
+  ]
+}
+```
+
+- 修改文件后无需执行 `systemctl restart hcm`。
+- 如果 JSON 格式或字段有错误，服务会记录一条 warning 并继续使用上一次有效列表；文件不存在时使用 `src/config.mjs` 的内置列表。
+- 可通过环境变量 `HCL_STATUS_SERVERS` 指定其他文件路径（相对路径以项目根目录为基准）。
+
 ### 发布 Android 更新
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.18-android.apk \
-  --version-code 24 --version-name 2.0.0-alpha.18 \
+  --apk releases/HCL-2.0.0-alpha.19-android.apk \
+  --version-code 25 --version-name 2.0.0-alpha.19 \
   --notes "更新内容"
 ```
 
@@ -153,7 +186,8 @@ android/                 Android 客户端（Kotlin + Compose）
   engine/core/           启动内核纯 Kotlin 逻辑（Millida core，GPL-3.0-only）
   engine/runtime/        启动内核 Android/NDK 运行时（Millida runtime，GPL-3.0-only）
 server.mjs               更新与状态服务端
-src/                     release 清单解析与服务器状态查询
+src/                     release 清单解析、服务器状态查询与热更新配置
+data/                    status-servers.json（状态页热更新服务器列表）
 public/                  android-release.json 与 downloads/
 deploy/                  systemd、Nginx/Caddy 配置与部署文档
 tests/                   Node 测试
@@ -165,7 +199,7 @@ tests/                   Node 测试
 - 数据来源：Mojang 版本清单、Modrinth API。
 - 图片加载：[Coil 3](https://coil-kt.github.io/coil/)（Apache-2.0），用于显示 Modrinth 项目图标。
 - 加载器图标：Fabric 图标来自 [FabricMC/fabric-loader](https://github.com/FabricMC/fabric-loader) 与 fabricmc.net；Forge 图标来自 [files.minecraftforge.net](https://files.minecraftforge.net/)；NeoForge 图标来自 [neoforged/.github art](https://github.com/neoforged/.github/tree/main/art)，© NeoForged team，由 Ridanisaurus 创作，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。图标仅用于标识对应加载器。
-- 草方块图标：HCL 自绘插图，不是 Mojang 游戏素材。
+- 草方块图标：取自 [Plain Craft Launcher 2](https://github.com/Meloong-Git/PCL) 的 `Images/Blocks/Grass.png`（© PCL 开发者，按 [PCL 存储库合理使用指南](https://github.com/Meloong-Git/PCL/blob/main/LICENCE) 署名）。HCL 与 PCL 无隶属关系；该图标仅用于标识游戏版本。
 - 启动内核：[Millida Launcher](https://github.com/millida/launcher-mobile) 的 `core`/`runtime`（GPL-3.0-only），以及移植到 `net.millida.launcher` 的现成窗口层代码、`GameTouchArea` 和桥接包装（`CallbackBridge`、`ZLBridge`、`VMLauncher` 等，沿用其 ZalithLauncher2 / PojavLauncher 血统）；其运行时组件同时包含 [ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2) 等上游的渲染/JRE 组件，详情见 [docs/upstream/millida/THIRD-PARTY.md](docs/upstream/millida/THIRD-PARTY.md)。
 
 Minecraft 是其各自权利人的商标，本项目为非官方粉丝作品。
