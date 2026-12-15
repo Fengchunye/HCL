@@ -81,6 +81,12 @@ class Downloader(
     private val attempts: Int = 5,
     private val allowedHosts: Set<String>? = null,
     private val mirrorOf: (String) -> String? = FileMirror::of,
+    /**
+     * Source for Minecraft's own files. OFFICIAL downloads from Mojang/loader hosts (with
+     * the old millida file mirror as fallback); BMCLAPI rewrites those addresses through
+     * [DownloadRoutes] and falls back to the official address when the mirror fails.
+     */
+    val source: DownloadSource = DownloadSource.OFFICIAL,
 ) {
     /** Hosts that answered only through the mirror: the next files skip the dead address. */
     private val mirroredHosts = ConcurrentHashMap<String, Long>()
@@ -161,6 +167,27 @@ class Downloader(
     }
 
     /**
+     * Fetches [file] and, when that address fails, the explicitly given [fallback] (for
+     * example BMCLAPI's /version/<id>/json or /version/<id>/client, then the official URL).
+     */
+    suspend fun fetch(file: RemoteFile, fallback: RemoteFile, onChunk: (Long) -> Unit = {}) {
+        try {
+            fetchDirect(file, onChunk)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: IOException) {
+            try {
+                fetchDirect(fallback, onChunk)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (fallbackError: Exception) {
+                error.addSuppressed(fallbackError)
+                throw error
+            }
+        }
+    }
+
+    /**
      * Game files of Mojang and the loaders through our mirror when their own address does not
      * answer. On 13.10.2026 «Не удалось определить адрес resources.download.minecraft.net» and its
      * kin kept 70 phones a day from installing the game at all, while the desktop launcher has
@@ -170,6 +197,26 @@ class Downloader(
      * so thousands of assets do not each wait out the dead address.
      */
     private suspend fun <T> viaMirror(url: String, direct: suspend (String) -> T): T {
+        if (source == DownloadSource.BMCLAPI) {
+            val mirrored = DownloadRoutes.route(url, source)
+            if (mirrored != url) {
+                try {
+                    return direct(mirrored)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (mirrorError: IOException) {
+                    // The mirror is only an accelerator: if it fails, ask the official address.
+                    try {
+                        return direct(url)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (officialError: Exception) {
+                        mirrorError.addSuppressed(officialError)
+                        throw mirrorError
+                    }
+                }
+            }
+        }
         val host = hostOf(url)
         val remembered = host?.let { mirroredHosts[it] }?.takeIf { it > System.currentTimeMillis() }
         val first = if (remembered != null) mirrorOf(url) ?: url else url

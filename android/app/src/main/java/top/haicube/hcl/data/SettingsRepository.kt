@@ -22,7 +22,8 @@ data class AppSettings(
     val serverUrl: String = "",
     val theme: String = "system",
     val accent: String = "sea",
-    val updateNotifications: Boolean = false,
+    val updateCheckInterval: String = HCL_UPDATE_CHECK_DEFAULT,
+    val downloadSource: String = DOWNLOAD_SOURCE_OFFICIAL,
     val bootstrapCompleted: Boolean = false,
     val statusTwoColumns: Boolean = false,
     val pureBlack: Boolean = false,
@@ -30,6 +31,20 @@ data class AppSettings(
 
 val HCL_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
 val HCL_THEME_IDS = listOf("light", "dark", "system")
+const val UPDATE_CHECK_LAUNCH = "launch"
+const val UPDATE_CHECK_DAILY = "daily"
+const val UPDATE_CHECK_WEEKLY = "weekly"
+const val UPDATE_CHECK_MONTHLY = "monthly"
+const val HCL_UPDATE_CHECK_DEFAULT = UPDATE_CHECK_DAILY
+val HCL_UPDATE_CHECK_INTERVALS = listOf(
+    UPDATE_CHECK_LAUNCH,
+    UPDATE_CHECK_DAILY,
+    UPDATE_CHECK_WEEKLY,
+    UPDATE_CHECK_MONTHLY,
+)
+const val DOWNLOAD_SOURCE_OFFICIAL = "official"
+const val DOWNLOAD_SOURCE_BMCLAPI = "bmclapi"
+val HCL_DOWNLOAD_SOURCE_IDS = listOf(DOWNLOAD_SOURCE_OFFICIAL, DOWNLOAD_SOURCE_BMCLAPI)
 
 fun normalizeServerUrl(raw: String): String {
     var value = raw.trim()
@@ -57,7 +72,8 @@ class SettingsRepository(private val context: Context) {
         val serverUrl = stringPreferencesKey("server_url")
         val theme = stringPreferencesKey("theme")
         val accent = stringPreferencesKey("accent")
-        val updateNotifications = booleanPreferencesKey("update_notifications")
+        val updateCheckInterval = stringPreferencesKey("update_check_interval")
+        val downloadSource = stringPreferencesKey("download_source")
         val bootstrapCompleted = booleanPreferencesKey("bootstrap_completed")
         val statusTwoColumns = booleanPreferencesKey("status_two_columns")
         val pureBlack = booleanPreferencesKey("pure_black")
@@ -83,8 +99,14 @@ class SettingsRepository(private val context: Context) {
         context.hclDataStore.edit { it[Keys.accent] = value }
     }
 
-    suspend fun setUpdateNotifications(value: Boolean) {
-        context.hclDataStore.edit { it[Keys.updateNotifications] = value }
+    suspend fun setUpdateCheckInterval(value: String) {
+        if (value !in HCL_UPDATE_CHECK_INTERVALS) return
+        context.hclDataStore.edit { it[Keys.updateCheckInterval] = value }
+    }
+
+    suspend fun setDownloadSource(value: String) {
+        if (value !in HCL_DOWNLOAD_SOURCE_IDS) return
+        context.hclDataStore.edit { it[Keys.downloadSource] = value }
     }
 
     suspend fun setBootstrapCompleted(value: Boolean) {
@@ -109,7 +131,13 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         ),
         theme = prefs[keys.theme].takeIf { it in HCL_THEME_IDS } ?: "system",
         accent = prefs[keys.accent].takeIf { it in HCL_ACCENT_IDS } ?: "sea",
-        updateNotifications = prefs[keys.updateNotifications] ?: false,
+        // The old "background update check" switch (update_notifications) is retired:
+        // automatic checks are always on, so installs with either old value start at the
+        // default interval until the user picks one.
+        updateCheckInterval = prefs[keys.updateCheckInterval]?.takeIf { it in HCL_UPDATE_CHECK_INTERVALS }
+            ?: HCL_UPDATE_CHECK_DEFAULT,
+        downloadSource = prefs[keys.downloadSource]?.takeIf { it in HCL_DOWNLOAD_SOURCE_IDS }
+            ?: DOWNLOAD_SOURCE_OFFICIAL,
         bootstrapCompleted = prefs[keys.bootstrapCompleted] ?: false,
         statusTwoColumns = prefs[keys.statusTwoColumns] ?: false,
         pureBlack = prefs[keys.pureBlack] ?: false,

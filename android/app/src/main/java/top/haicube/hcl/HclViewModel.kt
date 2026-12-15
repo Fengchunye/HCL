@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.millida.launcher.core.GameLayout
+import net.millida.launcher.core.http.DownloadSource
 import net.millida.launcher.core.http.Downloader
 import net.millida.launcher.core.http.TransferProgress
 import net.millida.launcher.core.runtime.RuntimeInstaller
@@ -52,6 +53,7 @@ import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.data.ModrinthVersion
 import top.haicube.hcl.data.OfflineAccount
 import top.haicube.hcl.data.SettingsRepository
+import top.haicube.hcl.data.UPDATE_CHECK_LAUNCH
 import top.haicube.hcl.data.isValidServerUrl
 import top.haicube.hcl.data.normalizeServerUrl
 import top.haicube.hcl.game.GameActivity
@@ -96,7 +98,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
 
     private val api = HclApi()
     private val contentManager = InstanceContentManager(app)
-    private var updateScheduleApplied: Boolean? = null
+    private var updateScheduleApplied: String? = null
     private var serverGeneration = 0
     private var initialUpdateCheckStarted = false
     private var modrinthSearchGeneration = 0
@@ -121,15 +123,17 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settings.collect { value ->
                 if (!value.loaded) return@collect
-                if (updateScheduleApplied != value.updateNotifications) {
-                    updateScheduleApplied = value.updateNotifications
-                    if (value.updateNotifications) {
-                        UpdateScheduler.schedule(app)
-                    } else {
-                        UpdateScheduler.cancel(app)
-                    }
+                api.downloadSource = DownloadSource.fromId(value.downloadSource)
+                if (updateScheduleApplied != value.updateCheckInterval) {
+                    updateScheduleApplied = value.updateCheckInterval
+                    UpdateScheduler.apply(app, value.updateCheckInterval)
                 }
-                if (!initialUpdateCheckStarted && value.serverUrl.isNotBlank()) {
+                // "每次打开" checks from the app on every launch; daily/weekly/monthly are
+                // handled by WorkManager (UpdateScheduler), so no in-app check here.
+                if (!initialUpdateCheckStarted
+                    && value.updateCheckInterval == UPDATE_CHECK_LAUNCH
+                    && value.serverUrl.isNotBlank()
+                ) {
                     initialUpdateCheckStarted = true
                     checkForUpdate(manual = false)
                 }
@@ -356,8 +360,12 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    fun setUpdateNotifications(value: Boolean) {
-        viewModelScope.launch { repository.setUpdateNotifications(value) }
+    fun setUpdateCheckInterval(value: String) {
+        viewModelScope.launch { repository.setUpdateCheckInterval(value) }
+    }
+
+    fun setDownloadSource(value: String) {
+        viewModelScope.launch { repository.setDownloadSource(value) }
     }
 
     fun setStatusTwoColumns(value: Boolean) {
@@ -661,6 +669,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             putExtra(GameActivity.EXTRA_NICK, player.name)
             putExtra(GameActivity.EXTRA_LOADER, instance.loader)
             putExtra(GameActivity.EXTRA_LOADER_VERSION, instance.loaderVersion)
+            putExtra(GameActivity.EXTRA_DOWNLOAD_SOURCE, settings.value.downloadSource)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { app.startActivity(intent) }

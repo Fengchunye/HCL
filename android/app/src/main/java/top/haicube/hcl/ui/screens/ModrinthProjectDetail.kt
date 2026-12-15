@@ -1,8 +1,11 @@
 package top.haicube.hcl.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,13 +22,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,18 +41,24 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.ModrinthInstallRules
@@ -66,13 +77,72 @@ internal fun ModrinthProjectDetailPage(
     onBack: () -> Unit,
     onOpenInstances: () -> Unit,
 ) {
-    BackHandler(onBack = onBack)
     var pendingVersion by remember { mutableStateOf<ModrinthVersion?>(null) }
+    val groups = remember(downloads.detailVersions) {
+        groupModrinthVersions(downloads.detailVersions)
+    }
+    var entered by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val closePage: () -> Unit = {
+        if (!closing) {
+            closing = true
+            scope.launch {
+                delay(180)
+                onBack()
+            }
+        }
+    }
+    BackHandler(onBack = closePage)
+    LaunchedEffect(Unit) { entered = true }
+    val panelAlpha by animateFloatAsState(
+        targetValue = if (entered && !closing) 1f else 0f,
+        animationSpec = tween(220),
+        label = "detail-alpha",
+    )
+    val panelOffset by animateFloatAsState(
+        targetValue = if (entered && !closing) 0f else 36f,
+        animationSpec = tween(260),
+        label = "detail-slide",
+    )
+    val expandedGroups = remember(project.id) { mutableStateMapOf<String, Boolean>() }
+    var jumpToGroup by remember(project.id) { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(groups) {
+        val first = groups.firstOrNull()?.gameVersion ?: return@LaunchedEffect
+        if (expandedGroups.isEmpty()) expandedGroups[first] = true
+    }
+
+    val versionRows = buildList {
+        groups.forEach { group ->
+            add(ModrinthVersionRow.Group(group))
+            if (expandedGroups[group.gameVersion] == true) {
+                group.versions.forEach { add(ModrinthVersionRow.Version(it)) }
+            }
+        }
+    }
+    LaunchedEffect(jumpToGroup, versionRows) {
+        val target = jumpToGroup ?: return@LaunchedEffect
+        val index = versionRows.indexOfFirst {
+            it is ModrinthVersionRow.Group && it.group.gameVersion == target
+        }
+        if (index >= 0) {
+            // Three page-header items and the quick-jump bar precede the version rows.
+            listState.animateScrollToItem(index + 4)
+            jumpToGroup = null
+        }
+    }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .graphicsLayer {
+                alpha = panelAlpha
+                translationY = panelOffset
+            },
         contentPadding = PaddingValues(bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -83,7 +153,7 @@ internal fun ModrinthProjectDetailPage(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = closePage) {
                     Icon(Icons.Filled.ArrowBack, contentDescription = "返回下载页")
                 }
                 Text(
@@ -134,21 +204,54 @@ internal fun ModrinthProjectDetailPage(
                 item { DetailMessageCard("没有可用的版本。") }
             }
             else -> {
-                items(downloads.detailVersions, key = { it.id }) { version ->
-                    ModrinthVersionCard(
-                        project = project,
-                        version = version,
-                        busy = downloads.downloadingVersionId == version.id,
-                        downloadingAny = downloads.downloadingVersionId != null,
-                        progress = downloads.downloadProgress,
-                        onDownload = {
-                            if (project.projectType == "modpack") {
-                                viewModel.downloadModpackVersion(project, version)
-                            } else {
-                                pendingVersion = version
-                            }
-                        },
-                    )
+                if (groups.isNotEmpty()) {
+                    item(key = "version-groups") {
+                        VersionGroupNav(
+                            groups = groups,
+                            expandedGroups = expandedGroups,
+                            onJump = { group ->
+                                expandedGroups[group.gameVersion] = true
+                                jumpToGroup = group.gameVersion
+                            },
+                        )
+                    }
+                }
+                items(
+                    items = versionRows,
+                    key = { row ->
+                        when (row) {
+                            is ModrinthVersionRow.Group -> "group:${row.group.gameVersion}"
+                            is ModrinthVersionRow.Version -> "version:${row.version.id}"
+                        }
+                    },
+                ) { row ->
+                    when (row) {
+                        is ModrinthVersionRow.Group -> VersionGroupHeader(
+                            group = row.group,
+                            expanded = expandedGroups[row.group.gameVersion] == true,
+                            onToggle = {
+                                expandedGroups[row.group.gameVersion] =
+                                    !(expandedGroups[row.group.gameVersion] ?: false)
+                            },
+                        )
+                        is ModrinthVersionRow.Version -> {
+                            val version = row.version
+                            ModrinthVersionCard(
+                                project = project,
+                                version = version,
+                                busy = downloads.downloadingVersionId == version.id,
+                                downloadingAny = downloads.downloadingVersionId != null,
+                                progress = downloads.downloadProgress,
+                                onDownload = {
+                                    if (project.projectType == "modpack") {
+                                        viewModel.downloadModpackVersion(project, version)
+                                    } else {
+                                        pendingVersion = version
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -186,16 +289,9 @@ private fun ProjectHeader(project: ModrinthProject) {
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape),
+                modifier = Modifier.size(54.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.fillMaxSize(),
-                ) {}
                 Text(
                     text = project.title.take(1).uppercase(),
                     fontWeight = FontWeight.ExtraBold,
@@ -205,7 +301,9 @@ private fun ProjectHeader(project: ModrinthProject) {
                     AsyncImage(
                         model = project.iconUrl,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(12.dp)),
                         contentScale = ContentScale.Crop,
                     )
                 }
@@ -264,8 +362,11 @@ private fun ModrinthVersionCard(
     onDownload: () -> Unit,
 ) {
     val loaders = version.loaders.joinToString(" / ").ifBlank { "通用" }
+    val canInstall = version.file != null && !downloadingAny
     HclCard(
-        modifier = Modifier.padding(horizontal = 20.dp),
+        modifier = Modifier
+            .padding(horizontal = 20.dp)
+            .clickable(enabled = canInstall, onClick = onDownload),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -311,44 +412,146 @@ private fun ModrinthVersionCard(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Button(
-            onClick = onDownload,
-            enabled = version.file != null && !downloadingAny,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            if (busy) {
+        Spacer(Modifier.height(8.dp))
+        if (busy) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
                 )
-                Spacer(Modifier.width(6.dp))
                 Text(
                     if (progress != null && progress > 0f) {
                         "下载中… ${(progress * 100).toInt()}%"
                     } else {
                         "下载中…"
                     },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-            } else {
-                Icon(
-                    imageVector = Icons.Filled.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(5.dp))
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
                 Text(
-                    when {
+                    text = when {
                         version.file == null -> "没有可下载的文件"
-                        project.projectType == "modpack" -> "下载并导入整合包"
-                        else -> "下载"
+                        project.projectType == "modpack" -> "点击此版本导入整合包"
+                        else -> "点击此版本直接安装"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (version.file == null) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
                     },
                 )
             }
         }
     }
+}
+
+@Composable
+private fun VersionGroupNav(
+    groups: List<ModrinthVersionGroup>,
+    expandedGroups: Map<String, Boolean>,
+    onJump: (ModrinthVersionGroup) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        groups.forEach { group ->
+            val active = expandedGroups[group.gameVersion] == true
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (active) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+                modifier = Modifier.clickable { onJump(group) },
+            ) {
+                Text(
+                    text = group.gameVersion,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VersionGroupHeader(
+    group: ModrinthVersionGroup,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .padding(horizontal = 20.dp)
+            .fillMaxWidth()
+            .clickable(onClick = onToggle),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Minecraft ${group.gameVersion}",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "${group.versions.size} 个版本",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "收起" else "展开",
+            )
+        }
+    }
+}
+
+private data class ModrinthVersionGroup(
+    val gameVersion: String,
+    val versions: List<ModrinthVersion>,
+)
+
+private sealed interface ModrinthVersionRow {
+    data class Group(val group: ModrinthVersionGroup) : ModrinthVersionRow
+    data class Version(val version: ModrinthVersion) : ModrinthVersionRow
+}
+
+private fun groupModrinthVersions(versions: List<ModrinthVersion>): List<ModrinthVersionGroup> {
+    val groups = LinkedHashMap<String, MutableList<ModrinthVersion>>()
+    versions.forEach { version ->
+        val key = version.gameVersions.firstOrNull { it.matches(Regex("^\\d+(\\.\\d+)*$")) }
+            ?: version.gameVersions.firstOrNull()
+            ?: "未指定"
+        groups.getOrPut(key) { mutableListOf() }.add(version)
+    }
+    return groups.map { (gameVersion, list) -> ModrinthVersionGroup(gameVersion, list) }
 }
 
 @Composable

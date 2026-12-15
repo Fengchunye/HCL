@@ -1,5 +1,7 @@
 package top.haicube.hcl.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +36,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -216,6 +220,7 @@ fun InstancesScreen(
             items(instances, key = { it.id }) { instance ->
                 InstanceRow(
                     instance = instance,
+                    installState = install?.takeIf { it.instanceId == instance.id },
                     onOpen = { detailInstanceId = instance.id },
                     onDelete = { pendingDelete = instance },
                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -340,6 +345,7 @@ private fun AccountCard(
 @Composable
 private fun InstanceRow(
     instance: GameInstance,
+    installState: GameInstallState?,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -388,6 +394,25 @@ private fun InstanceRow(
                 )
             }
         }
+        if (installState != null) {
+            Spacer(Modifier.height(6.dp))
+            if (installState.total > 0) {
+                LinearProgressIndicator(
+                    progress = {
+                        (installState.current.toFloat() / installState.total).coerceIn(0f, 1f)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp),
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp),
+                )
+            }
+        }
     }
 }
 
@@ -400,6 +425,11 @@ private fun LaunchCapsule(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(180),
+        label = "version-arrow",
+    )
     Box(modifier) {
         Surface(
             shape = RoundedCornerShape(50),
@@ -448,6 +478,7 @@ private fun LaunchCapsule(
                     Icon(
                         imageVector = Icons.Filled.ArrowDropDown,
                         contentDescription = "选择版本",
+                        modifier = Modifier.rotate(arrowRotation),
                     )
                 }
             }

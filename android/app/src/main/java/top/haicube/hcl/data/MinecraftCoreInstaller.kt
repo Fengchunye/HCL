@@ -67,7 +67,7 @@ class MinecraftCoreInstaller(
             ?: throw IllegalStateException("找不到 Minecraft 版本 ${instance.minecraftVersion}")
 
         onProgress(CoreInstallProgress("获取版本描述"))
-        val versionText = api.getText(manifestVersion.url)
+        val versionText = api.getGameVersionJson(manifestVersion.id, manifestVersion.url)
         val versionJson = JSONObject(versionText)
         val versionId = versionJson.optString("id").ifBlank { instance.minecraftVersion }
         val versionDirectory = File(root, "versions/$versionId").also { it.mkdirs() }
@@ -80,7 +80,7 @@ class MinecraftCoreInstaller(
         val clientFile = File(versionDirectory, "$versionId.jar")
         if (!isCompleteFile(clientFile, client.optLong("size", -1L))) {
             onProgress(CoreInstallProgress("下载客户端"))
-            api.downloadFile(clientUrl, clientFile) { _, _ -> }
+            api.downloadGameClient(versionId, clientUrl, clientFile) { _, _ -> }
         }
 
         val artifacts = LinkedHashMap<String, LibraryArtifact>()
@@ -121,7 +121,7 @@ class MinecraftCoreInstaller(
         onProgress(CoreInstallProgress("获取 Fabric 配置"))
         val gameVersion = URLEncoder.encode(instance.minecraftVersion, "UTF-8")
         val loaderVersion = URLEncoder.encode(instance.loaderVersion, "UTF-8")
-        val profileText = api.getText(
+        val profileText = api.getGameText(
             "https://meta.fabricmc.net/v2/versions/loader/$gameVersion/$loaderVersion/profile/json",
         )
         val profile = JSONObject(profileText)
@@ -176,7 +176,7 @@ class MinecraftCoreInstaller(
                         val destination = safeResolve(librariesDirectory, path)
                         if (!isCompleteFile(destination, artifact.size)) {
                             destination.parentFile?.mkdirs()
-                            api.downloadFile(artifact.url, destination) { _, _ -> }
+                            api.downloadGameFile(artifact.url, destination) { _, _ -> }
                             downloaded.incrementAndGet()
                         }
                         onProgress(
@@ -201,7 +201,7 @@ class MinecraftCoreInstaller(
         val indexUrl = assetIndex.optString("url")
         if (indexUrl.isBlank()) return 0
         onProgress(CoreInstallProgress("获取资源索引"))
-        val indexText = api.getText(indexUrl)
+        val indexText = api.getGameText(indexUrl)
         val indexId = assetIndex.optString("id").ifBlank { "legacy" }
         val assetsDirectory = File(root, "assets")
         val indexDirectory = File(assetsDirectory, "indexes").also { it.mkdirs() }
@@ -234,7 +234,7 @@ class MinecraftCoreInstaller(
                             val destination = safeResolve(objectsDirectory, path)
                             if (!isCompleteFile(destination, size)) {
                                 destination.parentFile?.mkdirs()
-                                api.downloadFile(
+                                api.downloadGameFile(
                                     "https://resources.download.minecraft.net/$path",
                                     destination,
                                 ) { _, _ -> }

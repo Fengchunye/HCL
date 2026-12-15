@@ -30,7 +30,7 @@
   - Forge/NeoForge 首次启动会检查所基于的 Minecraft 版本文件并安装加载器，之后安装生成的 Forge profile；安装成功后把加载器、Minecraft 版本、加载器版本和 profile 版本写入实例目录的 `.hcl-loader-profile.txt`。下次启动只有在标记匹配、profile 可解析且所有 `produced` 处理器产物仍存在时才复用，否则重新安装加载器；`GameActivity` 在缓存命中时跳过 `:installer` 服务并直接进入游戏文件检查；
   - 用 `OfflineAuth` 构造离线 session、`LaunchSpecBuilder` 生成参数，改用运行时包自带的 ready-made 窗口层（`PackRuntime` + `VMLauncher`），由它在应用的 `:game` 进程里创建 JVM 并接管 EGL 窗口；`GameRunner` 自有窗口层保留在 runtime 模块中但不再用于 HCL 启动；
   - 为 JVM 参数补上 `-Djava.library.path`，使运行时包的 GLFW 类能通过 `System.loadLibrary("pojavexec")` 找到原生桥接；
-  - 触摸控制：`GameTouchArea` 负责触屏视角、菜单光标、热键栏点击和触屏攻击；HCL 的 Compose 叠加层在 alpha.22 换成 FCL 的 MBE 主游戏键位：左下方块摇杆，跳跃/潜行/疾跑/攻击/使用按钮，底栏背包/切换副手/丢弃，左上角 Esc，右上角视角/光标切换图标；MBE 的辅助面板、聊天与命令界面未复制；`GameActivity` 在首帧前后按运行时包相同节奏 arm 输入队列并同步窗口尺寸；游戏抓取鼠标时自动切换视角/光标模式，也可手动切换；系统返回键在游戏中发送 Esc，游戏未运行时才退出 Activity；旧版世界内自动切换、摇杆移动与视角手势已在模拟器上验证；
+  - 触摸控制：`GameTouchArea` 负责触屏视角、菜单光标、热键栏点击和触屏攻击；HCL 的 Compose 叠加层按 FCL 的 MBE 键位布局实现：左下十字方向键（W/A/S/D，支持组合斜向）、跳跃/潜行/疾跑/攻击/使用按钮、底栏背包/切换副手/丢弃、左上角 Esc，右上角相对鼠标/绝对鼠标切换按钮；顶部“布局”按钮进入编辑模式，可拖动主要控件并保存位置，支持复位 MBE 默认布局。MBE 的辅助面板、聊天与命令界面未复制；`GameActivity` 在首帧前后按运行时包相同节奏 arm 输入队列并同步窗口尺寸；游戏抓取鼠标时自动切换相对/绝对鼠标模式，也可手动切换；系统返回键在游戏中发送 Esc，游戏未运行时才退出 Activity；旧版世界内自动切换、摇杆移动与视角手势已在模拟器上验证；
   - 接入 SDL3 窗口层：当版本需要 SDL 窗口时，`GameActivity` 通过 runtime manifest 下载 SDL3 组件（`RuntimeInstaller.installSdl`），把 `InstalledSdl` 传给 `PackRuntime`；新增 Millida 的 `SdlHost`/`SdlInputSink` 和 `org.libsdl.app` Java 胶水类；HUD、游戏表面和返回键共用一个委托 `GameInputSink`，在 SDL3 与 GLFW 之间切换；SDL 库与 PackRuntime 的 GLFW 库一样在 Android 17 的 `System.load` 前设为只读；SDL3 版本（Minecraft 26.3+）现在可以进入启动路径，但仍属实验、待真机验收；
   - 目前放行原版（Vanilla）、Fabric、Forge 与 NeoForge 实例，包含 GLFW 与 SDL3 版本；
   - 通过 `nativeLibraryDir` 判断应用实际加载的 ABI，仅允许 arm64-v8a 启动；Java 8 版本（一般为 1.16.5 及更早）仍会提示暂不支持，需要进一步验证现成窗口层在 Java 8 下的窗口/JRE 行为，当前只放行 Java 17+ 的 GLFW 版本与 SDL3 版本；
@@ -58,6 +58,7 @@
 - **2026-12 alpha.22 验证**：在 Android 15 模拟器上用临时预览 Activity 渲染新的 MBE HUD，确认 2400×1080 横屏下摇杆、五个动作键、底栏三个背包键和顶部 Esc/视角键的位置及字形正常；在正式 App 上切换“纯黑主题”后确认设置页打开开关后实例页根背景变为 `#000000`。SDL3 路径仅完成编译，尚未在真实设备或用例环境中运行验证。
 - **2026-12 alpha.23 验证**：在 Android 15 模拟器上验证下载页“安装目标”下拉框可选择实例并将下载按钮切换为“安装到所选实例”；用 `HCL-Import-Test.mrpack` 验证 `.mrpack` 导入创建新实例并解压 `overrides/`，再用带远程文件与 SHA-1/SHA-512 校验的 `HCL-File-Test.mrpack` 验证文件下载与覆盖文件写入；切换纯黑主题后确认设置页与下载页的卡片背景均为 `#000000`。
 - **2026-12 alpha.24 验证**：真机诊断日志显示 26.4 在 Krypton 渲染器下于 `GL33C.glVertexAttribDivisor` 报“No context is current or a function that is not available”，随后 JVM 中止；原因是 26.3+ RenderPearl 需要 GL 3.3 入口而 Krypton 不提供。代码现按 `RendererChoice` 规则为 26.3+ 与 Sodium 系列选择 MobileGlues，待真机复测。模拟器上验证了首页单行实例列表、悬浮启动胶囊与版本下拉、实例设置的模组列表开关/禁用改名，以及下载详情页版本列表与“选择安装实例”弹窗。
+- **2026-12 alpha.25 验证**：在 Android 15 模拟器上验证首页安装进度条、顶部半透明提示、启动胶囊箭头翻转、实例模组图标提取（真实 Sodium jar）、下载详情按 Minecraft 版本折叠/快捷跳转/点击版本打开目标弹窗、设置中的自动检查更新下拉框和官方源/BMCLAPI 下载源选项。应用更新自动检查、BMCLAPI 路由以及 MBE 十字方向键/布局编辑在本地编译通过，触控手感、自定义布局持久化与镜像实际提速仍需真机验收。
 
 **Java 17+ 原版/Fabric/Forge/NeoForge 版本在 arm64 真机上的实际游戏启动仍待验证。**
 
@@ -107,5 +108,5 @@
 - 当前 APK 已接通 Java 17+ 原版、Fabric 与 Forge 启动链路，并在 ARM 转译模拟器上用临时补丁到达 Minecraft 1.18.2 + Fabric/Forge 标题画面；alpha.22 又接入 SDL3 窗口层，但两者都尚未在 arm64 真机上验收；对外只能标注为实验功能。
 - 运行时组件只有 arm64（JRE/渲染器）；本机通过 ARM 原生转译验证了 JVM 与主类加载，但仍需要 arm64 真机做图形/输入在内的最终验收。
 - 运行时组件来自上游存储，正式发布前需要解决自建镜像、下载校验和许可证合规。
-- 触摸控制已换成 MBE 风格主游戏键位，并在模拟器的预览 Activity 中确认了布局；旧的初版触摸层曾在模拟器上验证菜单光标点击、模式切换、HUD 按钮与返回键、世界内主动抓取时摇杆和视角手势，世界内动作按钮、软键盘输入和真实 arm64 手感仍未验收。Forge/NeoForge 加载器已接入：Forge 40.2.0 与 NeoForge 47.1.106 在模拟器上到达标题画面，NeoForge 空白实例冷启动与第二次启动的加载器缓存复用已验证；Forge 二次启动、缺文件恢复、真机处理器执行仍待验收。SDL3 版本已接入启动路径但未真机验收，且 26.4 刚修复 Krypton 缺 GL 函数的问题（改用 MobileGlues）；Java 8 旧版仍暂不支持。
+- 触摸控制已换成 MBE 十字方向键与相对/绝对鼠标切换，并加入自定义布局编辑；旧的初版触摸层曾在模拟器上验证菜单光标点击、模式切换、HUD 按钮与返回键、世界内主动抓取时摇杆和视角手势，世界内动作按钮、软键盘输入和真实 arm64 手感仍未验收。Forge/NeoForge 加载器已接入：Forge 40.2.0 与 NeoForge 47.1.106 在模拟器上到达标题画面，NeoForge 空白实例冷启动与第二次启动的加载器缓存复用已验证；Forge 二次启动、缺文件恢复、真机处理器执行仍待验收。SDL3 版本已接入启动路径但未真机验收，且 26.4 刚修复 Krypton 缺 GL 函数的问题（改用 MobileGlues）；Java 8 旧版仍暂不支持。
 - 在本工作区（非 ASCII 路径）构建引擎原生模块会触发 Windows/CMake 崩溃；需要 ASCII 路径构建或在 CI/真机环境验证。

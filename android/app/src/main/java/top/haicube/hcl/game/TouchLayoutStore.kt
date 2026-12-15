@@ -1,0 +1,142 @@
+package top.haicube.hcl.game
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlin.math.roundToInt
+
+/**
+ * A control's top-left corner, normalized to the safe-area space it can slide in:
+ * `0` is the left/top edge, `1` the right/bottom edge (the item itself is always
+ * kept fully inside). The pixel position is `(safeArea - itemSize) * normalized`,
+ * the same math FCL uses for its per-mille controller positions.
+ */
+internal data class TouchPoint(val x: Float, val y: Float)
+
+/** Controls that move together when one of them is dragged in the layout editor. */
+internal enum class TouchGroup { NONE, HOTBAR }
+
+/**
+ * Every movable control in HCL's MBE touch layer.
+ *
+ * [defaultX]/[defaultY] are the FCL/MBE per-mille positions divided by 1000.
+ * Sources: FCL-Controllers id a90a5e03, "MBE键位（基岩版触控）" 1.9.6:
+ *  - "方向键"  group: D-pad at 68/750 with a 500‰ (of screen height) box;
+ *  - "新触控"  group: jump/sprint/sneak/attack/use action cluster;
+ *  - "物品栏按键" group: inventory, swap-hands and drop strip at 995;
+ *  - "按钮-顶" group: Esc at 30/10, MBE's top-right slot at 962/10.
+ * HCL's layout button sits beside Esc and the mouse switch is widened into a
+ * labelled pill, so the two top-right/pair positions differ from MBE's glyphs.
+ */
+internal enum class TouchItem(
+    val key: String,
+    val defaultX: Float,
+    val defaultY: Float,
+    val group: TouchGroup = TouchGroup.NONE,
+) {
+    DPAD("dpad", 68f / 1000f, 750f / 1000f),
+
+    JUMP("jump", 948f / 1000f, 293f / 1000f),
+    SPRINT("sprint", 838f / 1000f, 412f / 1000f),
+    SNEAK("sneak", 947f / 1000f, 548f / 1000f),
+    ATTACK("attack", 838f / 1000f, 697f / 1000f),
+    USE("use", 947f / 1000f, 814f / 1000f),
+
+    INV_E("inv_e", 701f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
+    INV_F("inv_f", 733f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
+    INV_Q("inv_q", 765f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
+
+    ESC("esc", 30f / 1000f, 10f / 1000f),
+    MOUSE("mouse", 1000f / 1000f, 10f / 1000f),
+    LAYOUT("layout", 115f / 1000f, 10f / 1000f),
+    ;
+
+    companion object {
+        /** Every item in the same drag group as [item]; a lone item is its own group. */
+        fun groupOf(item: TouchItem): List<TouchItem> =
+            if (item.group == TouchGroup.NONE) listOf(item)
+            else entries.filter { it.group == item.group }
+    }
+}
+
+/**
+ * Custom positions of the touch controls, stored in a dedicated SharedPreferences
+ * file so no other settings code has to change. An item without a stored point
+ * renders at its MBE default; clearing the file returns to the MBE layout.
+ */
+internal class TouchLayoutStore(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): Map<TouchItem, TouchPoint> {
+        val saved = HashMap<TouchItem, TouchPoint>()
+        for (item in TouchItem.entries) {
+            val xKey = "${item.key}.x"
+            val yKey = "${item.key}.y"
+            if (!prefs.contains(xKey) || !prefs.contains(yKey)) continue
+            // getFloat throws if a key ever held another type; treat that as "no override".
+            val x = runCatching { prefs.getFloat(xKey, Float.NaN) }.getOrDefault(Float.NaN)
+            val y = runCatching { prefs.getFloat(yKey, Float.NaN) }.getOrDefault(Float.NaN)
+            if (x.isFinite() && y.isFinite()) {
+                saved[item] = TouchPoint(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+            }
+        }
+        return saved
+    }
+
+    fun save(layout: Map<TouchItem, TouchPoint>) {
+        val editor = prefs.edit().clear()
+        for ((item, point) in layout) {
+            editor.putFloat("${item.key}.x", snap(point.x))
+            editor.putFloat("${item.key}.y", snap(point.y))
+        }
+        editor.apply()
+    }
+
+    fun reset() {
+        prefs.edit().clear().apply()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "hcl_touch_layout"
+    }
+}
+
+/** The effective position of [item]: the custom one when set, otherwise its MBE default. */
+internal fun Map<TouchItem, TouchPoint>.positionOf(item: TouchItem): TouchPoint =
+    this[item] ?: TouchPoint(item.defaultX, item.defaultY)
+
+/**
+ * Moves [item] (and the rest of its group, e.g. the inventory strip) by a
+ * normalized delta. The delta is clamped as a whole so every member of the
+ * group stays inside the safe area and the group keeps its shape at the edges.
+ */
+internal fun Map<TouchItem, TouchPoint>.moved(item: TouchItem, dx: Float, dy: Float): Map<TouchItem, TouchPoint> {
+    if (!dx.isFinite() || !dy.isFinite()) return this
+    val members = TouchItem.groupOf(item)
+    var minX = Float.MAX_VALUE
+    var maxX = -Float.MAX_VALUE
+    var minY = Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    for (member in members) {
+        val point = positionOf(member)
+        minX = minOf(minX, point.x)
+        maxX = maxOf(maxX, point.x)
+        minY = minOf(minY, point.y)
+        maxY = maxOf(maxY, point.y)
+    }
+    val stepX = dx.coerceIn(-minX, 1f - maxX)
+    val stepY = dy.coerceIn(-minY, 1f - maxY)
+    val next = HashMap(this)
+    for (member in members) {
+        val point = positionOf(member)
+        next[member] = TouchPoint(
+            (point.x + stepX).coerceIn(0f, 1f),
+            (point.y + stepY).coerceIn(0f, 1f),
+        )
+    }
+    return next
+}
+
+/** Keeps stored positions short and stable (1/10000 of the usable span). */
+private fun snap(value: Float): Float =
+    (value.coerceIn(0f, 1f) * 10000f).roundToInt() / 10000f

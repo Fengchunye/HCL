@@ -5,8 +5,11 @@ import java.io.File
 import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import net.millida.launcher.core.http.DownloadRoutes
+import net.millida.launcher.core.http.DownloadSource
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -22,6 +25,13 @@ class ApiException(
 
 class HclApi {
     private val userAgent = "HCL/${BuildConfig.VERSION_NAME} (https://github.com/Fengchunye/HCL)"
+
+    /**
+     * Source for Minecraft's own files only. HclViewModel keeps it in sync with the saved
+     * setting; Modrinth, server status and app updates never go through this source.
+     */
+    @Volatile
+    var downloadSource: DownloadSource = DownloadSource.OFFICIAL
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -112,13 +122,74 @@ class HclApi {
         }
     }
 
+    /**
+     * Tries the selected source first and the official address if it fails; with OFFICIAL
+     * both are the same URL and the request is made once.
+     */
+    private suspend fun <T> gameWithFallback(
+        primary: String,
+        official: String,
+        block: suspend (String) -> T,
+    ): T {
+        if (primary == official) return block(official)
+        return try {
+            block(primary)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            try {
+                block(official)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (fallbackError: Exception) {
+                error.addSuppressed(fallbackError)
+                throw error
+            }
+        }
+    }
+
     suspend fun getMinecraftVersions(): List<MinecraftVersion> {
-        val text = fetchText("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+        val primary = DownloadRoutes.manifestUrl(downloadSource)
+        val official = DownloadRoutes.OFFICIAL_MANIFEST_URL
+        val text = gameWithFallback(primary, official) { fetchText(it) }
         return runCatching {
             HclJson.parseMinecraftVersions(JSONObject(text))
         }.getOrElse {
             throw ApiException(0, "INVALID_RESPONSE", "Minecraft 版本列表解析失败")
         }
+    }
+
+    /** Version description JSON: BMCLAPI's /version/<id>/json when mirroring, official URL otherwise. */
+    suspend fun getGameVersionJson(versionId: String, officialUrl: String): String {
+        val primary = DownloadRoutes.versionJsonUrl(officialUrl, versionId, downloadSource)
+        return gameWithFallback(primary, officialUrl) { fetchText(it) }
+    }
+
+    /** Any Minecraft/loader text file (asset index, Fabric profile) through the selected source. */
+    suspend fun getGameText(officialUrl: String): String {
+        val primary = DownloadRoutes.route(officialUrl, downloadSource)
+        return gameWithFallback(primary, officialUrl) { fetchText(it) }
+    }
+
+    /** A game file (library or asset) through the selected source, official URL on failure. */
+    suspend fun downloadGameFile(
+        officialUrl: String,
+        destination: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ) {
+        val primary = DownloadRoutes.route(officialUrl, downloadSource)
+        gameWithFallback(primary, officialUrl) { downloadFile(it, destination, onProgress) }
+    }
+
+    /** The client jar: BMCLAPI's /version/<id>/client when mirroring, official URL otherwise. */
+    suspend fun downloadGameClient(
+        versionId: String,
+        officialUrl: String,
+        destination: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ) {
+        val primary = DownloadRoutes.clientJarUrl(officialUrl, versionId, downloadSource)
+        gameWithFallback(primary, officialUrl) { downloadFile(it, destination, onProgress) }
     }
 
     suspend fun searchModrinth(projectType: String, query: String): List<ModrinthProject> {
@@ -297,10 +368,11 @@ class HclApi {
     }
 
     private suspend fun getFabricLoaderVersions(gameVersion: String): List<LoaderVersion> {
-        val url = "https://meta.fabricmc.net/v2/versions/loader/" +
+        val official = "https://meta.fabricmc.net/v2/versions/loader/" +
             URLEncoder.encode(gameVersion, "UTF-8")
         val text = try {
-            fetchText(url)
+            val primary = DownloadRoutes.route(official, downloadSource)
+            gameWithFallback(primary, official) { fetchText(it) }
         } catch (error: ApiException) {
             if (error.status == 400 || error.status == 404) return emptyList()
             throw error
@@ -330,7 +402,9 @@ class HclApi {
 
     private suspend fun getForgeLoaderVersions(gameVersion: String): List<LoaderVersion> {
         val prefix = "$gameVersion-"
-        return getMavenVersions("https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml")
+        val official = "https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml"
+        val primary = DownloadRoutes.route(official, downloadSource)
+        return gameWithFallback(primary, official) { getMavenVersions(it) }
             .filter { it.startsWith(prefix) }
             .map { LoaderVersion("Forge", gameVersion, it.removePrefix(prefix), true) }
             .sortedByDescending { versionSortKey(it.version) }

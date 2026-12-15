@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -266,7 +267,7 @@ fun DownloadsScreen(
                         text = if (category == DownloadCategory.MODPACK) {
                             "内容来自 Modrinth · 点击项目进入详情页，选择版本后会自动下载并导入整合包；也支持从上方按钮选择本地 .mrpack 文件"
                         } else {
-                            "内容来自 Modrinth · 点击项目进入详情页查看版本列表；点击下载后再选择要安装到的实例"
+                            "内容来自 Modrinth · 点击项目进入详情页，点击版本直接选择要安装到的实例"
                         },
                         modifier = Modifier.padding(horizontal = 20.dp),
                         style = MaterialTheme.typography.bodySmall,
@@ -522,19 +523,7 @@ private fun CategoryChip(
 ) {
     Surface(
         shape = RoundedCornerShape(50),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        border = BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-            },
-        ),
+        color = Color.Transparent,
         modifier = Modifier.clickable(onClick = onClick),
     ) {
         Row(
@@ -692,23 +681,12 @@ private fun LoaderVersionCard(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        RoundedCornerShape(14.dp),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(loaderIconRes(version.loader)),
-                    contentDescription = version.loader,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
+            Image(
+                painter = painterResource(loaderIconRes(version.loader)),
+                contentDescription = version.loader,
+                modifier = Modifier.size(40.dp),
+                contentScale = ContentScale.Fit,
+            )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -749,13 +727,7 @@ private fun ModrinthProjectCard(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        CircleShape,
-                    ),
+                modifier = Modifier.size(42.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -767,7 +739,9 @@ private fun ModrinthProjectCard(
                     AsyncImage(
                         model = project.iconUrl,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(10.dp)),
                         contentScale = ContentScale.Crop,
                     )
                 }

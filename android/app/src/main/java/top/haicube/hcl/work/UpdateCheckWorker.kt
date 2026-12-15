@@ -6,6 +6,7 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.flow.first
 import top.haicube.hcl.BuildConfig
 import top.haicube.hcl.data.HclApi
+import top.haicube.hcl.data.UPDATE_CHECK_LAUNCH
 import top.haicube.hcl.data.hclDataStore
 import top.haicube.hcl.data.mapSettings
 
@@ -17,7 +18,8 @@ class UpdateCheckWorker(
         val settings = runCatching {
             mapSettings(applicationContext.hclDataStore.data.first())
         }.getOrNull() ?: return Result.success()
-        if (!settings.updateNotifications || settings.serverUrl.isBlank()) {
+        // "每次打开" checks from the app itself (HclViewModel), so a leftover periodic job does nothing.
+        if (settings.updateCheckInterval == UPDATE_CHECK_LAUNCH || settings.serverUrl.isBlank()) {
             return Result.success()
         }
         val latest = runCatching {

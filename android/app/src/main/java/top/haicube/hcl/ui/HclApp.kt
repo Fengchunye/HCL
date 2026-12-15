@@ -1,5 +1,12 @@
 package top.haicube.hcl.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -16,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -46,6 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -121,7 +131,22 @@ private fun HclAppContent(viewModel: HclViewModel) {
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    when (currentTab) {
+                    AnimatedContent(
+                        targetState = currentTab,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            val forward = targetState.ordinal > initialState.ordinal
+                            (
+                                fadeIn(tween(180)) +
+                                    slideInHorizontally(tween(220)) { if (forward) it / 8 else -it / 8 }
+                                ) togetherWith (
+                                fadeOut(tween(140)) +
+                                    slideOutHorizontally(tween(180)) { if (forward) -it / 10 else it / 10 }
+                                )
+                        },
+                        label = "main-tabs",
+                    ) { tab ->
+                        when (tab) {
                         HclTab.INSTANCES -> InstancesScreen(
                             viewModel = viewModel,
                             account = account,
@@ -149,6 +174,7 @@ private fun HclAppContent(viewModel: HclViewModel) {
                             settings = settings,
                             update = update,
                         )
+                        }
                     }
                 }
                 BottomDock(
@@ -161,9 +187,18 @@ private fun HclAppContent(viewModel: HclViewModel) {
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 84.dp),
-        )
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                modifier = Modifier.alpha(0.86f),
+                containerColor = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.8f),
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                actionColor = MaterialTheme.colorScheme.inversePrimary,
+            )
+        }
 
         if (update.dialogVisible && settings.bootstrapCompleted) {
             UpdateDialog(viewModel, update)

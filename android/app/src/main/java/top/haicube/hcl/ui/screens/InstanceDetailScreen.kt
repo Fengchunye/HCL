@@ -3,9 +3,12 @@ package top.haicube.hcl.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,8 +27,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,12 +54,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.InstanceContentItem
@@ -77,6 +87,18 @@ internal fun InstanceDetailScreen(
     var pendingDelete by remember { mutableStateOf<InstanceContentItem?>(null) }
     val contentRevision by viewModel.contentRevision.collectAsStateWithLifecycle()
     val installState = install?.takeIf { it.instanceId == instance.id }
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val panelAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(220),
+        label = "instance-detail-alpha",
+    )
+    val panelOffset by animateFloatAsState(
+        targetValue = if (entered) 0f else 36f,
+        animationSpec = tween(260),
+        label = "instance-detail-slide",
+    )
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -97,7 +119,11 @@ internal fun InstanceDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .graphicsLayer {
+                alpha = panelAlpha
+                translationY = panelOffset
+            },
         contentPadding = PaddingValues(bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -195,6 +221,7 @@ internal fun InstanceDetailScreen(
             items(files, key = { it.name }) { item ->
                 InstanceContentRow(
                     item = item,
+                    kind = kind,
                     canToggle = kind.canToggle,
                     onToggle = { enabled ->
                         viewModel.setInstanceContentEnabled(instance, kind, item.name, enabled)
@@ -360,6 +387,7 @@ private fun ContentKindChip(
 @Composable
 private fun InstanceContentRow(
     item: InstanceContentItem,
+    kind: InstanceContentKind,
     canToggle: Boolean,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
@@ -372,6 +400,8 @@ private fun InstanceContentRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            ContentIcon(item = item, kind = kind)
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.displayName,
@@ -407,6 +437,42 @@ private fun InstanceContentRow(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ContentIcon(
+    item: InstanceContentItem,
+    kind: InstanceContentKind,
+) {
+    val fallbackIcon = when (kind) {
+        InstanceContentKind.MOD -> Icons.Filled.Extension
+        InstanceContentKind.SHADER -> Icons.Filled.Brush
+        InstanceContentKind.RESOURCEPACK -> Icons.Filled.Palette
+        InstanceContentKind.SAVE -> Icons.Filled.Folder
+    }
+    val fallbackPainter = rememberVectorPainter(image = fallbackIcon)
+    Box(
+        modifier = Modifier.size(36.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val iconFile = item.iconFile
+        if (iconFile != null) {
+            AsyncImage(
+                model = iconFile,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+                error = fallbackPainter,
+            )
+        } else {
+            Icon(
+                imageVector = fallbackIcon,
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

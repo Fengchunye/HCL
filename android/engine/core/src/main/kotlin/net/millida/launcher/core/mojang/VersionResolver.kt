@@ -12,6 +12,7 @@ import net.millida.launcher.core.GameLayout
 import net.millida.launcher.core.Hashing
 import net.millida.launcher.core.atomicWriteText
 import net.millida.launcher.core.http.Downloader
+import net.millida.launcher.core.http.DownloadRoutes
 import net.millida.launcher.core.http.RemoteFile
 import net.millida.launcher.core.runtime.SdlLaunch
 import java.io.File
@@ -133,7 +134,13 @@ class VersionResolver(
         }
         val resolved = entry ?: manifest(refresh = true).byId(id)
             ?: throw IOException(tr("версия {id} не найдена в манифесте", id))
-        downloader.fetch(RemoteFile(resolved.url, target, resolved.sha1))
+        val official = RemoteFile(resolved.url, target, resolved.sha1)
+        val mirroredUrl = DownloadRoutes.versionJsonUrl(resolved.url, resolved.id, downloader.source)
+        if (mirroredUrl == official.url) {
+            downloader.fetch(official)
+        } else {
+            downloader.fetch(RemoteFile(mirroredUrl, target, resolved.sha1), fallback = official)
+        }
         return target
     }
 

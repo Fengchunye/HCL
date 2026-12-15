@@ -28,10 +28,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.OpenInNew
@@ -41,6 +43,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +53,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,7 +73,13 @@ import androidx.core.content.ContextCompat
 import top.haicube.hcl.BuildConfig
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.AppSettings
+import top.haicube.hcl.data.DOWNLOAD_SOURCE_BMCLAPI
+import top.haicube.hcl.data.DOWNLOAD_SOURCE_OFFICIAL
 import top.haicube.hcl.data.InstancePaths
+import top.haicube.hcl.data.UPDATE_CHECK_DAILY
+import top.haicube.hcl.data.UPDATE_CHECK_LAUNCH
+import top.haicube.hcl.data.UPDATE_CHECK_MONTHLY
+import top.haicube.hcl.data.UPDATE_CHECK_WEEKLY
 import top.haicube.hcl.ui.UpdateUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.HclLogo
@@ -87,30 +101,7 @@ fun SettingsScreen(
     settings: AppSettings,
     update: UpdateUiState,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            viewModel.setUpdateNotifications(true)
-        } else {
-            viewModel.notifyUser("需要通知权限才能接收更新提醒")
-        }
-    }
-    val toggleNotifications: (Boolean) -> Unit = { checked ->
-        when {
-            !checked -> viewModel.setUpdateNotifications(false)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS,
-                ) != PackageManager.PERMISSION_GRANTED -> permissionLauncher.launch(
-                Manifest.permission.POST_NOTIFICATIONS,
-            )
-            else -> viewModel.setUpdateNotifications(true)
-        }
-    }
 
     LazyColumn(
         modifier = Modifier
@@ -132,11 +123,14 @@ fun SettingsScreen(
         }
         item { CardGap() }
         item {
+            DownloadCard(viewModel = viewModel, settings = settings)
+        }
+        item { CardGap() }
+        item {
             UpdatesCard(
                 viewModel = viewModel,
                 settings = settings,
                 update = update,
-                toggleNotifications = toggleNotifications,
             )
         }
         item { CardGap() }
@@ -145,7 +139,7 @@ fun SettingsScreen(
         }
         item { CardGap() }
         item {
-            AboutCard(context = context, viewModel = viewModel)
+            AboutCard(context = LocalContext.current, viewModel = viewModel)
         }
     }
 }
@@ -340,14 +334,79 @@ private fun DiagnosticsCard(
     }
 }
 
+private val DOWNLOAD_SOURCE_OPTIONS = listOf(
+    DOWNLOAD_SOURCE_OFFICIAL to "官方源",
+    DOWNLOAD_SOURCE_BMCLAPI to "BMCLAPI 镜像",
+)
+
+private val UPDATE_CHECK_OPTIONS = listOf(
+    UPDATE_CHECK_LAUNCH to "每次打开",
+    UPDATE_CHECK_DAILY to "每天",
+    UPDATE_CHECK_WEEKLY to "每周",
+    UPDATE_CHECK_MONTHLY to "每月",
+)
+
+private val UPDATE_CHECK_HINTS = mapOf(
+    UPDATE_CHECK_LAUNCH to "每次打开 HCL 时自动检查；发现新版本会在应用内提示。",
+    UPDATE_CHECK_DAILY to "每天在后台检查一次；发现新版本时发送系统通知（需要通知权限）。",
+    UPDATE_CHECK_WEEKLY to "每周在后台检查一次；发现新版本时发送系统通知（需要通知权限）。",
+    UPDATE_CHECK_MONTHLY to "每月在后台检查一次；发现新版本时发送系统通知（需要通知权限）。",
+)
+
+@Composable
+private fun DownloadCard(
+    viewModel: HclViewModel,
+    settings: AppSettings,
+) {
+    HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+        SectionTitle(
+            icon = Icons.Filled.Download,
+            title = "游戏下载",
+            subtitle = "Minecraft 游戏文件与加载器依赖的下载源",
+        )
+        Spacer(Modifier.height(14.dp))
+        FieldLabel("下载源", "影响版本清单、版本描述、客户端、依赖库、资源文件与 Fabric 元数据")
+        SegmentedOptions(
+            options = DOWNLOAD_SOURCE_OPTIONS,
+            selected = settings.downloadSource,
+            onSelect = viewModel::setDownloadSource,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "官方源直连 Mojang 与加载器官方服务；BMCLAPI 镜像可提升国内网络下的下载速度，镜像不可用时会自动回退到官方源。修改后对之后开始的下载与游戏启动生效，已下载的文件不会重新下载；Modrinth、服务器状态与应用更新不受此设置影响。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun UpdatesCard(
     viewModel: HclViewModel,
     settings: AppSettings,
     update: UpdateUiState,
-    toggleNotifications: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
     val latest = update.latest
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) {
+            viewModel.notifyUser("未授予通知权限：仍会按所选频率自动检查更新，但发现新版本时不会发送系统通知")
+        }
+    }
+    val selectInterval: (String) -> Unit = { interval ->
+        viewModel.setUpdateCheckInterval(interval)
+        if (interval != UPDATE_CHECK_LAUNCH
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
         SectionTitle(
             icon = Icons.Filled.SystemUpdate,
@@ -382,8 +441,11 @@ private fun UpdatesCard(
                 }
                 Text(if (update.checking) "检查中…" else "检查更新")
             }
-            TextButton(onClick = { viewModel.showUpdateDialog() }, enabled = latest != null) {
-                Text("更新说明")
+            // The update notes button only exists once a newer release has actually been found.
+            if (latest != null) {
+                TextButton(onClick = { viewModel.showUpdateDialog() }) {
+                    Text("更新说明")
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -435,12 +497,18 @@ private fun UpdatesCard(
             }
         }
         Spacer(Modifier.height(12.dp))
-        ToggleRow(
-            title = "后台检查更新",
-            subtitle = "大约每 6 小时检查一次，有新版本时发送系统通知（系统可能延迟）",
-            checked = settings.updateNotifications,
-            onCheckedChange = toggleNotifications,
+        FieldLabel("自动检查更新", "选择检查新版本的频率")
+        UpdateIntervalDropdown(
+            selected = settings.updateCheckInterval,
+            onSelect = selectInterval,
         )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = UPDATE_CHECK_HINTS[settings.updateCheckInterval] ?: UPDATE_CHECK_HINTS.getValue(UPDATE_CHECK_DAILY),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
         Text(
             text = "安装更新需要允许 HCL 安装未知应用；更新包会校验 SHA-256。",
             style = MaterialTheme.typography.bodySmall,
@@ -621,5 +689,130 @@ private fun ToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
         )
+    }
+}
+
+@Composable
+private fun SegmentedOptions(
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(modifier = Modifier.padding(4.dp)) {
+            options.forEach { (id, label) ->
+                val isSelected = selected == id
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onSelect(id) },
+                    shape = RoundedCornerShape(50),
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateIntervalDropdown(
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = UPDATE_CHECK_OPTIONS.firstOrNull { it.first == selected }?.second
+        ?: UPDATE_CHECK_OPTIONS.first().second
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { expanded = true },
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = selectedLabel,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = "选择自动检查更新频率",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            UPDATE_CHECK_OPTIONS.forEach { (id, label) ->
+                val isSelected = id == selected
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = label,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        onSelect(id)
+                    },
+                )
+            }
+        }
     }
 }

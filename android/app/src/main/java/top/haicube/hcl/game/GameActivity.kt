@@ -48,6 +48,7 @@ import net.millida.launcher.core.GameLayout
 import net.millida.launcher.core.account.GameSession
 import net.millida.launcher.core.account.OfflineAuth
 import net.millida.launcher.core.http.Downloader
+import net.millida.launcher.core.http.DownloadSource
 import net.millida.launcher.core.http.TransferProgress
 import net.millida.launcher.core.hud.HudKeys
 import net.millida.launcher.core.install.GameInstaller
@@ -245,6 +246,7 @@ class GameActivity : ComponentActivity() {
         val nick = intent.getStringExtra(EXTRA_NICK).orEmpty()
         val loader = intent.getStringExtra(EXTRA_LOADER).orEmpty().ifBlank { "Vanilla" }
         val loaderVersion = intent.getStringExtra(EXTRA_LOADER_VERSION).orEmpty()
+        val downloadSource = intent.getStringExtra(EXTRA_DOWNLOAD_SOURCE).orEmpty()
         if (instanceDir.isBlank() || versionId.isBlank() || nick.isBlank()) {
             showError("启动参数不完整。")
             return
@@ -259,6 +261,7 @@ class GameActivity : ComponentActivity() {
                 nick = nick,
                 loader = loader,
                 loaderVersion = loaderVersion,
+                downloadSource = downloadSource,
             )
         }
     }
@@ -269,6 +272,7 @@ class GameActivity : ComponentActivity() {
         nick: String,
         loader: String,
         loaderVersion: String,
+        downloadSource: String,
     ) {
         try {
             // Game files stay in HCL's visible per-instance directory. The
@@ -277,7 +281,10 @@ class GameActivity : ComponentActivity() {
             // them from /storage/emulated/0/Android/data.
             val gameLayout = GameLayout(instanceDir)
             val engineLayout = GameLayout(File(filesDir, "engine")).also { it.ensure() }
-            val downloader = Downloader()
+            // Missing files fetched at launch (client jar, libraries, assets, loader files)
+            // follow the same download source chosen in Settings for the initial install.
+            val source = DownloadSource.fromId(downloadSource)
+            val downloader = Downloader(source = source)
             // The process ABI is what matters. Build.SUPPORTED_ABIS on an
             // x86_64 image with the ARM native bridge includes arm64-v8a as a
             // secondary ABI; using arm64 runtime packs there fails in the
@@ -839,6 +846,7 @@ class GameActivity : ComponentActivity() {
         const val EXTRA_NICK = "hcl.account.nick"
         const val EXTRA_LOADER = "hcl.loader"
         const val EXTRA_LOADER_VERSION = "hcl.loader.version"
+        const val EXTRA_DOWNLOAD_SOURCE = "hcl.download.source"
         private const val LOADER_PROFILE_FILE = ".hcl-loader-profile.txt"
         private const val LOADER_PROFILE_HEADER = "hcl-loader-profile-v1"
     }

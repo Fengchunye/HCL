@@ -2,6 +2,7 @@ package net.millida.launcher.core.install
 
 import net.millida.launcher.core.GameLayout
 import net.millida.launcher.core.http.Downloader
+import net.millida.launcher.core.http.DownloadRoutes
 import net.millida.launcher.core.http.RemoteFile
 import net.millida.launcher.core.http.TransferProgress
 import net.millida.launcher.core.i18n.tr
@@ -15,6 +16,7 @@ import net.millida.launcher.core.mojang.ResolvedVersion
 import net.millida.launcher.core.mojang.VersionResolver
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 
 sealed interface InstallStage {
     data class Meta(val versionId: String) : InstallStage
@@ -32,10 +34,27 @@ class GameInstaller(
 
     override suspend fun clientJar(gameVersion: String): File {
         val version = resolver.resolve(gameVersion)
-        val clientJar = version.clientJar ?: throw IOException(tr("в описании версии {gameVersion} нет клиента", gameVersion))
+        val (primary, official) = clientFiles(version)
+            ?: throw IOException(tr("в описании версии {gameVersion} нет клиента", gameVersion))
+        if (primary.url == official.url) {
+            downloader.fetch(official)
+        } else {
+            downloader.fetch(primary, fallback = official)
+        }
+        return official.target
+    }
+
+    /**
+     * The client jar from the chosen source. BMCLAPI uses its short /version/<id>/client
+     * address; the official URL stays at hand as the fallback.
+     */
+    private fun clientFiles(version: ResolvedVersion): Pair<RemoteFile, RemoteFile>? {
+        val clientJar = version.clientJar ?: return null
         val target = layout.versionJar(version.jarVersionId)
-        downloader.fetch(RemoteFile(clientJar.url, target, clientJar.sha1, clientJar.size))
-        return target
+        val official = RemoteFile(clientJar.url, target, clientJar.sha1, clientJar.size)
+        val primaryUrl = DownloadRoutes.clientJarUrl(clientJar.url, version.jarVersionId, downloader.source)
+        if (primaryUrl == official.url) return official to official
+        return RemoteFile(primaryUrl, target, official.sha1, official.size) to official
     }
 
     override suspend fun clientMappings(gameVersion: String): Artifact? {
@@ -47,17 +66,20 @@ class GameInstaller(
         onStage(InstallStage.Meta(versionId))
         val version = resolver.resolve(versionId)
 
-        val clientJar = version.clientJar ?: throw IOException(tr("в описании версии нет клиента"))
-        downloader.fetchAll(
-            listOf(
-                RemoteFile(
-                    url = clientJar.url,
-                    target = layout.versionJar(version.jarVersionId),
-                    sha1 = clientJar.sha1,
-                    size = clientJar.size,
-                )
-            )
-        ) { onStage(InstallStage.Client(it)) }
+        val (primaryClient, officialClient) = clientFiles(version)
+            ?: throw IOException(tr("в описании версии нет клиента"))
+        if (primaryClient.url == officialClient.url) {
+            downloader.fetchAll(listOf(officialClient)) { onStage(InstallStage.Client(it)) }
+        } else {
+            val total = primaryClient.size
+            val done = AtomicLong(0)
+            onStage(InstallStage.Client(TransferProgress(0, 1, 0, total, primaryClient.target.name)))
+            downloader.fetch(primaryClient, fallback = officialClient) { chunk ->
+                onStage(InstallStage.Client(TransferProgress(0, 1, done.addAndGet(chunk), total, primaryClient.target.name)))
+            }
+            val finished = done.get().takeIf { it > 0 } ?: primaryClient.target.length()
+            onStage(InstallStage.Client(TransferProgress(1, 1, finished, if (total > 0) total else finished, primaryClient.target.name)))
+        }
 
         val (produced, published) = version.libraries.partition { it.produced }
         val libraryFiles = published.map {
