@@ -1,4 +1,4 @@
-# HCL
+# HaiCubeLauncher
 
 > 海立方 Minecraft 社的 Minecraft Java 版 Android 启动器。Kotlin + Jetpack Compose + Material 3。
 
