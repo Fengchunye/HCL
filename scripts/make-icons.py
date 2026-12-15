@@ -1,4 +1,4 @@
-"""Generate Android launcher and brand icons for HaiCubeMobile from the club emblem.
+"""Generate Android launcher and brand icons for HCL from the club emblem.
 
 Usage: python scripts/make-icons.py
 Requires Pillow.

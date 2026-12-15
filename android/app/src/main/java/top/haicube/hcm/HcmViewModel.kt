@@ -479,7 +479,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
                     downloadProgress = null,
                 )
                 if (targetInstance == null) {
-                    notifyUser("已下载到系统下载目录：HCM/$filename")
+                    notifyUser("已下载到系统下载目录：HCL/$filename")
                 } else {
                     notifyUser("已安装到 ${targetInstance.name}：$filename")
                 }
@@ -509,7 +509,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeTypeFor(filename))
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/HCM")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/HCL")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             var uri: android.net.Uri? = null
@@ -534,7 +534,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         }
         val base = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: File(app.filesDir, "downloads")
-        val directory = File(base, "HCM").also { it.mkdirs() }
+        val directory = File(base, "HCL").also { it.mkdirs() }
         temp.copyTo(File(directory, filename), overwrite = true)
     }
 
@@ -701,7 +701,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         }
         when (ApkInstaller.install(app, file)) {
             InstallOutcome.STARTED -> Unit
-            InstallOutcome.NEED_PERMISSION -> notifyUser("请允许 HCM 安装未知应用，返回后再次点击安装")
+            InstallOutcome.NEED_PERMISSION -> notifyUser("请允许 HCL 安装未知应用，返回后再次点击安装")
             InstallOutcome.FAILED -> update.value = update.value.copy(error = "无法启动安装程序")
         }
     }

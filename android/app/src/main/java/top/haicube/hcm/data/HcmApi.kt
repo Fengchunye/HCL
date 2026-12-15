@@ -21,7 +21,7 @@ class ApiException(
 ) : Exception(message)
 
 class HcmApi {
-    private val userAgent = "HaiCubeMobile/${BuildConfig.VERSION_NAME} (https://github.com/Fengchunye/HaiCubeMobile)"
+    private val userAgent = "HCL/${BuildConfig.VERSION_NAME} (https://github.com/Fengchunye/HaiCubeMobile)"
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)

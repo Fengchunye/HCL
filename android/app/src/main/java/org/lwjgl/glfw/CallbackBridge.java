@@ -82,7 +82,7 @@ public final class CallbackBridge {
             case CLIPBOARD_COPY: {
                 final ClipboardManager manager =
                     (ClipboardManager) current.getSystemService(Context.CLIPBOARD_SERVICE);
-                if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("HCM", copy));
+                if (manager != null) manager.setPrimaryClip(ClipData.newPlainText("HCL", copy));
                 return null;
             }
             case CLIPBOARD_PASTE: {

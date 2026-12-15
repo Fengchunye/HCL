@@ -25,8 +25,8 @@ data class AppSettings(
     val updateNotifications: Boolean = false,
 )
 
-val HCM_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
-val HCM_THEME_IDS = listOf("light", "dark", "system")
+val HCL_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
+val HCL_THEME_IDS = listOf("light", "dark", "system")
 
 fun normalizeServerUrl(raw: String): String {
     var value = raw.trim()
@@ -68,12 +68,12 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setTheme(value: String) {
-        if (value !in HCM_THEME_IDS) return
+        if (value !in HCL_THEME_IDS) return
         context.hcmDataStore.edit { it[Keys.theme] = value }
     }
 
     suspend fun setAccent(value: String) {
-        if (value !in HCM_ACCENT_IDS) return
+        if (value !in HCL_ACCENT_IDS) return
         context.hcmDataStore.edit { it[Keys.accent] = value }
     }
 
@@ -89,8 +89,8 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         serverUrl = normalizeServerUrl(
             prefs[keys.serverUrl]?.takeIf { it.isNotBlank() } ?: BuildConfig.DEFAULT_SERVER_URL,
         ),
-        theme = prefs[keys.theme].takeIf { it in HCM_THEME_IDS } ?: "system",
-        accent = prefs[keys.accent].takeIf { it in HCM_ACCENT_IDS } ?: "sea",
+        theme = prefs[keys.theme].takeIf { it in HCL_THEME_IDS } ?: "system",
+        accent = prefs[keys.accent].takeIf { it in HCL_ACCENT_IDS } ?: "sea",
         updateNotifications = prefs[keys.updateNotifications] ?: false,
     )
 }

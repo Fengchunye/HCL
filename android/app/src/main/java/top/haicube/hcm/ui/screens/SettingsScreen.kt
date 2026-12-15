@@ -79,7 +79,7 @@ import top.haicube.hcm.ui.components.HcmCard
 import top.haicube.hcm.ui.components.HcmLogo
 import top.haicube.hcm.ui.components.ScreenHeading
 import top.haicube.hcm.ui.components.SectionTitle
-import top.haicube.hcm.ui.theme.HCM_ACCENTS
+import top.haicube.hcm.ui.theme.HCL_ACCENTS
 import top.haicube.hcm.ui.theme.accentSpec
 import top.haicube.hcm.util.copyToClipboard
 import top.haicube.hcm.util.openUrl
@@ -124,7 +124,7 @@ fun SettingsScreen(
     ) {
         item {
             ScreenHeading(
-                eyebrow = "HCM Launcher",
+                eyebrow = "HCL",
                 title = "设置",
                 subtitle = "外观、更新与关于",
             )
@@ -176,7 +176,7 @@ private fun AppearanceCard(
             subtitle = "主题与强调色",
         )
         Spacer(Modifier.height(16.dp))
-        FieldLabel("主题模式", "选择 HCM 的明暗外观")
+        FieldLabel("主题模式", "选择 HCL 的明暗外观")
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -237,7 +237,7 @@ private fun AppearanceCard(
                 .padding(top = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            HCM_ACCENTS.forEach { accent ->
+            HCL_ACCENTS.forEach { accent ->
                 val selected = accent.id == settings.accent
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
@@ -354,7 +354,7 @@ private fun UpdatesCard(
         SectionTitle(
             icon = Icons.Filled.SystemUpdate,
             title = "应用更新",
-            subtitle = "通过 HCM 更新服务获取新版 APK",
+            subtitle = "通过 HCL 更新服务获取新版 APK",
         )
         Spacer(Modifier.height(14.dp))
         Row(
@@ -444,7 +444,7 @@ private fun UpdatesCard(
             onCheckedChange = toggleNotifications,
         )
         Text(
-            text = "安装更新需要允许 HCM 安装未知应用；更新包会校验 SHA-256。",
+            text = "安装更新需要允许 HCL 安装未知应用；更新包会校验 SHA-256。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -471,12 +471,12 @@ private fun AboutCard(
                     .padding(start = 14.dp),
             ) {
                 Text(
-                    text = "HaiCubeMobile",
+                    text = "HCL",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                 )
                 Text(
-                    text = "简称 HCM · v${BuildConfig.VERSION_NAME}",
+                    text = "Minecraft Java 版启动器 · v${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

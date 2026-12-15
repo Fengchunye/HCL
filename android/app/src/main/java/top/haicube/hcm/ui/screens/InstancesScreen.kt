@@ -71,7 +71,7 @@ fun InstancesScreen(
     ) {
         item {
             ScreenHeading(
-                eyebrow = "HCM Launcher",
+                eyebrow = "HCL",
                 title = "实例管理",
                 subtitle = "本地实例与离线账号",
                 trailing = {

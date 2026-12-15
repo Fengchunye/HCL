@@ -22,7 +22,7 @@ data class AccentSpec(
     val glow: Color,
 )
 
-val HCM_ACCENTS = listOf(
+val HCL_ACCENTS = listOf(
     AccentSpec("sea", "社徽蓝", Color(0xFF1557A5), Color(0xFF59C2FF)),
     AccentSpec("grass", "草绿", Color(0xFF3D7A2F), Color(0xFF86D65F)),
     AccentSpec("diamond", "钻石", Color(0xFF1F6FB2), Color(0xFF58C1F6)),
@@ -32,7 +32,7 @@ val HCM_ACCENTS = listOf(
 )
 
 fun accentSpec(accentId: String): AccentSpec {
-    return HCM_ACCENTS.firstOrNull { it.id == accentId } ?: HCM_ACCENTS.first()
+    return HCL_ACCENTS.firstOrNull { it.id == accentId } ?: HCL_ACCENTS.first()
 }
 
 val PixelFontFamily = FontFamily(Font(R.font.fusion_pixel, FontWeight.Normal))

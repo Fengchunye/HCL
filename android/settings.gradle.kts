@@ -26,7 +26,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HaiCubeMobile"
+rootProject.name = "HCL"
 include(":app")
 include(":core")
 project(":core").projectDir = file("engine/core")

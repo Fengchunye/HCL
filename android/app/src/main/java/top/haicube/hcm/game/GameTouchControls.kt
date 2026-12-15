@@ -53,10 +53,10 @@ private val ControlPressed = Color(0x99FFFFFF)
 private val ControlBorder = Color(0x66FFFFFF)
 
 /**
- * HCM's first in-game touch layer.
+ * HCL's first in-game touch layer.
  *
  * [GameTouchArea] from the Millida engine owns finger look, menu pointer,
- * hotbar taps and tap/attack gestures. This overlay adds the buttons the HCM
+ * hotbar taps and tap/attack gestures. This overlay adds the buttons the HCL
  * host still needs: a walking stick, jump/use/hit/sneak/inventory/Esc, and a
  * pointer-mode toggle. The look mode follows the game's real cursor grab and
  * can also be switched by hand if a version does not report it.

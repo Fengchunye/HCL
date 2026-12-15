@@ -5,8 +5,8 @@ const pkg = JSON.parse(
 );
 
 export const APP = {
-  name: 'HaiCubeMobile',
-  shortName: 'HCM',
+  name: 'HCL',
+  shortName: 'HCL',
   version: pkg.version,
-  description: '海立方 Minecraft 社的移动端助手',
+  description: '海立方 Minecraft 社的 Android Minecraft Java 版启动器',
 };

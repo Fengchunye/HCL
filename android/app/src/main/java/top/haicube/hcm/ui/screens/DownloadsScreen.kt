@@ -115,7 +115,7 @@ fun DownloadsScreen(
     ) {
         item {
             ScreenHeading(
-                eyebrow = "HCM Launcher",
+                eyebrow = "HCL",
                 title = "下载",
                 subtitle = "游戏版本、加载器与扩展资源",
                 trailing = {
@@ -223,7 +223,7 @@ fun DownloadsScreen(
                 }
                 item {
                     Text(
-                        text = "内容来自 Modrinth · 可仅下载到系统 Download/HCM，也可安装到所选实例的对应目录",
+                        text = "内容来自 Modrinth · 可仅下载到系统 Download/HCL，也可安装到所选实例的对应目录",
                         modifier = Modifier.padding(horizontal = 20.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -155,7 +155,7 @@ private fun SplashScreen() {
         HcmLogo(76.dp)
         Spacer(Modifier.height(18.dp))
         Text(
-            text = "HaiCubeMobile",
+            text = "HCL",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
         )

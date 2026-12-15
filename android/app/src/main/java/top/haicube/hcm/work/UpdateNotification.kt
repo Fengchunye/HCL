@@ -27,7 +27,7 @@ object UpdateNotification {
             "版本更新",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "HaiCubeMobile 新版本提醒"
+            description = "HCL 新版本提醒"
         }
         manager.createNotificationChannel(channel)
     }
@@ -54,7 +54,7 @@ object UpdateNotification {
         val summary = release.notes.firstOrNull() ?: release.title
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("HaiCubeMobile 新版本 v${release.versionName}")
+            .setContentTitle("HCL 新版本 v${release.versionName}")
             .setContentText(summary)
             .setStyle(NotificationCompat.BigTextStyle().bigText(notes.ifBlank { summary }))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

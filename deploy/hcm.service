@@ -1,5 +1,5 @@
 [Unit]
-Description=HaiCubeMobile (HCM) server
+Description=HCL update server
 After=network-online.target
 Wants=network-online.target
 

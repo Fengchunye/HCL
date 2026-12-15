@@ -89,7 +89,7 @@ class LaunchSpecBuilder(private val layout: GameLayout) {
             "clientid" to "",
             "user_type" to request.session.userType,
             "version_name" to version.id,
-            "version_type" to "HCM",
+            "version_type" to "HCL",
             "game_directory" to request.gameDir.absolutePath,
             "assets_root" to assetsRoot.absolutePath,
             "game_assets" to File(File(assetsRoot, "virtual"), version.assetsId).absolutePath,

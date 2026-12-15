@@ -1,9 +1,9 @@
 # 部署到 VPS
 
-HCM 服务端现在只有一个职责：**发布 Android 更新清单与 APK 下载**。原来的网页版、服务器状态、聊天和 ProxyChat 桥接都已移除。
+HCL 服务端现在只有一个职责：**发布 Android 更新清单与 APK 下载**。原来的网页版、服务器状态、聊天和 ProxyChat 桥接都已移除。
 
 ```
-Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCM Node :8787（仅本机）
+Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCL Node :8787（仅本机）
 ```
 
 ## 当前 VPS 的实际部署
@@ -71,8 +71,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HaiCubeMobile-2.0.0-alpha.1-android.apk \
-  --version-code 7 --version-name 2.0.0-alpha.1 \
+  --apk releases/HCL-2.0.0-alpha.15-android.apk \
+  --version-code 21 --version-name 2.0.0-alpha.15 \
   --notes "更新说明"
 ```
 
@@ -86,7 +86,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcm.fengchunye.top/api/app/android
-curl -sI https://hcm.fengchunye.top/downloads/HaiCubeMobile-2.0.0-alpha.1-7.apk
+curl -sI https://hcm.fengchunye.top/downloads/HCL-2.0.0-alpha.15-21.apk
 ```
 
 注意：

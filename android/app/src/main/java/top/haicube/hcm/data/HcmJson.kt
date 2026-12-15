@@ -43,7 +43,7 @@ object HcmJson {
             apkUrl = apkUrl,
             sha256 = root.strOrNull("sha256"),
             size = root.longOrNull("size"),
-            title = root.str("title").ifBlank { "HaiCubeMobile" },
+            title = root.str("title").ifBlank { "HCL" },
             notes = stringList(root.optJSONArray("notes")),
             publishedAt = root.strOrNull("publishedAt")?.let { value ->
                 runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()

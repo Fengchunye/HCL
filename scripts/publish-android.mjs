@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Publish a built Android APK to the HCM server's static downloads and update
+ * Publish a built Android APK to the HCL server's static downloads and update
  * the native update manifest.
  *
  * Usage:
@@ -9,7 +9,7 @@
  *     --version-code 1 --version-name 1.0.0 --notes "首个版本"
  *
  * The manifest is served by GET /api/app/android and the APK by
- * /downloads/HaiCubeMobile-<versionName>-<versionCode>.apk.
+ * /downloads/HCL-<versionName>-<versionCode>.apk.
  */
 import { createHash } from 'node:crypto';
 import {
@@ -29,7 +29,7 @@ const DOWNLOADS_DIR = path.join(PUBLIC_DIR, 'downloads');
 const MANIFEST_FILE = path.join(PUBLIC_DIR, 'android-release.json');
 
 function printHelp() {
-  console.log(`HCM publish-android
+  console.log(`HCL publish-android
 
 Usage:
   npm run publish:android -- --apk <file> --version-code <n> --version-name <x.y.z> [options]
@@ -40,7 +40,7 @@ Required:
   --version-name <text>   Version name matching the APK (for example 1.0.0)
 
 Options:
-  --title <text>          Release title (default "HaiCubeMobile <versionName>")
+  --title <text>          Release title (default "HCL <versionName>")
   --notes <text>          Release note; repeat for multiple notes
   --notes-file <path>     Read release notes from a UTF-8 text file (one per line)
   --min-version-code <n>  Optional minimum version allowed to update in-app
@@ -122,7 +122,7 @@ function main() {
   const apk = readFileSync(apkPath);
   const sha256 = createHash("sha256").update(apk).digest("hex");
   mkdirSync(DOWNLOADS_DIR, { recursive: true });
-  const fileName = `HaiCubeMobile-${safeName(versionName)}-${versionCode}.apk`;
+  const fileName = `HCL-${safeName(versionName)}-${versionCode}.apk`;
   const target = path.join(DOWNLOADS_DIR, fileName);
   copyFileSync(apkPath, target);
 
@@ -130,7 +130,7 @@ function main() {
     available: true,
     versionCode,
     versionName,
-    title: String(options.title || `HaiCubeMobile ${versionName}`).trim().slice(0, 120),
+    title: String(options.title || `HCL ${versionName}`).trim().slice(0, 120),
     apkUrl: `/downloads/${fileName}`,
     sha256,
     size: apk.length,

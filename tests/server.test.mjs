@@ -19,10 +19,10 @@ const androidRelease = {
   available: true,
   versionCode: 7,
   versionName: "1.2.0",
-  apkUrl: "/downloads/HaiCubeMobile-1.2.0-7.apk",
+  apkUrl: "/downloads/HCL-1.2.0-7.apk",
   sha256: "a".repeat(64),
   size: 12345,
-  title: "HaiCubeMobile 1.2.0",
+  title: "HCL 1.2.0",
   notes: ["Android 更新"],
   publishedAt: "2026-12-15T00:00:00.000Z",
   minVersionCode: null,
@@ -40,7 +40,8 @@ test("update API exposes health and Android release, chat/status are gone", asyn
     const base = await listen(instance);
     try {
       const root = await (await fetch(`${base}/`)).json();
-      assert.equal(root.service, "HaiCubeMobile Update API");
+      assert.equal(root.service, "HCL Update API");
+      assert.equal(root.name, "HCL");
       assert.equal(root.androidRelease, "/api/app/android");
 
       const health = await fetch(`${base}/api/health`);
@@ -49,7 +50,8 @@ test("update API exposes health and Android release, chat/status are gone", asyn
       assert.equal(health.headers.get("x-content-type-options"), "nosniff");
       const healthBody = await health.json();
       assert.equal(healthBody.ok, true);
-      assert.equal(healthBody.app.name, "HaiCubeMobile");
+      assert.equal(healthBody.app.name, "HCL");
+      assert.equal(healthBody.app.shortName, "HCL");
 
       const android = await (await fetch(`${base}/api/app/android`)).json();
       assert.deepEqual(android, androidRelease);
@@ -85,31 +87,31 @@ test("downloads path serves APKs and blocks traversal", async () => {
     const downloads = path.join(directory, "downloads");
     await mkdir(downloads, { recursive: true });
     const content = Buffer.from("fake-apk-content");
-    const apkPath = path.join(downloads, "HaiCubeMobile-test.apk");
+    const apkPath = path.join(downloads, "HCL-test.apk");
     await writeFile(apkPath, content);
     await writeFile(
       path.join(directory, "android-release.json"),
       JSON.stringify({
         versionCode: 7,
         versionName: "1.2.0",
-        apkUrl: "/downloads/HaiCubeMobile-test.apk",
+        apkUrl: "/downloads/HCL-test.apk",
       }),
     );
 
     const instance = createHcmServer({ env: {}, publicDir: directory, logger: quietLogger });
     const base = await listen(instance);
     try {
-      const response = await fetch(`${base}/downloads/HaiCubeMobile-test.apk`);
+      const response = await fetch(`${base}/downloads/HCL-test.apk`);
       assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), "application/vnd.android.package-archive");
       assert.equal(response.headers.get("content-length"), String(content.length));
       assert.deepEqual(Buffer.from(await response.arrayBuffer()), content);
 
-      const head = await fetch(`${base}/downloads/HaiCubeMobile-test.apk`, { method: "HEAD" });
+      const head = await fetch(`${base}/downloads/HCL-test.apk`, { method: "HEAD" });
       assert.equal(head.status, 200);
       assert.equal(head.headers.get("content-length"), String(content.length));
 
-      const conditional = await fetch(`${base}/downloads/HaiCubeMobile-test.apk`, {
+      const conditional = await fetch(`${base}/downloads/HCL-test.apk`, {
         headers: { "if-none-match": response.headers.get("etag") },
       });
       assert.equal(conditional.status, 304);

@@ -69,7 +69,7 @@ import org.lwjgl.glfw.CallbackBridge
  * process (see the manifest): the Java VM can be created only once per
  * process, and its signal handlers must not share a process with the launcher.
  *
- * The UI is a game surface, a status overlay and an initial touch HUD. HCM's
+ * The UI is a game surface, a status overlay and an initial touch HUD. HCL's
  * instance files are used as a Millida [GameLayout] root, so the existing
  * per-instance downloads stay valid.
  */
@@ -213,7 +213,7 @@ class GameActivity : ComponentActivity() {
         loaderVersion: String,
     ) {
         try {
-            // Game files stay in HCM's visible per-instance directory. The
+            // Game files stay in HCL's visible per-instance directory. The
             // Java machine, its native libraries and renderers must live on
             // internal storage: Android's linker namespace refuses to dlopen
             // them from /storage/emulated/0/Android/data.
@@ -375,7 +375,7 @@ class GameActivity : ComponentActivity() {
                 memoryMb = heapMb,
                 windowWidth = windowWidth,
                 windowHeight = windowHeight,
-                launcherName = "HCM",
+                launcherName = "HCL",
                 launcherVersion = appVersionName(),
             )
             val builtSpec = if (loader == "Forge" || loader == "NeoForge") {
@@ -411,7 +411,7 @@ class GameActivity : ComponentActivity() {
                 surfaceView.requestFocus()
                 controlsView.visibility = View.VISIBLE
                 overlay.visibility = View.GONE
-                GameKeepAliveService.start(applicationContext, "HCM：Minecraft 正在运行")
+                GameKeepAliveService.start(applicationContext, "HCL：Minecraft 正在运行")
             }
             gameRunning = true
             startInputSync()
@@ -488,7 +488,7 @@ class GameActivity : ComponentActivity() {
         if (version.javaMajor <= 8) {
             showError(
                 "Minecraft $versionId 需要 Java 8。\n" +
-                    "HCM 当前只先放行 Java 17+ 的实例（原版、Fabric、Forge 与 NeoForge）；Java 8 旧版" +
+                    "HCL 当前只先放行 Java 17+ 的实例（原版、Fabric、Forge 与 NeoForge）；Java 8 旧版" +
                     "（一般为 1.16.5 及更早）在现成窗口层上的兼容性还未验证。\n" +
                     "请先用 Minecraft 1.17–1.21.11 的实例测试。",
             )
@@ -638,7 +638,7 @@ class GameActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val TAG = "HCM-Game"
+        private const val TAG = "HCL-Game"
         private val SIZE_SYNC_STEPS = listOf(
             1_200L, 1_800L, 3_000L, 4_000L, 6_000L,
             8_000L, 12_000L, 15_000L, 20_000L, 30_000L, 40_000L,

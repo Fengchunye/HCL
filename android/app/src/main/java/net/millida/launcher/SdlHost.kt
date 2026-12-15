@@ -4,7 +4,7 @@ import android.app.Activity
 import java.io.File
 
 /**
- * HCM does not ship the SDL3 window layer yet. PackRuntime keeps the SDL
+ * HCL does not ship the SDL3 window layer yet. PackRuntime keeps the SDL
  * branches for the future; with sdl == null none of this is called.
  */
 internal object SdlHost {

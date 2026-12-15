@@ -41,7 +41,7 @@ export function normalizeAndroidRelease(raw) {
     sha256,
     size: Number.isFinite(size) && size > 0 ? Math.round(size) : null,
     publishedAt: normalizeDate(raw.publishedAt, null),
-    title: cleanText(raw.title, 120) || `HaiCubeMobile ${versionName}`,
+    title: cleanText(raw.title, 120) || `HCL ${versionName}`,
     notes,
     minVersionCode: Number.isInteger(minVersionCode) && minVersionCode > 0 ? minVersionCode : null,
   });

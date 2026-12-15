@@ -183,7 +183,7 @@ export function createHcmServer({
       if (url.pathname === '/') {
         requireMethod(req, ['GET']);
         sendJson(res, 200, {
-          service: 'HaiCubeMobile Update API',
+          service: 'HCL Update API',
           name: APP.name,
           version: APP.version,
           androidRelease: '/api/app/android',
@@ -263,7 +263,7 @@ async function start() {
     if (error.code === 'EADDRINUSE') {
       console.error(`[hcm] Port ${config.port} is already in use. Set PORT in .env to another port.`);
     } else {
-      console.error('[hcm] Server error:', error.message);
+    console.error('[hcl] Server error:', error.message);
     }
     process.exitCode = 1;
   });
@@ -271,7 +271,7 @@ async function start() {
   server.listen(config.port, config.host, () => {
     const shownHost = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host;
     console.log('');
-    console.log(`HaiCubeMobile (HCM) Update API v${APP.version}`);
+    console.log(`HCL Update API v${APP.version}`);
     console.log(`Local:    http://${shownHost}:${config.port}`);
     if (config.host === '0.0.0.0' || config.host === '::') {
       for (const url of lanUrls(config.port)) console.log(`LAN:      ${url}`);

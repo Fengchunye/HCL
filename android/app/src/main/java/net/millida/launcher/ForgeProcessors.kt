@@ -124,7 +124,7 @@ class AndroidProcessorRunner(
         while (!ForgeProcessorService.start(context, job)) {
             if (System.currentTimeMillis() > deadline) {
                 throw IOException(
-                    "安装加载器需要等待 HCM 回到前台：Android 不允许在后台启动该服务。\n请打开 HCM 后重试安装。",
+                    "安装加载器需要等待 HCL 回到前台：Android 不允许在后台启动该服务。\n请打开 HCL 后重试安装。",
                 )
             }
             delay(BACKGROUND_RETRY_MS)
@@ -236,7 +236,7 @@ class ForgeProcessorService : Service() {
 
     /** The service takes paths only inside the application's own storage. */
     private fun jobOf(intent: Intent): Job? {
-        // HCM keeps its instances on the app's external files directory, while
+        // HCL keeps its instances on the app's external files directory, while
         // the runtime and caches may live in internal storage. Both are owned by
         // this app and safe to hand to the separate installer process.
         val roots = listOfNotNull(
