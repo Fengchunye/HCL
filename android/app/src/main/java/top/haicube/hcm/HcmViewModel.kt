@@ -196,8 +196,8 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun installGameCore(instance: GameInstance) {
-        if (instance.loader != "Vanilla") {
-            notifyUser("加载器实例的游戏文件安装将在加载器阶段接入")
+        if (instance.loader !in setOf("Vanilla", "Fabric")) {
+            notifyUser("${instance.loader} 加载器文件安装暂未接入")
             return
         }
         if (installJob?.isActive == true) {
@@ -211,7 +211,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         )
         installJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                val result = MinecraftCoreInstaller(app, api).installCore(instance) { progress ->
+                val result = MinecraftCoreInstaller(app, api).install(instance) { progress ->
                     install.update { state ->
                         if (state?.instanceId == instance.id) {
                             state.copy(
@@ -225,9 +225,15 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 install.value = null
-                notifyUser(
-                    "已下载游戏核心文件 Minecraft ${result.versionId}：客户端 + ${result.libraryCount} 个依赖库；资源文件待后续接入",
-                )
+                if (result.loaderProfileId != null) {
+                    notifyUser(
+                        "已下载游戏核心与 Fabric 加载器（${result.loaderProfileId}）；资源文件与启动内核待后续接入",
+                    )
+                } else {
+                    notifyUser(
+                        "已下载游戏核心文件 Minecraft ${result.versionId}：客户端 + ${result.libraryCount} 个依赖库；资源文件待后续接入",
+                    )
+                }
             } catch (error: CancellationException) {
                 install.value = null
                 throw error

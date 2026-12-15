@@ -1,16 +1,16 @@
 {
   "available": true,
-  "versionCode": 10,
-  "versionName": "2.0.0-alpha.4",
-  "title": "HaiCubeMobile 2.0.0-alpha.4",
-  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.4-10.apk",
-  "sha256": "398cfa0e27f4bcc4a308ba41892c789b7b009aeac8cd9e07d6e82ec94ac144ef",
+  "versionCode": 11,
+  "versionName": "2.0.0-alpha.5",
+  "title": "HaiCubeMobile 2.0.0-alpha.5",
+  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.5-11.apk",
+  "sha256": "1f4a7edf1ea77af4ef8e6b5cc9c5196eec9b8f9419f8e94bb2ea2294a94527f0",
   "size": 15826314,
-  "publishedAt": "2026-12-15T00:37:49.112Z",
+  "publishedAt": "2026-12-15T00:50:05.915Z",
   "minVersionCode": null,
   "notes": [
-    "原版实例新增“下载游戏核心”：下载版本描述、客户端 JAR 并按 Linux 规则下载 Mojang 依赖库到实例目录。",
-    "下载过程中显示阶段与依赖库进度；已存在的同大小文件会跳过。",
-    "资源（assets）文件、加载器文件安装和启动内核仍未接入；当前版本仍无法启动游戏。"
+    "Fabric 实例新增“下载游戏与Fabric”：在游戏核心（版本 JSON、客户端 JAR、依赖库）之外下载 Fabric loader profile 与加载器依赖库。",
+    "Fabric 依赖支持 Maven 坐标到 jar 的解析和下载；进度显示阶段与依赖库数量。",
+    "游戏资源（assets）、Forge/NeoForge 文件安装与启动内核仍未接入；当前版本仍无法启动游戏。"
   ]
 }

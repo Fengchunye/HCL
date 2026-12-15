@@ -193,7 +193,7 @@ fun InstancesScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "“下载游戏核心”会写入版本描述、客户端和依赖库；资源文件、加载器安装与启动内核仍在后续阶段接入。",
+                    text = "原版“下载游戏核心”与 Fabric“下载游戏与Fabric”会写入版本描述、客户端和依赖库；游戏资源文件、Forge/NeoForge 安装与启动内核仍在后续阶段接入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -370,12 +370,18 @@ private fun InstanceCard(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (instance.loader == "Vanilla") {
+            if (instance.loader == "Vanilla" || instance.loader == "Fabric") {
                 TextButton(
                     onClick = onInstall,
                     enabled = !installBusy,
                 ) {
-                    Text(if (installState != null) "下载中…" else "下载游戏核心")
+                    Text(
+                        when {
+                            installState != null -> "下载中…"
+                            instance.loader == "Fabric" -> "下载游戏与Fabric"
+                            else -> "下载游戏核心"
+                        },
+                    )
                 }
                 Spacer(Modifier.width(4.dp))
             }
