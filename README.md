@@ -6,14 +6,14 @@
 
 - **GitHub**：[Fengchunye/HaiCubeMobile](https://github.com/Fengchunye/HaiCubeMobile)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeMobile/releases)
-- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.12-android.apk](releases/HaiCubeMobile-2.0.0-alpha.12-android.apk)
-- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.12`（versionCode `18`）
+- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.13-android.apk](releases/HaiCubeMobile-2.0.0-alpha.13-android.apk)
+- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.13`（versionCode `19`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.12）
+## 当前状态（2.0.0-alpha.13）
 
-项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。本轮接入 **Forge/NeoForge 启动**：启动实例时自动下载并安装加载器，通过运行时的 Java 17+ 进程执行 Forge/NeoForge 安装器处理器，再以 `ForgeLaunch` 生成启动参数并打开游戏。在带 ARM 原生转译的 Android 15 模拟器测试构建中，**Minecraft 1.18.2 + Forge 40.2.0** 完成 5 个处理器步骤并进入标题画面，画面显示 `Forge 40.2.0 / Minecraft 1.18.2 / 2 mods loaded`；HCM 触摸 HUD 也正常显示。NeoForge 走同一安装/启动链路，但尚未单独验收。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）与 SDL3（26.3+）尚未接入，**arm64 真机验收与游戏世界内的触摸验收仍待完成**。
+项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。本轮在 Forge/NeoForge 链路上加入**加载器安装缓存**并完成 **NeoForge 1.20.1 冷启动**验收：首次启动安装加载器后会把 profile 版本写入实例目录；后续启动在 profile 可解析且处理器产物完整时直接复用，不再启动 `:installer` 处理器进程。在带 ARM 原生转译的 Android 15 模拟器测试构建中，一个全新实例完成了 **Minecraft 1.20.1 + NeoForge 47.1.106** 的基础文件下载、处理器运行与游戏启动，经过底部显示 `1.20.1-47.1.106` 的 NeoForge 加载屏幕后进入标题画面，HCM 触摸 HUD 正常显示；第二次启动没有启动处理器进程，约半分钟后日志已进入 `Launching target 'forgeclient'`，随后 `NeoForge v47.1.106 Initialized`。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）与 SDL3（26.3+）尚未接入，**arm64 真机验收与游戏世界内的触摸验收仍待完成**。
 
 **已完成**
 
@@ -39,6 +39,7 @@
   - 游玩时可通过游戏真正的鼠标抓取状态自动切换光标/视角模式；也可用左上角按钮手动切换。游戏世界内摇杆/按键的完整验收尚未完成；
   - Fabric 实例启动时通过 Millida `MetaLoaderInstaller` 安装 Fabric profile（版本 ID 形如 `1.18.2-fabric-0.20.1`）和加载器依赖，再走同一套启动流程；
   - Forge/NeoForge 实例启动时使用 `ForgeFamilyInstaller` 下载加载器安装包、依赖库并运行处理器；处理器驱动（`:processors` Gradle 模块）作为 APK 资源打包，由独立的 `:installer` 前台服务进程执行，完成后 `GameActivity` 安装 Forge profile 并用 `ForgeLaunch` 启动。该路径要求 Java 17+，且继续拒绝 SDL3 版本；Forge 1.16.5 及更早的旧加载器暂不支持；
+  - Forge/NeoForge 成功安装后把 profile 版本写入实例目录的 `.hcm-loader-profile.txt`；下次启动若 profile 可解析且所有处理器生成的依赖文件仍在，则跳过加载器安装并直接启动游戏，否则重新安装加载器；
   - 启动时显示下载/准备阶段；错误时显示原因和日志路径；退出游戏 Activity 时结束游戏进程，避免同一进程再次创建 JVM；游戏运行中系统返回键发送 Esc，不直接结束游戏；
   - JRE、桥接、渲染器等运行时文件改存应用**内部存储**（`files/engine`）并由实例共享：Android 链接器不允许从 `/storage/emulated/0/Android/data/...` 加载这些原生库；
   - ABI 判断使用应用实际加载的 ABI（`nativeLibraryDir`），而不是 `SUPPORTED_ABIS` 的首项；在带 ARM 转译的 x86_64 模拟器上也能正确识别纯 arm64 包；
@@ -46,13 +47,14 @@
   - 当前仍为实验功能：运行时会按需占用较多存储和流量，初版触摸控制尚未在真机上验收；
   - 模拟器验收记录：在 Android 15 x86_64 模拟器（应用以 arm64 + `libndk_translation` 运行）上，Minecraft 1.18.2 + Fabric 0.20.1 已在测试构建中加载资源并进入标题画面。测试构建还需要仅用于 ARM 转译环境的 JVM 参数（`-XX:-UseBlockZeroing`、`-XX:-UseCompressedOops`）、跳过 `FORK` 进程创建方式，以及把 arm64 的 `libz.so` 和启动器环境变量送入转译进程的辅助补丁；这些没有提交到正式源码，真实 arm64 设备上不需要也不应依赖它们。
   - 触摸控制验收记录（同一测试构建）：在标题画面通过触摸光标点击 Singleplayer 进入 Create New World；左上角按钮可在光标/视角模式间切换，视角模式下显示虚拟摇杆和动作键；HUD 的 Esc 与系统返回键可返回标题画面；点击世界创建后已启动“Preparing for world creation”，但受 ARM 转译环境速度限制，本轮未等待世界完整生成/进入。
-  - Forge 验收记录（同一测试构建）：在 1.18.2 实例中启动 Forge 40.2.0，加载器依赖下载到 70 项后运行 5 个处理器步骤；`install-1.18.2-forge-40.2.0.log` 以 `[millida] session end: ... returned normally` 结束，随后日志出现 `Launching target 'forgeclient'`、`Forge mod loading, version 40.2.0`、`MinecraftForge v40.2.0 Initialized`，最终进入带 `2 mods loaded` 的 Forge 标题画面。处理器进程同样需要仅用于模拟器的 JVM 参数；NeoForge 尚未单独验收。
+  - Forge 验收记录（同一测试构建）：在 1.18.2 实例中启动 Forge 40.2.0，加载器依赖下载到 70 项后运行 5 个处理器步骤；`install-1.18.2-forge-40.2.0.log` 以 `[millida] session end: ... returned normally` 结束，随后日志出现 `Launching target 'forgeclient'`、`Forge mod loading, version 40.2.0`、`MinecraftForge v40.2.0 Initialized`，最终进入带 `2 mods loaded` 的 Forge 标题画面。处理器进程同样需要仅用于模拟器的 JVM 参数。
+  - NeoForge 冷启动与缓存验收记录（同一测试构建，alpha.13 工作）：在全新实例目录中启动 Minecraft 1.20.1 + NeoForge 47.1.106，首次启动下载基础游戏文件、NeoForge 安装包和依赖库，执行处理器；日志出现 NeoForge 初始化信息，加载屏幕底部显示 `1.20.1-47.1.106`，随后进入游戏引导/标题画面，HCM 触摸 HUD 正常显示。`install-neoforge-1.20.1-47.1.106.log` 以处理器正常返回结束；实例目录随后出现 `.hcm-loader-profile.txt`，内容为 `NeoForge / 1.20.1 / 1.20.1-47.1.106 / neoforge-1.20.1-47.1.106`。第二次启动未出现 `:installer` 进程、缓存文件 mtime 不变，约半分钟后游戏日志出现 `Launching target 'forgeclient'`（`--version neoforge-1.20.1-47.1.106`）与 `NeoForge v47.1.106 Initialized`。该次模拟器测试在测试构建中强制让加载器下载走 Millida 镜像（宿主网络直连 `maven.neoforged.net` 不稳定），正式代码仍保持“直连优先、失败后回退镜像”的策略；
 
 **进行中**
 
 - 在 arm64 真机上验收 Java 17+ 原版、Fabric、Forge 与 NeoForge 的启动流程（目前只在 ARM 转译模拟器上用测试补丁到达标题画面）。
 - 在真实 arm64 与游戏世界内继续验收触摸控制（摇杆、动作键、鼠标自动抓取、按键手感），并完善按键布局/自定义。
-- 单独验收 NeoForge、Forge/NeoForge 二次启动及处理器增量复用；当前每次启动都会进入加载器安装检查。
+- 验证 Forge 的二次启动缓存复用、处理器产物缺失时的重装路径，以及 NeoForge/Forge 在真实 arm64 上的首次安装与处理器执行。
 - SDL3 窗口层（Minecraft 26.3+）与 Java 8 旧版的原生窗口/JRE 验证。
 - 把运行时组件下载源从 Millida 上游清单改为 HCM 自建/明确授权的镜像。
 - Microsoft OAuth 登录（需要你提供一个注册在 Azure 的公开客户端 Client ID）。
@@ -112,7 +114,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.12`（versionCode 18）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.13`（versionCode 19）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -155,8 +157,8 @@ curl http://127.0.0.1:8787/api/app/android
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HaiCubeMobile-2.0.0-alpha.12-android.apk \
-  --version-code 18 --version-name 2.0.0-alpha.12 \
+  --apk releases/HaiCubeMobile-2.0.0-alpha.13-android.apk \
+  --version-code 19 --version-name 2.0.0-alpha.13 \
   --notes "更新内容"
 ```
 

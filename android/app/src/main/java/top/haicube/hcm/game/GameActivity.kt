@@ -263,39 +263,65 @@ class GameActivity : ComponentActivity() {
                     postStatus("读取版本描述…")
                     val base = withContext(Dispatchers.IO) { resolver.resolve(versionId) }
                     if (!versionSupported(base, versionId)) return
-                    val baseRequirement = JavaRequirement.of(base.javaMajor, base.mainClass)
-                    postStatus("准备运行时组件（Java ${baseRequirement.minimum}）…")
-                    val installed = runtimeInstaller.install(
-                        javaMajor = baseRequirement.minimum,
-                        abi = abi,
-                        rendererId = null,
-                        javaMaximum = baseRequirement.maximum,
-                    ) { transfer -> reportTransfer("下载运行时组件", transfer) }
-                    runtime = installed
-                    postStatus("安装 $loader 加载器…")
-                    val processors = AndroidProcessorRunner(
-                        context = applicationContext,
-                        layout = gameLayout,
-                        runtime = { installed },
-                        heapMb = { heapSizeMb() },
-                    )
-                    actualVersionId = withContext(Dispatchers.IO) {
-                        val factory = if (loader == "Forge") {
-                            ForgeFamilyInstaller.forge(
-                                layout = gameLayout,
-                                downloader = downloader,
-                                processors = processors,
-                                game = installer,
-                            )
-                        } else {
-                            ForgeFamilyInstaller.neoforge(
-                                layout = gameLayout,
-                                downloader = downloader,
-                                processors = processors,
-                                game = installer,
-                            )
+                    val cached = cachedLoaderProfile(instanceDir, loader, versionId, loaderVersion)
+                    val cachedReady = if (cached == null) {
+                        false
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            try {
+                                val cachedVersion = resolver.resolve(cached)
+                                cachedVersion.libraries.filter { it.produced }.all { library ->
+                                    gameLayout.library(library.path).let { file ->
+                                        file.isFile && file.length() > 0
+                                    }
+                                }
+                            } catch (error: Exception) {
+                                false
+                            }
                         }
-                        factory.install(versionId, loaderVersion) { step -> reportLoaderStep(step) }
+                    }
+                    if (cached != null && cachedReady) {
+                        actualVersionId = cached
+                        postStatus("复用已安装的 $loader 加载器…")
+                    } else {
+                        val baseRequirement = JavaRequirement.of(base.javaMajor, base.mainClass)
+                        postStatus("准备运行时组件（Java ${baseRequirement.minimum}）…")
+                        val installed = runtimeInstaller.install(
+                            javaMajor = baseRequirement.minimum,
+                            abi = abi,
+                            rendererId = null,
+                            javaMaximum = baseRequirement.maximum,
+                        ) { transfer -> reportTransfer("下载运行时组件", transfer) }
+                        runtime = installed
+                        postStatus("安装 $loader 加载器…")
+                        val processors = AndroidProcessorRunner(
+                            context = applicationContext,
+                            layout = gameLayout,
+                            runtime = { installed },
+                            heapMb = { heapSizeMb() },
+                        )
+                        actualVersionId = withContext(Dispatchers.IO) {
+                            val factory = if (loader == "Forge") {
+                                ForgeFamilyInstaller.forge(
+                                    layout = gameLayout,
+                                    downloader = downloader,
+                                    processors = processors,
+                                    game = installer,
+                                )
+                            } else {
+                                ForgeFamilyInstaller.neoforge(
+                                    layout = gameLayout,
+                                    downloader = downloader,
+                                    processors = processors,
+                                    game = installer,
+                                )
+                            }
+                            val profileId = factory.install(versionId, loaderVersion) { step ->
+                                reportLoaderStep(step)
+                            }
+                            writeLoaderProfile(instanceDir, loader, versionId, loaderVersion, profileId)
+                            profileId
+                        }
                     }
                 }
                 else -> {
@@ -415,6 +441,38 @@ class GameActivity : ComponentActivity() {
         } catch (error: Throwable) {
             Log.e(TAG, "Minecraft launch failed", error)
             showError("启动失败：${error.message ?: error.javaClass.simpleName}\n日志目录：${File(instanceDir, "logs").absolutePath}")
+        }
+    }
+
+    private fun cachedLoaderProfile(
+        instanceDir: File,
+        loader: String,
+        minecraftVersion: String,
+        loaderVersion: String,
+    ): String? {
+        val lines = runCatching { File(instanceDir, LOADER_PROFILE_FILE).readLines() }.getOrNull()
+            ?: return null
+        if (lines.size != 5 || lines[0] != LOADER_PROFILE_HEADER) return null
+        if (lines[1] != loader || lines[2] != minecraftVersion || lines[3] != loaderVersion) return null
+        return lines[4].takeIf { it.isNotBlank() }
+    }
+
+    private fun writeLoaderProfile(
+        instanceDir: File,
+        loader: String,
+        minecraftVersion: String,
+        loaderVersion: String,
+        profileId: String,
+    ) {
+        val target = File(instanceDir, LOADER_PROFILE_FILE)
+        val temp = File(instanceDir, "$LOADER_PROFILE_FILE.part")
+        temp.writeText(
+            listOf(LOADER_PROFILE_HEADER, loader, minecraftVersion, loaderVersion, profileId)
+                .joinToString("\n"),
+        )
+        if (!temp.renameTo(target)) {
+            target.writeText(temp.readText())
+            temp.delete()
         }
     }
 
@@ -591,5 +649,7 @@ class GameActivity : ComponentActivity() {
         const val EXTRA_NICK = "hcm.account.nick"
         const val EXTRA_LOADER = "hcm.loader"
         const val EXTRA_LOADER_VERSION = "hcm.loader.version"
+        private const val LOADER_PROFILE_FILE = ".hcm-loader-profile.txt"
+        private const val LOADER_PROFILE_HEADER = "hcm-loader-profile-v1"
     }
 }

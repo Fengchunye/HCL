@@ -193,7 +193,7 @@ fun InstancesScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "原版、Fabric、Forge 与 NeoForge 实例的“启动”已接入引擎：仅支持 arm64 环境、Java 17+ 的 GLFW 版本（约 1.17–1.21.11）；Forge/NeoForge 会在首次启动时安装加载器，需要额外下载和运行处理器。初版触摸控制（虚拟摇杆、动作键与光标/视角切换）已接入，仍需在真实设备上继续验证。Java 8 旧版（1.16.5 及更早）与 SDL3 版本（Minecraft 26.3+）仍在后续阶段接入。",
+                    text = "原版、Fabric、Forge 与 NeoForge 实例的“启动”已接入引擎：仅支持 arm64 环境、Java 17+ 的 GLFW 版本（约 1.17–1.21.11）；Forge/NeoForge 首次启动会安装加载器并运行处理器，之后复用已安装的加载器配置。初版触摸控制（虚拟摇杆、动作键与光标/视角切换）已接入，仍需在真实设备上继续验证。Java 8 旧版（1.16.5 及更早）与 SDL3 版本（Minecraft 26.3+）仍在后续阶段接入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -399,7 +399,7 @@ private fun InstanceCard(
             text = when (instance.loader) {
                 "Vanilla" -> "点击“启动”打开游戏（实验：仅原版、arm64 环境；Java 8 旧版暂不支持；触摸控制为初版）。"
                 "Fabric" -> "点击“启动”补齐 Fabric 配置并打开游戏（实验：需 Java 17+、arm64 环境；触摸控制为初版）。"
-                "Forge", "NeoForge" -> "点击“启动”自动安装 ${instance.loader} 加载器并打开游戏（实验：需 Java 17+、arm64 环境、非 SDL3 版本；触摸控制为初版）。"
+                "Forge", "NeoForge" -> "点击“启动”首次自动安装 ${instance.loader} 加载器并打开游戏，之后复用已安装配置（实验：需 Java 17+、arm64 环境、非 SDL3 版本；触摸控制为初版）。"
                 else -> "当前仅原版、Fabric、Forge 与 NeoForge 实例可启动；${instance.loader} 启动尚未接入。"
             },
             modifier = Modifier.padding(top = 8.dp),
