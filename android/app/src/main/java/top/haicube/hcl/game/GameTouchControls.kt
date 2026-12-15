@@ -73,11 +73,13 @@ import net.millida.launcher.ui.MouseMoveMode
  *    slot beside Esc (MBE's ◢) and the mouse move-mode switch (MBE's ⊙ slot).
  *  - While the free cursor is active (lookMode == false, driven by the game's
  *    pointer grab), MBE's "游戏外" controls are shown: Shift and Ctrl stacked
- *    vertically along the left edge as small square keys, the mouse touchpad square
- *    (a real relative touchpad that moves the same cursor) and the left/right mouse
- *    buttons. Tab and F3 are small square keys that stay visible in both modes. The
- *    cursor is drawn by GameTouchArea in both absolute (CLICK) and relative
- *    (SLIDE) mouse modes. Holding any right-hand action-cross button also forwards
+ *    vertically along the left edge as square keys the same size as the mouse
+ *    buttons, the mouse touchpad square (a real relative touchpad that moves the same cursor) and the left/right mouse
+ *    buttons. Tab and F3 are small square keys shown during normal gameplay
+ *    (and in the gameplay layout editor), hidden behind the cursor layer when
+ *    an inventory or pause menu is open. The cursor is drawn by GameTouchArea
+ *    as a Windows-style arrow in both absolute (CLICK) and relative (SLIDE)
+ *    mouse modes. Holding any right-hand action-cross button also forwards
  *    finger drags to the camera, so it can be held while looking around. A screen
  *    tap uses/places (tap on an entity attacks) and a long press attacks/breaks,
  *    matching the Bedrock touch scheme.
@@ -249,8 +251,9 @@ internal fun HclTouchControls(
                 val dpadSize = maxHeight * 0.5f
                 val itemSize = maxHeight * 0.073f
                 val cursorButtonSize = maxHeight * 0.160f
-                val cursorKeyWidth = topSize
-                val cursorKeyHeight = topSize
+                // Shift/Ctrl use the same square footprint as the left/right mouse keys.
+                val cursorKeyWidth = cursorButtonSize
+                val cursorKeyHeight = cursorButtonSize
                 val cursorPadSize = maxHeight * 0.250f
                 val panelKeySize = (maxHeight * 0.105f).coerceIn(40.dp, 56.dp)
                 val barActive = !editMode
@@ -480,59 +483,60 @@ internal fun HclTouchControls(
                     },
                 )
 
-                // Tab and F3 are the persistent keyboard shortcuts from MBE's left panel:
-                // they stay visible in camera and cursor mode (and in both editor layers).
-                TouchSlot(
-                    item = TouchItem.CURSOR_TAB,
-                    position = pointOf(TouchItem.CURSOR_TAB),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                ) {
-                    MbeHoldButton(
-                        text = "Tab",
-                        description = "Tab",
-                        modifier = Modifier.fillMaxSize(),
-                        interactive = !editMode,
-                        sink = sink,
-                        onFocusInput = onFocusInput,
-                        style = MbeTopStyle,
-                        fontSize = 11.sp,
-                        releaseKey = holdEpoch,
-                        keyCode = HudKeys.TAB,
-                    )
-                }
-                TouchSlot(
-                    item = TouchItem.CURSOR_F3,
-                    position = pointOf(TouchItem.CURSOR_F3),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                ) {
-                    MbeHoldButton(
-                        text = "F3",
-                        description = "F3（调试屏幕）",
-                        modifier = Modifier.fillMaxSize(),
-                        interactive = !editMode,
-                        sink = sink,
-                        onFocusInput = onFocusInput,
-                        style = MbeTopStyle,
-                        fontSize = 11.sp,
-                        releaseKey = holdEpoch,
-                        keyCode = HudKeys.F3,
-                    )
-                }
-
                 // ---- MBE gameplay layer: shown while the game holds the pointer ----
                 if (showGameplay) {
+                    // Tab and F3 belong to normal gameplay; inventory/pause menus take
+                    // the cursor layer and do not show them. They appear in the
+                    // gameplay layout-editor layer as well.
+                    TouchSlot(
+                        item = TouchItem.CURSOR_TAB,
+                        position = pointOf(TouchItem.CURSOR_TAB),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                    ) {
+                        MbeHoldButton(
+                            text = "Tab",
+                            description = "Tab",
+                            modifier = Modifier.fillMaxSize(),
+                            interactive = !editMode,
+                            sink = sink,
+                            onFocusInput = onFocusInput,
+                            style = MbeTopStyle,
+                            fontSize = 11.sp,
+                            releaseKey = holdEpoch,
+                            keyCode = HudKeys.TAB,
+                        )
+                    }
+                    TouchSlot(
+                        item = TouchItem.CURSOR_F3,
+                        position = pointOf(TouchItem.CURSOR_F3),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                    ) {
+                        MbeHoldButton(
+                            text = "F3",
+                            description = "F3（调试屏幕）",
+                            modifier = Modifier.fillMaxSize(),
+                            interactive = !editMode,
+                            sink = sink,
+                            onFocusInput = onFocusInput,
+                            style = MbeTopStyle,
+                            fontSize = 11.sp,
+                            releaseKey = holdEpoch,
+                            keyCode = HudKeys.F3,
+                        )
+                    }
+
                     // MBE "方向键": cross D-pad that replaced the joystick.
                     TouchSlot(
                         item = TouchItem.DPAD,

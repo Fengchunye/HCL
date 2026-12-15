@@ -67,7 +67,9 @@ internal enum class TouchItem(
 
     // MBE "游戏外": controls shown while the free cursor is active.
     CURSOR_SHIFT("cursor_shift", 90f / 1000f, 150f / 1000f),
-    CURSOR_CTRL("cursor_ctrl", 90f / 1000f, 270f / 1000f),
+    // Square, same footprint as the mouse keys; parked below Shift with enough
+    // vertical gap for the 160‰ height (the old 270‰ overlapped at this size).
+    CURSOR_CTRL("cursor_ctrl", 90f / 1000f, 360f / 1000f),
     CURSOR_TAB("cursor_tab", 5f / 1000f, 250f / 1000f),
     CURSOR_F3("cursor_f3", 5f / 1000f, 130f / 1000f),
     CURSOR_PAD("cursor_pad", 107f / 1000f, 809f / 1000f),

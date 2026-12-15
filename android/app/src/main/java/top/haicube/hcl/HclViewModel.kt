@@ -188,6 +188,11 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                         updateBootstrapProgress("graphics", progress)
                     }
                 }
+                runBootstrapTask("java8") {
+                    installer.installJava(javaMajor = 8, abi = abi) { progress ->
+                        updateBootstrapProgress("java8", progress)
+                    }
+                }
                 runBootstrapTask("java21") {
                     installer.installJava(javaMajor = 21, abi = abi) { progress ->
                         updateBootstrapProgress("java21", progress)

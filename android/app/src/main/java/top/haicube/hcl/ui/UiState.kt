@@ -112,6 +112,11 @@ fun initialBootstrapUiState(): BootstrapUiState = BootstrapUiState(
             subtitle = "GLFW 桥接与默认渲染器",
         ),
         BootstrapTaskState(
+            id = "java8",
+            title = "Java 8 运行时",
+            subtitle = "供 Minecraft 1.16.5 及更早版本使用",
+        ),
+        BootstrapTaskState(
             id = "java21",
             title = "Java 21 运行时",
             subtitle = "供 Minecraft 1.17–1.21.x 使用",

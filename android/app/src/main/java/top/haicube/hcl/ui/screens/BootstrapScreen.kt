@@ -97,7 +97,7 @@ fun BootstrapScreen(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-            text = "这里只会下载运行游戏所需的运行时，不包含游戏资源。游戏客户端、资源文件和加载器仍会在创建实例时下载；首次准备约 130 MB，建议连接 Wi-Fi。",
+            text = "这里只会下载运行游戏所需的运行时，不包含游戏资源。游戏客户端、资源文件和加载器仍会在创建实例时下载；首次准备约 170 MB，建议连接 Wi-Fi。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -280,6 +280,6 @@ private fun BootstrapTaskCard(task: BootstrapTaskState) {
 private fun bootstrapTaskIcon(id: String): ImageVector = when (id) {
     "manifest" -> Icons.Filled.Description
     "graphics" -> Icons.Filled.ViewInAr
-    "java21", "java25" -> Icons.Filled.Coffee
+    "java8", "java21", "java25" -> Icons.Filled.Coffee
     else -> Icons.Filled.Memory
 }

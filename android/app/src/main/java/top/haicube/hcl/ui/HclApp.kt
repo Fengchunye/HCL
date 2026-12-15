@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -52,8 +51,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -110,6 +109,7 @@ private fun HclAppContent(viewModel: HclViewModel) {
     var handledHomeRequest by rememberSaveable { mutableStateOf(0) }
     var homeResetGeneration by rememberSaveable { mutableStateOf(0) }
     val currentTab = HclTab.entries[pagerState.currentPage]
+    val hasLaunchCapsule = currentTab == HclTab.INSTANCES && instances.isNotEmpty()
     val goToTab: (HclTab) -> Unit = { tab ->
         scope.launch {
             pagerState.animateScrollToPage(tab.ordinal)
@@ -194,28 +194,28 @@ private fun HclAppContent(viewModel: HclViewModel) {
                             }
                         }
                     }
+                    // Messages sit just above the launch capsule on the home tab
+                    // (and close to the dock elsewhere), over the page content.
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = if (hasLaunchCapsule) 84.dp else 8.dp),
+                    ) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = Color.Black,
+                            contentColor = Color.White,
+                            actionColor = Color.White,
+                        )
+                    }
                 }
                 BottomDock(
                     selected = currentTab,
                     onSelect = goToTab,
                 )
             }
-        }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        ) { data ->
-            Snackbar(
-                snackbarData = data,
-                modifier = Modifier.alpha(0.86f),
-                containerColor = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.8f),
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                actionColor = MaterialTheme.colorScheme.inversePrimary,
-            )
         }
 
         if (update.dialogVisible && settings.bootstrapCompleted) {

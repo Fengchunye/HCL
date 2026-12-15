@@ -1,16 +1,17 @@
 {
   "available": true,
-  "versionCode": 40,
-  "versionName": "2.0.6",
-  "title": "HCL 2.0.6",
-  "apkUrl": "/downloads/HCL-2.0.6-40.apk",
-  "sha256": "45835edf2a5b5bdc21947341737124d9458d39b1b7dc491723fcfb2a58d1d1ba",
-  "size": 21888714,
-  "publishedAt": "2026-12-15T17:58:26.556Z",
+  "versionCode": 41,
+  "versionName": "2.0.7",
+  "title": "HCL 2.0.7",
+  "apkUrl": "/downloads/HCL-2.0.7-41.apk",
+  "sha256": "8e7a554bc9a6ae366970b2955a6f508d5f6df3504ae5c53411f1478d77b8cfe9",
+  "size": 21888826,
+  "publishedAt": "2026-12-15T18:23:46.569Z",
   "minVersionCode": null,
   "notes": [
-    "控件改进：Tab/F3 改为常驻显示；自由光标左侧 Ctrl/Shift 改为与 F3/Tab 相同的方块尺寸；右侧动作十字键按住时可直接拖动视角；屏幕短按放置/使用、长按破坏（对实体短按攻击）。",
-    "屏幕短按判定窗口与长按阈值对齐，避免按住时间略长时无响应。"
+    "触控：F3/Tab 只在世界内显示，背包/暂停菜单隐藏；Shift/Ctrl 改为与左右鼠标键一样大；自由光标改为 Windows 风格箭头；右侧动作键按住可拖动视角；短按使用/放置、长按破坏。",
+    "消息：操作提示移到页面底部，首页位于启动胶囊上方，改为纯黑背景白字。",
+    "旧版本：开启 Java 8 旧版本支持，首次准备下载 JRE 8；启用旧 Forge 安装路径。旧版窗口/JRE 兼容性仍需真机验证。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.6/HCL-2.0.6-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.7/HCL-2.0.7-android.apk"
 }

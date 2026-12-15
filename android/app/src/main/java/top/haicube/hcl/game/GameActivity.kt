@@ -60,7 +60,6 @@ import net.millida.launcher.core.loader.MetaLoaderInstaller
 import net.millida.launcher.core.loader.ForgeFamilyInstaller
 import net.millida.launcher.core.loader.ForgeInstallStep
 import net.millida.launcher.core.loader.ForgeLaunch
-import net.millida.launcher.core.mojang.ResolvedVersion
 import net.millida.launcher.core.mojang.VersionResolver
 import net.millida.launcher.core.runtime.InstalledSdl
 import net.millida.launcher.core.runtime.InstalledRuntime
@@ -331,7 +330,6 @@ class GameActivity : ComponentActivity() {
                     }
                     postStatus("读取版本描述…")
                     val base = withContext(Dispatchers.IO) { resolver.resolve(versionId) }
-                    if (!versionSupported(base, versionId)) return
                     val cached = cachedLoaderProfile(instanceDir, loader, versionId, loaderVersion)
                     val cachedReady = if (cached == null) {
                         false
@@ -407,7 +405,6 @@ class GameActivity : ComponentActivity() {
 
             postStatus("读取版本描述…")
             val resolved = withContext(Dispatchers.IO) { resolver.resolve(actualVersionId) }
-            if (!versionSupported(resolved, actualVersionId)) return
 
             postStatus("检查游戏文件…")
             withContext(Dispatchers.IO) {
@@ -572,19 +569,6 @@ class GameActivity : ComponentActivity() {
             target.writeText(temp.readText())
             temp.delete()
         }
-    }
-
-    private fun versionSupported(version: ResolvedVersion, versionId: String): Boolean {
-        if (version.javaMajor <= 8) {
-            showError(
-                "Minecraft $versionId 需要 Java 8。\n" +
-                    "HCL 当前只先放行 Java 17+ 的实例（原版、Fabric、Forge 与 NeoForge）；Java 8 旧版" +
-                    "（一般为 1.16.5 及更早）在现成窗口层上的兼容性还未验证。\n" +
-                    "请先用 Java 17+ 的实例测试（GLFW 与 SDL3 版本均已接入）。",
-            )
-            return false
-        }
-        return true
     }
 
     /**

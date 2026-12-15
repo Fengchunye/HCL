@@ -24,6 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerId
@@ -694,24 +697,39 @@ internal fun GameTouchArea(
     }
 }
 
-/** The visible pointer of the menus; drawn for both absolute and relative mouse modes. */
+/**
+ * The visible pointer of the menus; drawn for both absolute and relative mouse
+ * modes. A white Windows-style arrow with a black outline reads clearly over
+ * inventory slots and textured world backgrounds, and leaves the slot it points
+ * at visible (the old circle/crosshair covered the item under it).
+ */
 @Composable
 private fun CursorMark(position: Offset) {
     Canvas(Modifier.fillMaxSize()) {
-        val radius = 11.dp.toPx()
-        drawCircle(Color(0xAA000000), radius = radius, center = position)
-        drawCircle(Color.White, radius = radius * 0.55f, center = position)
-        drawLine(
-            Color.White,
-            Offset(position.x - radius * 0.8f, position.y),
-            Offset(position.x + radius * 0.8f, position.y),
-            strokeWidth = 1.5.dp.toPx(),
-        )
-        drawLine(
-            Color.White,
-            Offset(position.x, position.y - radius * 0.8f),
-            Offset(position.x, position.y + radius * 0.8f),
-            strokeWidth = 1.5.dp.toPx(),
+        val unit = 1.dp.toPx()
+        fun arrow(ox: Float, oy: Float): Path {
+            val width = 14f * unit
+            val height = 22f * unit
+            return Path().apply {
+                moveTo(ox, oy)
+                lineTo(ox, oy + height)
+                lineTo(ox + width * 0.30f, oy + height * 0.76f)
+                lineTo(ox + width * 0.50f, oy + height * 0.98f)
+                lineTo(ox + width * 0.70f, oy + height * 0.93f)
+                lineTo(ox + width * 0.52f, oy + height * 0.70f)
+                lineTo(ox + width * 0.98f, oy + height * 0.70f)
+                close()
+            }
+        }
+        // Windows shows a soft drop shadow under the white pointer. Draw it first,
+        // offset down-right, then the white body and its dark outline.
+        drawPath(arrow(position.x + 0.8f * unit, position.y + 1.2f * unit), Color(0x66000000))
+        val pointer = arrow(position.x, position.y)
+        drawPath(pointer, Color.White)
+        drawPath(
+            pointer,
+            Color(0xFF1A1A1A),
+            style = Stroke(width = 1.5f * unit, join = StrokeJoin.Round),
         )
     }
 }
