@@ -38,9 +38,37 @@ data class GameAccount(
     val name: String,
     val uuid: String,
     val kind: AccountKind = AccountKind.OFFLINE,
+    /**
+     * File name inside the app's private `account-skins` directory (never a raw content URI),
+     * or null when the account uses its default Steve/Alex face.
+     */
+    val skinFile: String? = null,
+    val skinVariant: SkinVariant = SkinVariant.STEVE,
 ) {
     val typeLabel: String get() = kind.label
     val initial: String get() = name.trim().take(1).uppercase().ifEmpty { "?" }
+    val hasCustomSkin: Boolean get() = !skinFile.isNullOrBlank()
+}
+
+enum class SkinVariant(
+    val storageValue: String,
+    val label: String,
+) {
+    STEVE("steve", "史蒂夫"),
+    ALEX("alex", "艾利克斯"),
+    ;
+
+    companion object {
+        /**
+         * A missing value predates skin support and therefore means Steve. Unknown values
+         * return null; callers keep the account and fall back to [STEVE].
+         */
+        fun fromStorage(raw: String?): SkinVariant? {
+            val value = raw?.trim().orEmpty()
+            if (value.isEmpty()) return STEVE
+            return entries.firstOrNull { it.storageValue.equals(value, ignoreCase = true) }
+        }
+    }
 }
 
 data class GameInstance(

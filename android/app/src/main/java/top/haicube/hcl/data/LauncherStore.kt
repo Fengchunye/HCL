@@ -127,12 +127,21 @@ class LauncherStore(context: Context) {
                 var id = item.optString("id").trim()
                 if (id.isEmpty()) id = accountIdFor(kind, name)
                 if (!seenIds.add(id)) continue
+                // Skin fields were added after the initial multi-account JSON format. Missing
+                // fields default to "no custom skin" + Steve, so old records load unchanged.
+                val skinFile = item.optString("skinFile")
+                    .trim()
+                    .takeIf { AccountSkins.isSafeSkinFileName(it) }
+                val skinVariant = SkinVariant.fromStorage(item.optString("skinVariant"))
+                    ?: SkinVariant.STEVE
                 result.add(
                     GameAccount(
                         id = id,
                         name = name,
                         uuid = uuid,
                         kind = kind,
+                        skinFile = skinFile,
+                        skinVariant = skinVariant,
                     ),
                 )
             }
@@ -235,7 +244,13 @@ class LauncherStore(context: Context) {
                         .put("id", account.id)
                         .put("name", account.name)
                         .put("uuid", account.uuid)
-                        .put("kind", account.kind.storageValue),
+                        .put("kind", account.kind.storageValue)
+                        .apply {
+                            account.skinFile
+                                ?.takeIf { AccountSkins.isSafeSkinFileName(it) }
+                                ?.let { put("skinFile", it) }
+                            put("skinVariant", account.skinVariant.storageValue)
+                        },
                 )
             }
             return array

@@ -37,7 +37,9 @@ import net.millida.launcher.core.http.TransferProgress
 import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
 import top.haicube.hcl.data.AccountKind
+import top.haicube.hcl.data.AccountSkins
 import top.haicube.hcl.data.AppSettings
+import top.haicube.hcl.data.AvatarExportResult
 import top.haicube.hcl.data.GameAccount
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.HclApi
@@ -54,6 +56,7 @@ import top.haicube.hcl.data.ModrinthInstallRules
 import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.data.ModrinthVersion
 import top.haicube.hcl.data.SettingsRepository
+import top.haicube.hcl.data.SkinVariant
 import top.haicube.hcl.data.UPDATE_CHECK_LAUNCH
 import top.haicube.hcl.data.isValidServerUrl
 import top.haicube.hcl.data.normalizeServerUrl
@@ -426,6 +429,8 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             activeAccountId.value
         }
         applyAccountState(remaining, nextActiveId)
+        // Imported skins live in app-private storage and belong to the account; drop them too.
+        AccountSkins.deleteSkinFile(app, target.skinFile)
         notifyUser("已删除账号：${target.name}")
     }
 
@@ -467,6 +472,83 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         activeAccountId.value = activeId
         account.value = nextAccounts.firstOrNull { it.id == activeId }
         store.saveAccountState(nextAccounts, activeId)
+    }
+
+    /* ---------- account skins ---------- */
+
+    /**
+     * Validates and stores a user-picked skin PNG, derives the double-layer face, and persists
+     * the new skin file on the account. Returns null on success or a user-facing error message.
+     */
+    suspend fun importAccountSkin(accountId: String, uri: Uri): String? {
+        if (accounts.value.none { it.id == accountId }) return "账号不存在"
+        return try {
+            val newSkinFile = withContext(Dispatchers.IO) {
+                AccountSkins.importSkin(app, accountId, uri)
+            }
+            val current = accounts.value.firstOrNull { it.id == accountId }
+            if (current == null) {
+                AccountSkins.deleteSkinFile(app, newSkinFile)
+                return "账号已不存在"
+            }
+            val previousSkinFile = current.skinFile
+            val updated = current.copy(skinFile = newSkinFile)
+            applyAccountState(
+                accounts.value.map { if (it.id == accountId) updated else it },
+                activeAccountId.value,
+            )
+            if (!previousSkinFile.isNullOrBlank() && previousSkinFile != newSkinFile) {
+                AccountSkins.deleteSkinFile(app, previousSkinFile)
+            }
+            null
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            error.message ?: "无法读取皮肤文件"
+        }
+    }
+
+    /** Switches the account to a default Steve/Alex avatar, removing any custom skin. */
+    fun setDefaultSkin(accountId: String, variant: SkinVariant): Boolean {
+        val current = accounts.value.firstOrNull { it.id == accountId } ?: return false
+        if (current.skinFile == null && current.skinVariant == variant) return true
+        val previousSkinFile = current.skinFile
+        val updated = current.copy(skinVariant = variant, skinFile = null)
+        applyAccountState(
+            accounts.value.map { if (it.id == accountId) updated else it },
+            activeAccountId.value,
+        )
+        if (!previousSkinFile.isNullOrBlank()) AccountSkins.deleteSkinFile(app, previousSkinFile)
+        return true
+    }
+
+    /** Removes a custom skin so the account falls back to its chosen default Steve/Alex face. */
+    fun restoreDefaultSkin(accountId: String): Boolean {
+        val current = accounts.value.firstOrNull { it.id == accountId } ?: return false
+        val previousSkinFile = current.skinFile ?: return true
+        val updated = current.copy(skinFile = null)
+        applyAccountState(
+            accounts.value.map { if (it.id == accountId) updated else it },
+            activeAccountId.value,
+        )
+        AccountSkins.deleteSkinFile(app, previousSkinFile)
+        return true
+    }
+
+    /** Saves the current cropped face PNG to Downloads/HCL and reports a user-facing result. */
+    suspend fun exportAccountAvatar(accountId: String): AvatarExportResult {
+        val account = accounts.value.firstOrNull { it.id == accountId }
+            ?: return AvatarExportResult(false, "导出头像失败：账号不存在")
+        return try {
+            val message = withContext(Dispatchers.IO) {
+                AccountSkins.exportFace(app, account.name, account.skinFile, account.skinVariant)
+            }
+            AvatarExportResult(true, message)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            AvatarExportResult(false, error.message ?: "导出头像失败")
+        }
     }
 
     /* ---------- instances ---------- */

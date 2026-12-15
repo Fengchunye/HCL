@@ -1,8 +1,11 @@
 package top.haicube.hcl.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,19 +22,25 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,19 +52,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.AccountKind
 import top.haicube.hcl.data.GameAccount
 import top.haicube.hcl.data.LauncherStore
+import top.haicube.hcl.data.SkinVariant
+import top.haicube.hcl.ui.components.AccountAvatarShape
+import top.haicube.hcl.ui.components.AccountFaceAvatar
 import top.haicube.hcl.ui.components.HclCard
 
 /**
@@ -73,6 +88,31 @@ internal fun AccountManagerScreen(
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var skinTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var skinPickerTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var skinImporting by remember { mutableStateOf(false) }
+    var skinExporting by remember { mutableStateOf(false) }
+    var skinError by remember { mutableStateOf<String?>(null) }
+    var skinSuccess by remember { mutableStateOf<String?>(null) }
+    val skinScope = rememberCoroutineScope()
+    val skinPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val targetId = skinPickerTargetId
+        skinPickerTargetId = null
+        if (uri != null && targetId != null) {
+            skinScope.launch {
+                skinImporting = true
+                skinError = null
+                skinSuccess = null
+                val error = viewModel.importAccountSkin(targetId, uri)
+                skinImporting = false
+                if (error == null) {
+                    skinSuccess = "已从皮肤文件截取头像并更新"
+                } else {
+                    skinError = error
+                }
+            }
+        }
+    }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
     val panelAlpha by animateFloatAsState(
@@ -87,11 +127,15 @@ internal fun AccountManagerScreen(
     )
     val renameTarget = renameTargetId?.let { id -> accounts.firstOrNull { it.id == id } }
     val pendingDelete = pendingDeleteId?.let { id -> accounts.firstOrNull { it.id == id } }
+    val skinTarget = skinTargetId?.let { id -> accounts.firstOrNull { it.id == id } }
     LaunchedEffect(renameTargetId, accounts) {
         if (renameTargetId != null && renameTarget == null) renameTargetId = null
     }
     LaunchedEffect(pendingDeleteId, accounts) {
         if (pendingDeleteId != null && pendingDelete == null) pendingDeleteId = null
+    }
+    LaunchedEffect(skinTargetId, accounts) {
+        if (skinTargetId != null && skinTarget == null) skinTargetId = null
     }
 
     LazyColumn(
@@ -149,7 +193,7 @@ internal fun AccountManagerScreen(
                     text = if (accounts.isEmpty()) {
                         "添加账号后即可用于启动游戏"
                     } else {
-                        "点击账号即可设为启动游戏时使用的账号"
+                        "点击账号切换当前账号，点击头像更换皮肤"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -167,6 +211,11 @@ internal fun AccountManagerScreen(
                     account = account,
                     active = account.id == activeAccountId,
                     onSelect = { viewModel.selectAccount(account.id) },
+                    onSkin = {
+                        skinTargetId = account.id
+                        skinError = null
+                        skinSuccess = null
+                    },
                     onRename = if (account.kind == AccountKind.OFFLINE) {
                         { renameTargetId = account.id }
                     } else {
@@ -237,6 +286,66 @@ internal fun AccountManagerScreen(
             },
         )
     }
+
+    skinTarget?.let { account ->
+        AccountSkinDialog(
+            account = account,
+            importing = skinImporting,
+            exporting = skinExporting,
+            error = skinError,
+            success = skinSuccess,
+            onDismiss = {
+                if (!skinImporting && !skinExporting) {
+                    skinTargetId = null
+                    skinError = null
+                    skinSuccess = null
+                }
+            },
+            onVariantSelected = { variant ->
+                if (viewModel.setDefaultSkin(account.id, variant)) {
+                    skinError = null
+                    skinSuccess = "已切换为默认头像：${variant.label}"
+                } else {
+                    skinError = "账号不存在"
+                    skinSuccess = null
+                }
+            },
+            onPickSkinFile = {
+                skinError = null
+                skinSuccess = null
+                skinPickerTargetId = account.id
+                try {
+                    skinPicker.launch(arrayOf("image/*"))
+                } catch (error: Exception) {
+                    skinPickerTargetId = null
+                    skinError = "无法打开文件选择器：${error.message ?: "未知错误"}"
+                }
+            },
+            onRestoreDefault = {
+                if (viewModel.restoreDefaultSkin(account.id)) {
+                    skinError = null
+                    skinSuccess = "已恢复默认头像：${account.skinVariant.label}"
+                } else {
+                    skinError = "账号不存在"
+                    skinSuccess = null
+                }
+            },
+            onExportAvatar = {
+                skinError = null
+                skinSuccess = null
+                skinScope.launch {
+                    skinExporting = true
+                    val result = viewModel.exportAccountAvatar(account.id)
+                    skinExporting = false
+                    if (result.success) {
+                        skinSuccess = result.message
+                    } else {
+                        skinError = result.message
+                    }
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -282,6 +391,7 @@ private fun AccountRow(
     account: GameAccount,
     active: Boolean,
     onSelect: () -> Unit,
+    onSkin: () -> Unit,
     onRename: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
@@ -297,26 +407,42 @@ private fun AccountRow(
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = CircleShape,
-                color = if (active) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-                modifier = Modifier.size(44.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = account.initial,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = if (active) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        },
-                    )
+            Box(modifier = Modifier.size(44.dp)) {
+                AccountFaceAvatar(
+                    skinFile = account.skinFile,
+                    variant = account.skinVariant,
+                    fallbackText = account.initial,
+                    contentDescription = "${account.name} 的皮肤头像",
+                    containerColor = if (active) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    contentColor = if (active) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(AccountAvatarShape)
+                        .clickable(onClickLabel = "打开账号皮肤", onClick = onSkin),
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(16.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Palette,
+                            contentDescription = null,
+                            modifier = Modifier.size(10.dp),
+                        )
+                    }
                 }
             }
             Column(
@@ -500,4 +626,235 @@ private fun OfflineAccountDialog(
             }
         },
     )
+}
+
+@Composable
+private fun AccountSkinDialog(
+    account: GameAccount,
+    importing: Boolean,
+    exporting: Boolean,
+    error: String?,
+    success: String?,
+    onDismiss: () -> Unit,
+    onVariantSelected: (SkinVariant) -> Unit,
+    onPickSkinFile: () -> Unit,
+    onRestoreDefault: () -> Unit,
+    onExportAvatar: () -> Unit,
+) {
+    val hasCustomSkin = account.hasCustomSkin
+    val busy = importing || exporting
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Palette,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("账号皮肤")
+            }
+        },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AccountFaceAvatar(
+                        skinFile = account.skinFile,
+                        variant = account.skinVariant,
+                        fallbackText = account.initial,
+                        contentDescription = "当前账号头像",
+                        modifier = Modifier.size(80.dp),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 14.dp),
+                    ) {
+                        Text(
+                            text = account.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (hasCustomSkin) {
+                                "自定义皮肤"
+                            } else {
+                                "默认皮肤：${account.skinVariant.label}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "头像截取头部正面，并合成第二层（帽子/外层）。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "默认皮肤",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "点选后立即切换为对应默认头像；已有自定义皮肤时会被替换。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SkinVariant.entries.forEach { variant ->
+                        DefaultSkinOption(
+                            variant = variant,
+                            selected = !hasCustomSkin && account.skinVariant == variant,
+                            enabled = !busy,
+                            onClick = { onVariantSelected(variant) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = onPickSkinFile,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Image,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (importing) "正在读取皮肤文件…" else "从皮肤文件截取头像")
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onRestoreDefault,
+                    enabled = !busy && hasCustomSkin,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("恢复默认头像")
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = onExportAvatar,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (exporting) "正在导出头像…" else "导出头像到下载目录")
+                }
+                if (busy) {
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                if (success != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = success,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (error != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "支持 64×64、64×32 及 128/256 高清倍数的 PNG 皮肤；导入后保存在本机应用存储中，非 PNG 或尺寸不符的文件会被拒绝。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !busy,
+            ) {
+                Text("完成")
+            }
+        },
+    )
+}
+
+@Composable
+private fun DefaultSkinOption(
+    variant: SkinVariant,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        shape = shape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            },
+        ),
+        modifier = modifier
+            .clip(shape)
+            .clickable(enabled = enabled, onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AccountFaceAvatar(
+                skinFile = null,
+                variant = variant,
+                fallbackText = variant.label.take(1),
+                contentDescription = "${variant.label}默认头像",
+                modifier = Modifier.size(36.dp),
+                fallbackTextStyle = MaterialTheme.typography.titleSmall,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = variant.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (selected) "当前默认" else "默认",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
 }

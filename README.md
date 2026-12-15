@@ -6,8 +6,8 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 正式版）**：[releases/HCL-2.0.0-android.apk](releases/HCL-2.0.0-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.0`（versionCode `34`）
+- **APK（2.0 正式版）**：[releases/HCL-2.0.1-android.apk](releases/HCL-2.0.1-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.1`（versionCode `35`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
@@ -21,7 +21,7 @@ HCL 基于 Millida Launcher 的开源 Android 启动内核，提供 Minecraft Ja
 
 - **页面**：首页、下载、状态、设置四页，可点击底栏或左右滑动切换；应用存活期间保留各页状态，直到彻底退出。
 - **首页**：账号入口、单行实例列表、悬浮启动胶囊（右侧选择版本）和实例设置；实例中可启用/禁用、删除、添加模组、光影、资源包和存档，并显示文件图标。
-- **账号**：账号管理页支持添加、切换、重命名、删除多个离线账号；游戏使用当前选中的离线账号启动。微软账号的数据结构和入口已预留，真实登录尚未接入。
+- **账号**：账号管理页支持添加、切换、重命名、删除多个离线账号；游戏使用当前选中的离线账号启动。账号头像从皮肤文件截取，支持内层和外层（帽子）双层皮肤；无自定义皮肤的离线账号可选择史蒂夫或艾利克斯默认脸，并支持从皮肤文件截取头像和导出裁剪后的头像。微软账号的数据结构和入口已预留，真实登录尚未接入。
 - **下载**：Mojang 版本清单、Fabric/Forge/NeoForge 加载器版本，以及 Modrinth 模组、材质、光影和整合包。点击项目进入详情，按 Minecraft 版本折叠展示；点击版本后选择兼容实例或仅下载，整合包版本会自动下载并导入。
 - **下载源**：设置中可选“官方源”或“BMCLAPI 镜像”；镜像覆盖 Minecraft 版本清单、版本 JSON、客户端、依赖库、资源和 Fabric 元数据，失败时回退官方源。
 - **启动与触控**：支持运行时准备、游戏核心下载和缺失文件补齐；游戏内使用 MBE 风格的十字方向键、右侧动作十字格、键盘按钮、左右功能面板、自由光标/绝对/相对鼠标与自定义布局。游戏结束后直接返回 HCL 首页。
@@ -54,7 +54,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.0`（versionCode `34`）。
+产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.1`（versionCode `35`）。
 
 注意：Windows 下项目路径包含非 ASCII 字符会导致 NDK/CMake 编译失败，构建引擎模块时请使用纯 ASCII 路径。
 
@@ -86,8 +86,8 @@ npm test
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-android.apk \
-  --version-code 34 --version-name 2.0.0 \
+  --apk releases/HCL-2.0.1-android.apk \
+  --version-code 35 --version-name 2.0.1 \
   --notes "更新内容"
 ```
 
@@ -107,7 +107,7 @@ tests/         Node 测试
 - 字体：Fusion Pixel（SIL OFL 1.1）。
 - 数据来源：Mojang、Fabric、Forge、NeoForge、Modrinth API。
 - 图片加载：[Coil 3](https://coil-kt.github.io/coil/)（Apache-2.0）。
-- 加载器图标：Fabric、Forge、NeoForge 官方素材，仅用于标识对应加载器；草方块图标来自 [PCL](https://github.com/Meloong-Git/PCL)。
+- 加载器图标：Fabric、Forge、NeoForge 官方素材，仅用于标识对应加载器；草方块与默认史蒂夫/艾利克斯皮肤纹理来自 [PCL](https://github.com/Meloong-Git/PCL)。
 - 游戏内按键布局参照 FCL 的 MBE 键位（[FCL-Controllers](https://github.com/FCL-Team/FCL-Controllers) 控制器 `a90a5e03`，versionCode 24）。
 - 启动内核：[Millida Launcher](https://github.com/millida/launcher-mobile) 的 `core`/`runtime`（GPL-3.0-only）；SDL3 胶水代码来自 SDL（zlib）。上游声明和组件来源见 [docs/upstream/millida/](docs/upstream/millida/) 与 [NOTICE](NOTICE)。
 

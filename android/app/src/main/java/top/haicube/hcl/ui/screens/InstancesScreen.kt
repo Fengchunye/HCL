@@ -61,7 +61,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.GameAccount
 import top.haicube.hcl.data.GameInstance
+import top.haicube.hcl.data.SkinVariant
 import top.haicube.hcl.ui.GameInstallState
+import top.haicube.hcl.ui.components.AccountFaceAvatar
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
 import top.haicube.hcl.ui.components.loaderIconRes
@@ -273,20 +275,13 @@ private fun AccountCard(
             .clickable(onClick = onOpen),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
+            AccountFaceAvatar(
+                skinFile = account?.skinFile,
+                variant = account?.skinVariant ?: SkinVariant.STEVE,
+                fallbackText = account?.initial ?: "?",
+                contentDescription = account?.let { "${it.name} 的皮肤头像" } ?: "默认皮肤头像",
                 modifier = Modifier.size(54.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = account?.initial ?: "?",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
+            )
             Column(
                 modifier = Modifier
                     .weight(1f)
