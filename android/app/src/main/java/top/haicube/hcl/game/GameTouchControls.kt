@@ -68,15 +68,16 @@ import net.millida.launcher.ui.MouseMoveMode
  *    right/use at 907/656 and down/sneak at 816/873 (145‰ boxes), each a hold
  *    key. The inventory strip keeps MBE's "物品栏按键" strip.
  *  - The top bar carries MBE's Esc (30/10), ▽ left menu (73/10) and ▼ right menu
- *    (920/10), MBE's top-centre chat (T), perspective (F5) and pause (Esc)
- *    keys (458–542/10), an always-visible ⌨ keyboard key, HCL's layout editor
+ *    (920/10), a compact centred row of ⌨ keyboard, perspective (F5), chat (T)
+ *    and pause (Esc) keys packed with a small fixed gap, HCL's layout editor
  *    slot beside Esc (MBE's ◢) and the mouse move-mode switch (MBE's ⊙ slot).
  *  - While the free cursor is active (lookMode == false, driven by the game's
- *    pointer grab), MBE's "游戏外" controls are shown on the left: Shift, Ctrl,
- *    HCL's Tab and F3, the mouse touchpad square (a real relative touchpad that
- *    moves the same cursor) and the left/right mouse buttons. The cursor is
- *    drawn by GameTouchArea in both absolute (CLICK) and relative (SLIDE) mouse
- *    modes.
+ *    pointer grab), MBE's "游戏外" controls are shown: Shift and Ctrl stacked
+ *    vertically along the left edge, Tab and F3 as small top-bar-style squares
+ *    flush to the far-left edge, the mouse touchpad square (a real relative
+ *    touchpad that moves the same cursor) and the left/right mouse buttons. The
+ *    cursor is drawn by GameTouchArea in both absolute (CLICK) and relative
+ *    (SLIDE) mouse modes.
  *  - The "布局" editor drags every control (top bar included) and persists the
  *    normalized positions in [TouchLayoutStore].
  *  - The left/right function panels are non-modal overlays like MBE's: there is
@@ -248,12 +249,37 @@ internal fun HclTouchControls(
                 val panelKeySize = (maxHeight * 0.105f).coerceIn(40.dp, 56.dp)
                 val barActive = !editMode
 
+                // The four top-centre keys (⌨ ⇆ 💬 ≡) are packed into one centred row
+                // with a fixed small gap, so they stay compact and never overlap from
+                // 4:3 to 21:9 (MBE's ~43‰ spacing on a 20:9 screen). A custom override
+                // pins a key where the player dragged it; otherwise it follows the row.
+                val centerRow = listOf(
+                    TouchItem.KEYBOARD,
+                    TouchItem.PERSPECTIVE,
+                    TouchItem.CHAT,
+                    TouchItem.PAUSE,
+                )
+                val centerGap = 3.dp
+                val centerSpan = (maxWidth - topSize).value
+                val centerStep = if (centerSpan > 0f) (topSize + centerGap).value / centerSpan else 0f
+
+                fun pointOf(item: TouchItem): TouchPoint {
+                    custom[item]?.let { return it }
+                    val index = centerRow.indexOf(item)
+                    if (index >= 0) {
+                        val x = (0.5f - 1.5f * centerStep + index * centerStep).coerceIn(0f, 1f)
+                        return TouchPoint(x, item.defaultY)
+                    }
+                    return TouchPoint(item.defaultX, item.defaultY)
+                }
+
                 val onDragBy: (TouchItem, Float, Float) -> Unit = { item, dx, dy ->
-                    custom = custom.moved(item, dx, dy)
+                    // A first drag starts from where the control is drawn: the centre row
+                    // is auto-packed, so its drawn point is not the static default.
+                    val base = if (custom[item] == null) custom + (item to pointOf(item)) else custom
+                    custom = base.moved(item, dx, dy)
                 }
                 val onDragEnd: () -> Unit = { store.save(custom) }
-
-                fun pointOf(item: TouchItem): TouchPoint = custom.positionOf(item)
 
                 // ---- top bar: always visible, in camera and cursor mode ------------
 
@@ -733,8 +759,8 @@ internal fun HclTouchControls(
                     TouchSlot(
                         item = TouchItem.CURSOR_TAB,
                         position = pointOf(TouchItem.CURSOR_TAB),
-                        width = cursorKeyWidth,
-                        height = cursorKeyHeight,
+                        width = topSize,
+                        height = topSize,
                         boundsWidth = maxWidth,
                         boundsHeight = maxHeight,
                         editMode = editMode,
@@ -748,8 +774,9 @@ internal fun HclTouchControls(
                             interactive = !editMode,
                             sink = sink,
                             onFocusInput = onFocusInput,
-                            style = MbeCursorKeyStyle,
-                            fontSize = 12.sp,
+                            // Same small square chrome as the top-bar keys, flush left.
+                            style = MbeTopStyle,
+                            fontSize = 11.sp,
                             releaseKey = holdEpoch,
                             keyCode = HudKeys.TAB,
                         )
@@ -757,8 +784,8 @@ internal fun HclTouchControls(
                     TouchSlot(
                         item = TouchItem.CURSOR_F3,
                         position = pointOf(TouchItem.CURSOR_F3),
-                        width = cursorKeyWidth,
-                        height = cursorKeyHeight,
+                        width = topSize,
+                        height = topSize,
                         boundsWidth = maxWidth,
                         boundsHeight = maxHeight,
                         editMode = editMode,
@@ -772,8 +799,8 @@ internal fun HclTouchControls(
                             interactive = !editMode,
                             sink = sink,
                             onFocusInput = onFocusInput,
-                            style = MbeCursorKeyStyle,
-                            fontSize = 12.sp,
+                            style = MbeTopStyle,
+                            fontSize = 11.sp,
                             releaseKey = holdEpoch,
                             keyCode = HudKeys.F3,
                         )

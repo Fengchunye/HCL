@@ -2,6 +2,7 @@ package top.haicube.hcl.game
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -75,6 +76,7 @@ import net.millida.launcher.runtime.GameKeepAliveService
 import net.millida.launcher.runtime.GameSurfaceView
 import org.lwjgl.glfw.CallbackBridge
 import top.haicube.hcl.util.DiagnosticExporter
+import top.haicube.hcl.MainActivity
 
 /**
  * First-stage game host. The real JVM and GL surface live in a separate
@@ -523,7 +525,7 @@ class GameActivity : ComponentActivity() {
             }
             GameKeepAliveService.stop(applicationContext)
             if (exitCode == 0) {
-                showResult("游戏已退出。")
+                returnToHome()
             } else {
                 showResult("游戏异常退出（代码 $exitCode）。\n日志：${logFile.absolutePath}")
             }
@@ -746,6 +748,30 @@ class GameActivity : ComponentActivity() {
             backButton.visibility = View.VISIBLE
             lastFailureMessage = message
             shareButton.visibility = View.VISIBLE
+        }
+    }
+
+    /**
+     * A normal game exit returns straight to the launcher's home page. The
+     * launcher consumes the extra through AppNavigation, resets its tab and
+     * clears any instance-detail state without showing an ended-game screen.
+     */
+    private fun returnToHome() {
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            runCatching {
+                startActivity(
+                    Intent(this, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                        )
+                        putExtra(MainActivity.EXTRA_RETURN_HOME, true)
+                    },
+                )
+            }
+            finish()
         }
     }
 

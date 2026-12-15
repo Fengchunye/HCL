@@ -11,6 +11,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.haicube.hcl.ui.AppNavigation
 import top.haicube.hcl.ui.HclApp
 import top.haicube.hcl.ui.theme.HclTheme
 
@@ -20,10 +21,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null
-            && intent?.getBooleanExtra(EXTRA_OPEN_UPDATE, false) == true
-        ) {
-            viewModel.onOpenUpdateIntent()
+        if (savedInstanceState == null) {
+            if (intent?.getBooleanExtra(EXTRA_OPEN_UPDATE, false) == true) {
+                viewModel.onOpenUpdateIntent()
+            }
+            if (intent?.getBooleanExtra(EXTRA_RETURN_HOME, false) == true) {
+                AppNavigation.requestHome()
+            }
         }
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -53,9 +57,13 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_UPDATE, false)) {
             viewModel.onOpenUpdateIntent()
         }
+        if (intent.getBooleanExtra(EXTRA_RETURN_HOME, false)) {
+            AppNavigation.requestHome()
+        }
     }
 
     companion object {
         private const val EXTRA_OPEN_UPDATE = "open_update"
+        const val EXTRA_RETURN_HOME = "return_home"
     }
 }

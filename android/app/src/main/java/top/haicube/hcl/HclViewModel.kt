@@ -36,7 +36,9 @@ import net.millida.launcher.core.http.Downloader
 import net.millida.launcher.core.http.TransferProgress
 import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
+import top.haicube.hcl.data.AccountKind
 import top.haicube.hcl.data.AppSettings
+import top.haicube.hcl.data.GameAccount
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.HclApi
 import top.haicube.hcl.data.InstancePaths
@@ -51,7 +53,6 @@ import top.haicube.hcl.data.ModpackReader
 import top.haicube.hcl.data.ModrinthInstallRules
 import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.data.ModrinthVersion
-import top.haicube.hcl.data.OfflineAccount
 import top.haicube.hcl.data.SettingsRepository
 import top.haicube.hcl.data.UPDATE_CHECK_LAUNCH
 import top.haicube.hcl.data.isValidServerUrl
@@ -82,7 +83,12 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         AppSettings(),
     )
 
-    val account = MutableStateFlow<OfflineAccount?>(store.loadAccount())
+    private val initialAccountState = store.loadAccountState()
+    val accounts = MutableStateFlow(initialAccountState.accounts)
+    val activeAccountId = MutableStateFlow(initialAccountState.activeAccountId)
+    val account = MutableStateFlow(
+        initialAccountState.accounts.firstOrNull { it.id == initialAccountState.activeAccountId },
+    )
     val instances = MutableStateFlow(store.loadInstances())
     val selectedInstanceId = MutableStateFlow(
         store.loadSelectedInstanceId()?.takeIf { id -> instances.value.any { it.id == id } },
@@ -378,15 +384,89 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
 
     /* ---------- account ---------- */
 
-    fun setOfflineAccount(name: String): Boolean {
+    fun addOfflineAccount(name: String): Boolean {
         if (!LauncherStore.isValidOfflineName(name)) {
             notifyUser("请输入 1–16 个字符的离线玩家名，不能包含 <>/\\ 等符号")
             return false
         }
-        val saved = store.saveOfflineAccount(name)
-        account.value = saved
-        notifyUser("已设置离线账号：${saved.name}")
+        val normalized = LauncherStore.normalizeOfflineName(name)
+        if (accounts.value.any {
+                it.kind == AccountKind.OFFLINE && it.name.equals(normalized, ignoreCase = true)
+            }
+        ) {
+            notifyUser("已存在同名离线账号：$normalized")
+            return false
+        }
+        val added = GameAccount(
+            id = UUID.randomUUID().toString(),
+            name = normalized,
+            uuid = LauncherStore.offlineUuid(normalized),
+            kind = AccountKind.OFFLINE,
+        )
+        applyAccountState(accounts.value + added, added.id)
+        notifyUser("已添加离线账号：${added.name}")
         return true
+    }
+
+    fun selectAccount(id: String) {
+        val target = accounts.value.firstOrNull { it.id == id } ?: return
+        if (activeAccountId.value == id) return
+        applyAccountState(accounts.value, id)
+    }
+
+    fun deleteAccount(id: String) {
+        val current = accounts.value
+        val index = current.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val target = current[index]
+        val remaining = current.filterNot { it.id == id }
+        val nextActiveId = if (activeAccountId.value == id) {
+            remaining.getOrNull(index)?.id ?: remaining.lastOrNull()?.id
+        } else {
+            activeAccountId.value
+        }
+        applyAccountState(remaining, nextActiveId)
+        notifyUser("已删除账号：${target.name}")
+    }
+
+    fun renameAccount(id: String, newName: String): Boolean {
+        val target = accounts.value.firstOrNull { it.id == id } ?: return false
+        if (target.kind != AccountKind.OFFLINE) {
+            notifyUser("暂不支持重命名${target.kind.label}")
+            return false
+        }
+        if (!LauncherStore.isValidOfflineName(newName)) {
+            notifyUser("请输入 1–16 个字符的离线玩家名，不能包含 <>/\\ 等符号")
+            return false
+        }
+        val normalized = LauncherStore.normalizeOfflineName(newName)
+        if (accounts.value.any {
+                it.id != id &&
+                    it.kind == AccountKind.OFFLINE &&
+                    it.name.equals(normalized, ignoreCase = true)
+            }
+        ) {
+            notifyUser("已存在同名离线账号：$normalized")
+            return false
+        }
+        if (normalized == target.name) return true
+        val updated = target.copy(name = normalized, uuid = LauncherStore.offlineUuid(normalized))
+        applyAccountState(
+            accounts.value.map { if (it.id == id) updated else it },
+            activeAccountId.value,
+        )
+        notifyUser("已重命名为：${updated.name}")
+        return true
+    }
+
+    /** Keeps the account list, active id and launch-visible account in sync and persisted. */
+    private fun applyAccountState(nextAccounts: List<GameAccount>, requestedActiveId: String?) {
+        val activeId = requestedActiveId?.takeIf { id -> nextAccounts.any { it.id == id } }
+            ?: nextAccounts.firstOrNull()?.id
+        accounts.value = nextAccounts
+        activeAccountId.value = activeId
+        account.value = nextAccounts.firstOrNull { it.id == activeId }
+        store.saveAccountState(nextAccounts, activeId)
     }
 
     /* ---------- instances ---------- */
@@ -646,7 +726,11 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     fun launchInstance(instance: GameInstance) {
         val player = account.value
         if (player == null) {
-            notifyUser("请先在首页设置离线账号，再启动游戏")
+            notifyUser("请先在首页添加离线账号，再启动游戏")
+            return
+        }
+        if (player.kind != AccountKind.OFFLINE) {
+            notifyUser("${player.kind.label}登录尚未接入，请先切换到离线账号再启动游戏")
             return
         }
         if (instance.loader !in setOf("Vanilla", "Fabric", "Forge", "NeoForge")) {

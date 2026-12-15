@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.27-android.apk](releases/HCL-2.0.0-alpha.27-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.27`（versionCode `33`）
+- **APK（2.0 正式版）**：[releases/HCL-2.0.0-android.apk](releases/HCL-2.0.0-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.0`（versionCode `34`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.27）
+## 当前状态（2.0.0 正式版）
 
 HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-alpha.16 完成了完整的身份迁移：Android 包名与 namespace 改为 `top.haicube.hcl`，应用源码包、类名、偏好设置、资源与 HUD 组件统一为 HCL；GitHub 仓库改为 `Fengchunye/HCL`，更新服务迁至 `https://hcl.fengchunye.top`，加载器缓存标记改为 `.hcl-loader-profile.txt`，发布产物统一命名为 `HCL-...`。由于包名变化，本版本不能覆盖升级旧 HCM（`top.haicube.hcm`）；旧版设置、实例数据和加载器缓存不会迁移，需要在 HCL 中重新配置。
 
@@ -36,6 +36,8 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 2.0.0-alpha.26 继续补全 MBE 触控：顶部中间新增常驻键盘按钮，聊天按钮会发送 T 并唤起输入法；新增 MBE 左侧快捷键面板与右侧功能面板（T/Tab/F1/F3/F4/退格/~、Shift/Ctrl/Alt、Enter/方向键/Ctrl+A/C/V/F2 截图等），并恢复顶部聊天、F5、暂停按钮。绝对/相对鼠标不再改变视角/光标模式：现在只切换光标移动方式，两者在自由光标模式下都会显示鼠标指针；继续由游戏的鼠标抓取状态自动切换视角/光标。重写的光标逻辑支持绝对点击拖动、相对滑动移动光标与轻点左键，并加入光标模式专用左键/右键按钮；软键盘唤起后 HUD 不再被输入法顶起。
 
 2.0.0-alpha.27 按 MBE 参考图继续修正触控：自由光标模式左侧显示 Shift、Ctrl、Tab、F3 和一块可拖动移动光标的触摸板；右侧动作区改成 MBE 十字格（上跳、左攻击、中跳、右使用、下潜行），疾跑移到左侧面板作为可锁存按钮。左右功能面板移除全屏半黑遮罩并改为非模态，打开时游戏控件仍然可见可用，面板自身的点击区域不会穿透；顶部按钮、十字格、光标侧控件与触摸板都进入自定义布局。
+
+2.0.0 正式版基于 alpha.27 继续完善：按 MBE 原设计把 Shift/Ctrl 左移并上下排列，Tab/F3 改为最左侧贴边的小方形按钮，顶部四个中间按钮收紧居中；主页面改为可左右滑动的分页，并在应用存活期间保留各页状态（下载分类、搜索和打开的详情页不会被切换标签清除）；退出游戏后直接回到首页，不再显示“游戏已退出”页。账号改为多账号存储和管理页：首页账号卡片点击进入账号管理，可添加/切换/重命名/删除多个离线账号；微软账号入口与数据模型已预留，真实 OAuth 登录未接入，待就绪后再更新。微软登录仍待 Azure OAuth Client ID 与审批，本次不伪造登录，也不把未认证账号用于启动游戏。
 
 此前在模拟器测试构建中验证了 Forge 1.18.2 的世界内触摸控制：游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证，具体记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）与 SDL3 版本（Minecraft 26.3+）；Java 8 旧版（1.16.5 及更早）仍待接入，**arm64 真机验收、MBE 布局动作按钮与文本输入（软键盘）仍待完成**。
 
@@ -119,7 +121,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.27`（versionCode 33）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0`（versionCode 34）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -193,8 +195,8 @@ curl http://127.0.0.1:8787/api/status
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.27-android.apk \
-  --version-code 33 --version-name 2.0.0-alpha.27 \
+  --apk releases/HCL-2.0.0-android.apk \
+  --version-code 34 --version-name 2.0.0 \
   --notes "更新内容"
 ```
 

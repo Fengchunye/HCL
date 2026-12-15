@@ -1,12 +1,5 @@
 package top.haicube.hcl.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -24,6 +17,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -51,7 +46,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import top.haicube.hcl.BuildConfig
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.ui.components.HclLogo
@@ -102,7 +100,21 @@ private fun HclAppContent(viewModel: HclViewModel) {
     val install by viewModel.install.collectAsStateWithLifecycle()
     val modpackImport by viewModel.modpackImport.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var currentTab by rememberSaveable { mutableStateOf(HclTab.INSTANCES) }
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(
+        initialPage = HclTab.INSTANCES.ordinal,
+        pageCount = { HclTab.entries.size },
+    )
+    val pageStateHolder = rememberSaveableStateHolder()
+    val homeRequests by AppNavigation.homeRequests.collectAsStateWithLifecycle()
+    var handledHomeRequest by rememberSaveable { mutableStateOf(0) }
+    var homeResetGeneration by rememberSaveable { mutableStateOf(0) }
+    val currentTab = HclTab.entries[pagerState.currentPage]
+    val goToTab: (HclTab) -> Unit = { tab ->
+        scope.launch {
+            pagerState.animateScrollToPage(tab.ordinal)
+        }
+    }
     val modpackPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -112,6 +124,14 @@ private fun HclAppContent(viewModel: HclViewModel) {
     LaunchedEffect(Unit) {
         viewModel.events.collect { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    LaunchedEffect(homeRequests) {
+        if (homeRequests > handledHomeRequest) {
+            handledHomeRequest = homeRequests
+            homeResetGeneration += 1
+            pagerState.scrollToPage(HclTab.INSTANCES.ordinal)
         }
     }
 
@@ -131,55 +151,53 @@ private fun HclAppContent(viewModel: HclViewModel) {
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    AnimatedContent(
-                        targetState = currentTab,
+                    HorizontalPager(
+                        state = pagerState,
                         modifier = Modifier.fillMaxSize(),
-                        transitionSpec = {
-                            val forward = targetState.ordinal > initialState.ordinal
-                            (
-                                fadeIn(tween(180)) +
-                                    slideInHorizontally(tween(220)) { if (forward) it / 8 else -it / 8 }
-                                ) togetherWith (
-                                fadeOut(tween(140)) +
-                                    slideOutHorizontally(tween(180)) { if (forward) -it / 10 else it / 10 }
+                        key = { page -> HclTab.entries[page].name },
+                    ) { page ->
+                        val tab = HclTab.entries[page]
+                        val stateKey = if (tab == HclTab.INSTANCES) {
+                            "instances-$homeResetGeneration"
+                        } else {
+                            tab.name
+                        }
+                        pageStateHolder.SaveableStateProvider(stateKey) {
+                            when (tab) {
+                                HclTab.INSTANCES -> InstancesScreen(
+                                    viewModel = viewModel,
+                                    account = account,
+                                    instances = instances,
+                                    install = install,
+                                    onOpenDownloads = { goToTab(HclTab.DOWNLOADS) },
+                                    onImportModpack = { modpackPicker.launch(arrayOf("*/*")) },
                                 )
-                        },
-                        label = "main-tabs",
-                    ) { tab ->
-                        when (tab) {
-                        HclTab.INSTANCES -> InstancesScreen(
-                            viewModel = viewModel,
-                            account = account,
-                            instances = instances,
-                            install = install,
-                            onOpenDownloads = { currentTab = HclTab.DOWNLOADS },
-                            onImportModpack = { modpackPicker.launch(arrayOf("*/*")) },
-                        )
-                        HclTab.DOWNLOADS -> DownloadsScreen(
-                            viewModel = viewModel,
-                            downloads = downloads,
-                            instances = instances,
-                            onOpenInstances = { currentTab = HclTab.INSTANCES },
-                            onImportModpack = { modpackPicker.launch(arrayOf("*/*")) },
-                        )
-                        HclTab.STATUS -> StatusScreen(
-                            viewModel = viewModel,
-                            state = status,
-                            refreshSeconds = HclViewModel.STATUS_REFRESH_SECONDS,
-                            twoColumns = settings.statusTwoColumns,
-                            onTwoColumnsChange = viewModel::setStatusTwoColumns,
-                        )
-                        HclTab.SETTINGS -> SettingsScreen(
-                            viewModel = viewModel,
-                            settings = settings,
-                            update = update,
-                        )
+                                HclTab.DOWNLOADS -> DownloadsScreen(
+                                    viewModel = viewModel,
+                                    downloads = downloads,
+                                    instances = instances,
+                                    onOpenInstances = { goToTab(HclTab.INSTANCES) },
+                                    onImportModpack = { modpackPicker.launch(arrayOf("*/*")) },
+                                )
+                                HclTab.STATUS -> StatusScreen(
+                                    viewModel = viewModel,
+                                    state = status,
+                                    refreshSeconds = HclViewModel.STATUS_REFRESH_SECONDS,
+                                    twoColumns = settings.statusTwoColumns,
+                                    onTwoColumnsChange = viewModel::setStatusTwoColumns,
+                                )
+                                HclTab.SETTINGS -> SettingsScreen(
+                                    viewModel = viewModel,
+                                    settings = settings,
+                                    update = update,
+                                )
+                            }
                         }
                     }
                 }
                 BottomDock(
                     selected = currentTab,
-                    onSelect = { currentTab = it },
+                    onSelect = goToTab,
                 )
             }
         }

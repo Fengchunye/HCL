@@ -29,14 +29,18 @@ internal enum class TouchGroup { NONE, HOTBAR }
  *  - "游戏外"   group: Shift at 200/20 and Ctrl at 287/20 (160×100‰ boxes),
  *    the blank mouse pad at 107/809 (250‰ square), left mouse button at
  *    741/659 and right button at 820/471 (160‰ boxes), shown while the free
- *    cursor is active. HCL adds Tab and F3 beside Shift/Ctrl and lays the four
- *    out as a 2×2 block at 200/340‰ × 120/240‰ so it clears HCL's top bar and
- *    the keys never overlap each other;
+ *    cursor is active. The reference screenshots stack Shift/Ctrl vertically
+ *    along the left edge, so HCL places them at x=90‰, y=150/270‰ with the
+ *    mouse pad below; Tab and F3 are small top-bar-sized squares flush to the
+ *    left edge at x=5‰, y=130/250‰ (clear of Shift/Ctrl from 4:3 to 21:9);
  *  - "按钮-顶" / "顶部按钮" groups: Esc at 30/10, ▽ at 73/10, ⊙/▼ at 962/920,
  *    top-centre chat/perspective/pause at 500/458/542.
  * The top-bar slots are respaced slightly so the tappable boxes in HCL's
  * always-visible top bar do not overlap at 4:3…21:9; HCL's layout button replaces
  * MBE's ◢ quick-window button and the mouse-mode pill replaces MBE's ⊙ hide key.
+ * The four top-centre keys (⌨ ⇆ 💬 ≡) carry the compact centred MBE spacing
+ * below; the HUD also auto-packs that row with a small fixed gap when none of
+ * the four has a custom override, so the row stays compact and never overlaps.
  * The old "新触控" action keys (jump/sprint/sneak/attack/use) are gone; their
  * saved positions are simply ignored (sprint now lives in the left panel).
  */
@@ -62,10 +66,10 @@ internal enum class TouchItem(
     INV_Q("inv_q", 765f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
 
     // MBE "游戏外": controls shown while the free cursor is active.
-    CURSOR_SHIFT("cursor_shift", 200f / 1000f, 120f / 1000f),
-    CURSOR_CTRL("cursor_ctrl", 340f / 1000f, 120f / 1000f),
-    CURSOR_TAB("cursor_tab", 200f / 1000f, 240f / 1000f),
-    CURSOR_F3("cursor_f3", 340f / 1000f, 240f / 1000f),
+    CURSOR_SHIFT("cursor_shift", 90f / 1000f, 150f / 1000f),
+    CURSOR_CTRL("cursor_ctrl", 90f / 1000f, 270f / 1000f),
+    CURSOR_TAB("cursor_tab", 5f / 1000f, 250f / 1000f),
+    CURSOR_F3("cursor_f3", 5f / 1000f, 130f / 1000f),
     CURSOR_PAD("cursor_pad", 107f / 1000f, 809f / 1000f),
     CURSOR_LEFT("cursor_left", 741f / 1000f, 659f / 1000f),
     CURSOR_RIGHT("cursor_right", 820f / 1000f, 471f / 1000f),
@@ -76,10 +80,11 @@ internal enum class TouchItem(
     LAYOUT("layout", 180f / 1000f, 10f / 1000f),
 
     // Top centre: keyboard, perspective (F5), chat (T), pause (Esc).
-    KEYBOARD("keyboard", 387.5f / 1000f, 10f / 1000f),
-    PERSPECTIVE("perspective", 462.5f / 1000f, 10f / 1000f),
-    CHAT("chat", 537.5f / 1000f, 10f / 1000f),
-    PAUSE("pause", 612.5f / 1000f, 10f / 1000f),
+    // ~43‰ MBE-like spacing, centred around .502 of the usable width.
+    KEYBOARD("keyboard", 437.5f / 1000f, 10f / 1000f),
+    PERSPECTIVE("perspective", 480.5f / 1000f, 10f / 1000f),
+    CHAT("chat", 523.5f / 1000f, 10f / 1000f),
+    PAUSE("pause", 566.5f / 1000f, 10f / 1000f),
 
     // Top right: ▼ right menus, mouse move mode (absolute CLICK / relative SLIDE).
     RIGHT_MENU("right_menu", 830f / 1000f, 10f / 1000f),

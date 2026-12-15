@@ -27,9 +27,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -38,8 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,31 +59,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.haicube.hcl.HclViewModel
+import top.haicube.hcl.data.GameAccount
 import top.haicube.hcl.data.GameInstance
-import top.haicube.hcl.data.LauncherStore
-import top.haicube.hcl.data.OfflineAccount
 import top.haicube.hcl.ui.GameInstallState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
-import top.haicube.hcl.ui.components.TagChip
 import top.haicube.hcl.ui.components.loaderIconRes
 
 @Composable
 fun InstancesScreen(
     viewModel: HclViewModel,
-    account: OfflineAccount?,
+    account: GameAccount?,
     instances: List<GameInstance>,
     install: GameInstallState?,
     onOpenDownloads: () -> Unit,
     onImportModpack: () -> Unit,
 ) {
-    var showAccountDialog by remember { mutableStateOf(false) }
+    var showAccountManager by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<GameInstance?>(null) }
     var detailInstanceId by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedInstanceId by viewModel.selectedInstanceId.collectAsStateWithLifecycle()
     val detailInstance = detailInstanceId?.let { id -> instances.firstOrNull { it.id == id } }
     LaunchedEffect(detailInstanceId, instances) {
         if (detailInstanceId != null && detailInstance == null) detailInstanceId = null
+    }
+    if (showAccountManager) {
+        AccountManagerScreen(
+            viewModel = viewModel,
+            onBack = { showAccountManager = false },
+        )
+        return
     }
     if (detailInstance != null) {
         InstanceDetailScreen(
@@ -122,7 +125,7 @@ fun InstancesScreen(
         item {
             AccountCard(
                 account = account,
-                onEdit = { showAccountDialog = true },
+                onOpen = { showAccountManager = true },
             )
         }
 
@@ -134,20 +137,11 @@ fun InstancesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.ViewInAr,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(19.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "我的实例",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
+                    Text(
+                        text = "我的实例",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
                     Text(
                         text = if (instances.isEmpty()) {
                             "还没有创建实例"
@@ -244,18 +238,6 @@ fun InstancesScreen(
         }
     }
 
-    if (showAccountDialog) {
-        AccountDialog(
-            account = account,
-            onDismiss = { showAccountDialog = false },
-            onSave = { name ->
-                if (viewModel.setOfflineAccount(name)) {
-                    showAccountDialog = false
-                }
-            },
-        )
-    }
-
     pendingDelete?.let { instance ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
@@ -282,11 +264,13 @@ fun InstancesScreen(
 
 @Composable
 private fun AccountCard(
-    account: OfflineAccount?,
-    onEdit: () -> Unit,
+    account: GameAccount?,
+    onOpen: () -> Unit,
 ) {
     HclCard(
-        modifier = Modifier.padding(horizontal = 20.dp),
+        modifier = Modifier
+            .padding(horizontal = 20.dp)
+            .clickable(onClick = onOpen),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(
@@ -296,7 +280,7 @@ private fun AccountCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = account?.name?.take(1)?.uppercase() ?: "?",
+                        text = account?.initial ?: "?",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -309,35 +293,25 @@ private fun AccountCard(
                     .padding(horizontal = 12.dp),
             ) {
                 Text(
-                    text = account?.name ?: "未设置账号",
+                    text = account?.name ?: "未添加账号",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (account == null) {
-                        "设置离线玩家名后即可继续"
-                    } else {
-                        "离线账号 · ${account.uuid.take(8)}…"
-                    },
+                    text = account?.typeLabel ?: "离线账号 / 微软账号",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            OutlinedButton(onClick = onEdit) {
-                Text(if (account == null) "设置" else "修改")
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TagChip("离线账号")
-            TagChip("微软登录待接入")
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = "进入账号管理",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -525,66 +499,6 @@ private fun instanceSummary(instance: GameInstance): String {
         } else {
             "${instance.loader} ${instance.loaderVersion}"
         }
-}
-
-@Composable
-private fun AccountDialog(
-    account: OfflineAccount?,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var name by remember { mutableStateOf(account?.name.orEmpty()) }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("离线账号") },
-        text = {
-            Column {
-                Text(
-                    text = "离线账号只保存在本机，用于后续启动游戏。玩家名最多 16 个字符。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        error = null
-                    },
-                    label = { Text("离线玩家名") },
-                    singleLine = true,
-                    isError = error != null,
-                    supportingText = error?.let { message -> { Text(message) } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "微软正版登录将在配置 OAuth Client ID 后接入。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (!LauncherStore.isValidOfflineName(name)) {
-                        error = "请输入 1–16 个字符的玩家名，不能包含 <>/\\ 等符号"
-                    } else {
-                        onSave(name)
-                    }
-                },
-            ) {
-                Text("保存")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
-        },
-    )
 }
 
 private fun versionTypeLabel(type: String): String {

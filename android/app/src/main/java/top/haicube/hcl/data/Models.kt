@@ -12,10 +12,36 @@ data class AndroidRelease(
     val minVersionCode: Int?,
 )
 
-data class OfflineAccount(
+enum class AccountKind(
+    val storageValue: String,
+    val label: String,
+) {
+    OFFLINE("offline", "离线账号"),
+    MICROSOFT("microsoft", "微软账号"),
+    ;
+
+    companion object {
+        /**
+         * Reads a stored kind. A missing kind is treated as offline (legacy data); unknown
+         * values return null so malformed or future-format entries are skipped on load.
+         */
+        fun fromStorage(raw: String?): AccountKind? {
+            val value = raw?.trim().orEmpty()
+            if (value.isEmpty()) return OFFLINE
+            return entries.firstOrNull { it.storageValue.equals(value, ignoreCase = true) }
+        }
+    }
+}
+
+data class GameAccount(
+    val id: String,
     val name: String,
     val uuid: String,
-)
+    val kind: AccountKind = AccountKind.OFFLINE,
+) {
+    val typeLabel: String get() = kind.label
+    val initial: String get() = name.trim().take(1).uppercase().ifEmpty { "?" }
+}
 
 data class GameInstance(
     val id: String,

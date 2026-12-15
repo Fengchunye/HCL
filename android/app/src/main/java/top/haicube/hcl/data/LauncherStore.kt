@@ -5,26 +5,139 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class AccountStoreState(
+    val accounts: List<GameAccount>,
+    val activeAccountId: String?,
+)
+
 class LauncherStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun loadAccount(): OfflineAccount? {
-        val name = prefs.getString(KEY_ACCOUNT_NAME, "").orEmpty()
-        if (name.isBlank()) return null
-        val uuid = prefs.getString(KEY_ACCOUNT_UUID, "")
-            ?.takeIf { it.isNotBlank() }
-            ?: offlineUuid(name)
-        return OfflineAccount(name = name, uuid = uuid)
+    /**
+     * Loads the persisted account list and active account id, migrating the legacy single
+     * `account_name` / `account_uuid` pair on first run and clamping an invalid active id to
+     * the first account. Never creates Microsoft accounts: those can only come from a real
+     * login flow once it exists.
+     */
+    fun loadAccountState(): AccountStoreState {
+        val raw = prefs.getString(KEY_ACCOUNTS, null)
+        if (raw != null) {
+            val parsed = parseAccounts(raw)
+            if (parsed != null) {
+                val storedActive = prefs.getString(KEY_ACTIVE_ACCOUNT_ID, null)
+                val active = storedActive?.takeIf { id -> parsed.any { it.id == id } }
+                    ?: parsed.firstOrNull()?.id
+                val canonical = encodeAccounts(parsed).toString()
+                val editor = prefs.edit()
+                var dirty = false
+                if (canonical != raw) {
+                    editor.putString(KEY_ACCOUNTS, canonical)
+                    dirty = true
+                }
+                if (storedActive != active) {
+                    if (active == null) editor.remove(KEY_ACTIVE_ACCOUNT_ID)
+                    else editor.putString(KEY_ACTIVE_ACCOUNT_ID, active)
+                    dirty = true
+                }
+                if (prefs.contains(KEY_ACCOUNT_NAME) || prefs.contains(KEY_ACCOUNT_UUID)) {
+                    editor.remove(KEY_ACCOUNT_NAME).remove(KEY_ACCOUNT_UUID)
+                    dirty = true
+                }
+                if (dirty) editor.apply()
+                return AccountStoreState(parsed, active)
+            }
+            // Corrupted account JSON: recover from the legacy single account when it is still
+            // present. Otherwise report an empty list without overwriting the stored JSON.
+            if (prefs.getString(KEY_ACCOUNT_NAME, "").orEmpty().isNotBlank()) {
+                return migrateLegacyAccount()
+            }
+            return AccountStoreState(emptyList(), null)
+        }
+        return migrateLegacyAccount()
     }
 
-    fun saveOfflineAccount(name: String): OfflineAccount {
-        val normalized = normalizeOfflineName(name)
-        val account = OfflineAccount(name = normalized, uuid = offlineUuid(normalized))
+    fun saveAccountState(accounts: List<GameAccount>, activeAccountId: String?) {
+        val resolvedActive = activeAccountId?.takeIf { id -> accounts.any { it.id == id } }
+            ?: accounts.firstOrNull()?.id
         prefs.edit()
-            .putString(KEY_ACCOUNT_NAME, account.name)
-            .putString(KEY_ACCOUNT_UUID, account.uuid)
+            .putString(KEY_ACCOUNTS, encodeAccounts(accounts).toString())
+            .apply {
+                if (resolvedActive == null) remove(KEY_ACTIVE_ACCOUNT_ID)
+                else putString(KEY_ACTIVE_ACCOUNT_ID, resolvedActive)
+            }
+            .remove(KEY_ACCOUNT_NAME)
+            .remove(KEY_ACCOUNT_UUID)
             .apply()
-        return account
+    }
+
+    private fun migrateLegacyAccount(): AccountStoreState {
+        val legacyName = prefs.getString(KEY_ACCOUNT_NAME, "").orEmpty()
+        val name = normalizeOfflineName(legacyName)
+        val snapshot = if (legacyName.isNotBlank() && name.isNotEmpty()) {
+            val account = GameAccount(
+                id = accountIdFor(AccountKind.OFFLINE, name),
+                name = name,
+                uuid = offlineUuid(name),
+                kind = AccountKind.OFFLINE,
+            )
+            AccountStoreState(listOf(account), account.id)
+        } else {
+            AccountStoreState(emptyList(), null)
+        }
+        prefs.edit()
+            .putString(KEY_ACCOUNTS, encodeAccounts(snapshot.accounts).toString())
+            .apply {
+                if (snapshot.activeAccountId == null) remove(KEY_ACTIVE_ACCOUNT_ID)
+                else putString(KEY_ACTIVE_ACCOUNT_ID, snapshot.activeAccountId)
+            }
+            .remove(KEY_ACCOUNT_NAME)
+            .remove(KEY_ACCOUNT_UUID)
+            .apply()
+        return snapshot
+    }
+
+    private fun parseAccounts(raw: String): List<GameAccount>? {
+        return runCatching {
+            val array = JSONArray(raw)
+            val result = ArrayList<GameAccount>(array.length())
+            val seenIds = HashSet<String>()
+            val seenNames = HashSet<String>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val storedName = item.optString("name").trim()
+                if (storedName.isEmpty()) continue
+                val kind = AccountKind.fromStorage(item.optString("kind")) ?: continue
+                val name: String
+                val uuid: String
+                when (kind) {
+                    AccountKind.OFFLINE -> {
+                        name = normalizeOfflineName(storedName)
+                        if (name.isEmpty()) continue
+                        // Offline UUIDs are always derived from the player name so launch
+                        // (which derives the same UUID from the nickname) stays consistent.
+                        uuid = offlineUuid(name)
+                    }
+                    AccountKind.MICROSOFT -> {
+                        name = storedName
+                        uuid = item.optString("uuid").trim()
+                        if (uuid.isEmpty()) continue
+                    }
+                }
+                if (!seenNames.add("${kind.storageValue}:${name.lowercase()}")) continue
+                var id = item.optString("id").trim()
+                if (id.isEmpty()) id = accountIdFor(kind, name)
+                if (!seenIds.add(id)) continue
+                result.add(
+                    GameAccount(
+                        id = id,
+                        name = name,
+                        uuid = uuid,
+                        kind = kind,
+                    ),
+                )
+            }
+            result
+        }.getOrNull()
     }
 
     fun loadInstances(): List<GameInstance> {
@@ -86,6 +199,8 @@ class LauncherStore(context: Context) {
 
     companion object {
         private const val PREFS_NAME = "hcl_launcher"
+        private const val KEY_ACCOUNTS = "accounts"
+        private const val KEY_ACTIVE_ACCOUNT_ID = "active_account_id"
         private const val KEY_ACCOUNT_NAME = "account_name"
         private const val KEY_ACCOUNT_UUID = "account_uuid"
         private const val KEY_INSTANCES = "instances"
@@ -104,6 +219,26 @@ class LauncherStore(context: Context) {
 
         fun offlineUuid(name: String): String {
             return UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8)).toString()
+        }
+
+        fun accountIdFor(kind: AccountKind, name: String): String {
+            return UUID.nameUUIDFromBytes(
+                "HclAccount:${kind.storageValue}:$name".toByteArray(Charsets.UTF_8),
+            ).toString()
+        }
+
+        private fun encodeAccounts(accounts: List<GameAccount>): JSONArray {
+            val array = JSONArray()
+            accounts.forEach { account ->
+                array.put(
+                    JSONObject()
+                        .put("id", account.id)
+                        .put("name", account.name)
+                        .put("uuid", account.uuid)
+                        .put("kind", account.kind.storageValue),
+                )
+            }
+            return array
         }
     }
 }
