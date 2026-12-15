@@ -15,6 +15,11 @@ Third-party components and data sources currently used:
   GPL-3.0-only. We vendor its modular launch core and Android runtime
   (`net.millida.launcher.core` / `net.millida.launcher.runtime`).
   https://github.com/millida/launcher-mobile
+  The application module also contains ported non-UI window-layer code
+  (`net.millida.launcher.PackRuntime`, `PackInputSink`, `TapTargetFile`,
+  `GameGuards`) and the JNI bridge wrappers (`ZLBridge`, `LoggerBridge`,
+  `ZLNativeInvoker`, `VMLauncher`, `org.lwjgl.glfw.CallbackBridge`) needed by
+  that layer.
   Upstream notices, runtime component sources and trademark notes are copied
   under docs/upstream/millida/.
 

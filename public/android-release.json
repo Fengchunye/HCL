@@ -1,17 +1,17 @@
 {
   "available": true,
-  "versionCode": 15,
-  "versionName": "2.0.0-alpha.9",
-  "title": "HaiCubeMobile 2.0.0-alpha.9",
-  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.9-15.apk",
-  "sha256": "6a4bc61db67da970277da88ccbc12a09359cc716b6ce3b683df54253e1bda53b",
-  "size": 21151711,
-  "publishedAt": "2026-12-15T02:19:40.938Z",
+  "versionCode": 16,
+  "versionName": "2.0.0-alpha.10",
+  "title": "HaiCubeMobile 2.0.0-alpha.10",
+  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.10-16.apk",
+  "sha256": "6d77d1b30be7f59a2a86684ec65293c5c1954679bd0c197540d9add4dcb11c2c",
+  "size": 21167355,
+  "publishedAt": "2026-12-15T03:09:45.088Z",
   "minVersionCode": null,
   "notes": [
-    "启动引擎新增 Fabric 实例启动：点击 Fabric 实例的“启动”时，通过 Millida 的 MetaLoaderInstaller 安装 Fabric profile 与加载器依赖，再按原版同一流程启动。",
-    "当前仍只支持 arm64 真机、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）、需要 SDL3 的 26.3+、Forge/NeoForge、触摸控制仍未接入。",
-    "已对 Minecraft 1.18.2 + Fabric 0.20.1 验证到引擎下载游戏文件、写入 Fabric profile/依赖库并加载 JRE 21；本项目所用 ARM-on-x86 转译模拟器随后在 JVM 原生初始化阶段崩溃，真实 arm64 设备上的启动验收仍待完成。",
-    "包名 top.haicube.hcm 与签名不变。"
+    "启动改用 Millida 运行时包自带的现成窗口层（PackRuntime + VMLauncher），替换此前与 Minecraft 1.18.2 LWJGL 不兼容的自有 GameRunner/GLFW 窗口路径。",
+    "在 Android 15 x86_64 + ARM 转译模拟器的测试构建中，Minecraft 1.18.2 + Fabric 0.20.1 已加载资源并进入标题画面（标题显示 HCM 启动器名）。",
+    "为 JVM 补上 java.library.path，使运行时 GLFW 桥接能找到 libpojavexec；原版与 Fabric 实例继续共用同一启动流程。",
+    "仍需 arm64 真机验收；Java 8（1.16.5 及更早）、SDL3（26.3+）、Forge/NeoForge 启动和触摸控制仍未接入。"
   ]
 }

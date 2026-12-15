@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Process
 import android.util.Log
 import android.view.Gravity
+import android.view.Surface
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -21,12 +22,16 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import net.millida.launcher.PackInputSink
+import net.millida.launcher.PackRuntime
 import net.millida.launcher.core.GameLayout
 import net.millida.launcher.core.account.GameSession
 import net.millida.launcher.core.account.OfflineAuth
@@ -42,7 +47,6 @@ import net.millida.launcher.core.runtime.JavaRequirement
 import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
 import net.millida.launcher.runtime.GameKeepAliveService
-import net.millida.launcher.runtime.GameRunner
 import net.millida.launcher.runtime.GameSurfaceView
 
 /**
@@ -60,6 +64,12 @@ class GameActivity : Activity() {
     private lateinit var overlay: LinearLayout
     private lateinit var statusView: TextView
     private lateinit var backButton: Button
+    private val surfaceReady = CompletableDeferred<Unit>()
+    private var runtimeSurface: Surface? = null
+    private var runtimeWidth = 0
+    private var runtimeHeight = 0
+    private var packRuntime: PackRuntime? = null
+    private var packPrepared = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +80,23 @@ class GameActivity : Activity() {
 
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         surfaceView = GameSurfaceView(this)
+        surfaceView.sink = PackInputSink
+        surfaceView.onSurfaceReady = { surface, width, height ->
+            runtimeSurface = surface
+            runtimeWidth = width
+            runtimeHeight = height
+            if (!surfaceReady.isCompleted) surfaceReady.complete(Unit)
+            packRuntime?.let { pack ->
+                if (packPrepared) {
+                    runCatching { pack.attachSurface(surface, width, height) }
+                        .onFailure { Log.w(TAG, "surface re-attach failed", it) }
+                }
+            }
+        }
+        surfaceView.onSurfaceGone = {
+            runtimeSurface = null
+            packRuntime?.detachSurface()
+        }
         root.addView(
             surfaceView,
             FrameLayout.LayoutParams(
@@ -144,7 +171,6 @@ class GameActivity : Activity() {
             val gameLayout = GameLayout(instanceDir)
             val engineLayout = GameLayout(File(filesDir, "engine")).also { it.ensure() }
             val downloader = Downloader()
-            val runner = GameRunner(applicationContext, engineLayout)
             // The process ABI is what matters. Build.SUPPORTED_ABIS on an
             // x86_64 image with the ARM native bridge includes arm64-v8a as a
             // secondary ABI; using arm64 runtime packs there fails in the
@@ -224,8 +250,17 @@ class GameActivity : Activity() {
                 uuid = OfflineAuth.offlineUuid(nick),
                 accessToken = "",
             )
-            val windowWidth = surfaceView.width.takeIf { it > 0 } ?: 1280
-            val windowHeight = surfaceView.height.takeIf { it > 0 } ?: 720
+
+            if (!surfaceReady.isCompleted) postStatus("等待游戏画面…")
+            if (!surfaceReady.isCompleted) {
+                withTimeoutOrNull(15_000) { surfaceReady.await() }
+            }
+            val surface = runtimeSurface
+            val windowWidth = runtimeWidth
+            val windowHeight = runtimeHeight
+            if (surface == null || windowWidth <= 0 || windowHeight <= 0) {
+                throw IllegalStateException("游戏画面没有准备好，请重试")
+            }
             val spec = LaunchSpecBuilder(gameLayout).build(
                 LaunchRequest(
                     version = resolved,
@@ -248,12 +283,38 @@ class GameActivity : Activity() {
             val logFile = File(gameLayout.logs, "hcm-game.log").apply {
                 parentFile?.mkdirs()
             }
-            val ok = runner.start(spec, runtime, heapMb, logFile)
+
+            // The ready-made window layer from the runtime pack. The runtime
+            // module's simpler GameRunner path cannot load the pack's GLFW
+            // classes: it uses the launcher's own Java-17 GLFW bridge, whose
+            // data classes do not match the version the game was compiled
+            // against (NoSuchMethodError in GLFWVidMode.Buffer).
+            val pack = PackRuntime(applicationContext, runtime, logFile)
+            packRuntime = pack
+            postStatus("准备窗口层…")
+            pack.prepare(instanceDir, windowWidth, windowHeight)
+            packPrepared = true
+            pack.attachSurface(surface, windowWidth, windowHeight)
+            surfaceView.sink.screenSize(windowWidth, windowHeight)
+            surfaceView.sink.focus(true)
+
+            val bridgeJars = runtime.bridgeClasspath.filterNot {
+                it.name.startsWith("millida-glfw")
+            }
+            val exitCode = withContext(Dispatchers.IO) {
+                pack.start(
+                    spec = spec,
+                    heapMb = heapMb,
+                    windowWidth = windowWidth,
+                    windowHeight = windowHeight,
+                    bridgeJars = bridgeJars,
+                )
+            }
             GameKeepAliveService.stop(applicationContext)
-            if (ok) {
+            if (exitCode == 0) {
                 showResult("游戏已退出。")
             } else {
-                showResult("游戏异常退出。\n日志：${logFile.absolutePath}")
+                showResult("游戏异常退出（代码 $exitCode）。\n日志：${logFile.absolutePath}")
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
