@@ -53,9 +53,10 @@ fun AccountFaceAvatar(
             AccountSkins.loadFace(context.applicationContext, skinFile, variant)?.asImageBitmap()
         }
     }
+    val hasFace = face != null
     Surface(
         shape = AccountAvatarShape,
-        color = containerColor,
+        color = if (hasFace) Color.Transparent else containerColor,
         contentColor = contentColor,
         modifier = modifier,
     ) {

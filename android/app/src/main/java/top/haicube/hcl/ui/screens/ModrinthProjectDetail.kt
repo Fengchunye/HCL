@@ -109,11 +109,6 @@ internal fun ModrinthProjectDetailPage(
     var jumpToGroup by remember(project.id) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(groups) {
-        val first = groups.firstOrNull()?.gameVersion ?: return@LaunchedEffect
-        if (expandedGroups.isEmpty()) expandedGroups[first] = true
-    }
-
     val versionRows = buildList {
         groups.forEach { group ->
             add(ModrinthVersionRow.Group(group))
@@ -320,34 +315,37 @@ private fun ProjectHeader(project: ModrinthProject) {
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = "${project.author.ifBlank { "未知作者" }} · ${formatDetailCount(project.downloads)} 次下载",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${project.author.ifBlank { "未知作者" }} · ${formatDetailCount(project.downloads)} 次下载",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TagChip(
+                        when (project.projectType) {
+                            "mod" -> "模组"
+                            "resourcepack" -> "资源包"
+                            "shader" -> "光影"
+                            "modpack" -> "整合包"
+                            else -> project.projectType
+                        },
+                    )
+                }
                 if (project.description.isNotBlank()) {
                     Text(
                         text = project.description,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 5,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TagChip(
-                when (project.projectType) {
-                    "mod" -> "模组"
-                    "resourcepack" -> "资源包"
-                    "shader" -> "光影"
-                    "modpack" -> "整合包"
-                    else -> project.projectType
-                },
-            )
         }
     }
 }
@@ -367,7 +365,7 @@ private fun ModrinthVersionCard(
         modifier = Modifier
             .padding(horizontal = 20.dp)
             .clickable(enabled = canInstall, onClick = onDownload),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
@@ -385,7 +383,7 @@ private fun ModrinthVersionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -393,7 +391,7 @@ private fun ModrinthVersionCard(
                     TagChip(modrinthVersionTypeLabel(version.versionType))
                     TagChip(loaders)
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "Minecraft ${version.gameVersions.joinToString(", ").ifBlank { "未声明" }}",
                     style = MaterialTheme.typography.bodySmall,
@@ -412,8 +410,8 @@ private fun ModrinthVersionCard(
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
         if (busy) {
+            Spacer(Modifier.height(6.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -430,24 +428,6 @@ private fun ModrinthVersionCard(
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        } else if (version.file == null || project.projectType == "modpack") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                Text(
-                    text = when {
-                        version.file == null -> "没有可下载的文件"
-                        else -> "点击此版本导入整合包"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (version.file == null) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
                 )
             }
         }

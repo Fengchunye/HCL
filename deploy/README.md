@@ -79,8 +79,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.3-android.apk \
-  --version-code 37 --version-name 2.0.3 \
+  --apk releases/HCL-2.0.4-android.apk \
+  --version-code 38 --version-name 2.0.4 \
   --notes "更新说明"
 ```
 
@@ -94,7 +94,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.3-37.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.4-38.apk
 ```
 
 注意：

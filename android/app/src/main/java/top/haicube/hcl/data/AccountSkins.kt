@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
@@ -33,8 +34,10 @@ data class AvatarExportResult(
  *  - base front face: 8×8 at (8, 8)
  *  - hat / outer layer: 8×8 at (40, 8) for 64×64 (and scaled 128×128/256×256) skins
  *  - legacy 64×32 (and scaled 128×64/256×128) skins have no outer layer
- * Coordinates are multiplied by width/64 for HD skins. The base face and then the outer layer
- * are drawn with source-over alpha, then nearest-neighbour upscaled to a crisp 64×64 avatar.
+ * Coordinates are multiplied by width/64 for HD skins. The outer layer is first drawn one
+ * texture pixel larger on every side, so its hair/shell pixels remain visible (with their
+ * transparent cut-outs preserved) around the face; the base face and then the regular outer
+ * layer are composited over the center. Everything is nearest-neighbour upscaled to 64×64.
  *
  * Default 64×64 Steve/Alex textures are the PCL Steve.png / Alex.png assets (PCL credit is in
  * the README), stored in res/drawable-nodpi as hcl_skin_steve.png / hcl_skin_alex.png.
@@ -63,34 +66,73 @@ object AccountSkins {
         return SAFE_SKIN_FILE_NAME.matches(name)
     }
 
-    /** Extracts the head face, compositing the outer (hat) layer when the skin has one. */
+    /**
+     * Extracts the head face. When the outer layer has opaque pixels on its perimeter, its
+     * enlarged silhouette is drawn behind the face so the hollow outer hair stays visible.
+     */
     fun cropFace(skin: Bitmap): Bitmap? {
         val scale = scaleFactor(skin.width, skin.height) ?: return null
         val hasOuterLayer = skin.height >= 64 * scale
         val faceSide = 8 * scale
-        val face = Bitmap.createBitmap(faceSide, faceSide, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(face)
         val paint = Paint().apply {
             isAntiAlias = false
             isFilterBitmap = false
             isDither = false
         }
-        val destination = Rect(0, 0, faceSide, faceSide)
-        canvas.drawBitmap(
+        val baseFace = Bitmap.createBitmap(faceSide, faceSide, Bitmap.Config.ARGB_8888)
+        Canvas(baseFace).drawBitmap(
             skin,
             Rect(8 * scale, 8 * scale, 16 * scale, 16 * scale),
-            destination,
+            Rect(0, 0, faceSide, faceSide),
             paint,
         )
-        if (hasOuterLayer) {
-            canvas.drawBitmap(
-                skin,
-                Rect(40 * scale, 8 * scale, 48 * scale, 16 * scale),
-                destination,
+        val outerFace = if (hasOuterLayer) {
+            Bitmap.createBitmap(faceSide, faceSide, Bitmap.Config.ARGB_8888).also { bitmap ->
+                Canvas(bitmap).drawBitmap(
+                    skin,
+                    Rect(40 * scale, 8 * scale, 48 * scale, 16 * scale),
+                    Rect(0, 0, faceSide, faceSide),
+                    paint,
+                )
+            }
+        } else {
+            null
+        }
+        val face = Bitmap.createBitmap(faceSide, faceSide, Bitmap.Config.ARGB_8888)
+        val faceCanvas = Canvas(face)
+        faceCanvas.drawBitmap(baseFace, 0f, 0f, paint)
+        if (outerFace != null) {
+            faceCanvas.drawBitmap(outerFace, 0f, 0f, paint)
+        }
+        if (outerFace != null && hasOpaqueBorder(outerFace)) {
+            val border = scale
+            val enlargedSide = faceSide + border * 2
+            val enlarged = Bitmap.createBitmap(enlargedSide, enlargedSide, Bitmap.Config.ARGB_8888)
+            val enlargedCanvas = Canvas(enlarged)
+            enlargedCanvas.drawBitmap(
+                outerFace,
+                null,
+                Rect(0, 0, enlargedSide, enlargedSide),
                 paint,
             )
+            enlargedCanvas.drawBitmap(face, border.toFloat(), border.toFloat(), paint)
+            return Bitmap.createScaledBitmap(enlarged, FACE_SIZE, FACE_SIZE, false)
         }
         return Bitmap.createScaledBitmap(face, FACE_SIZE, FACE_SIZE, false)
+    }
+
+    private fun hasOpaqueBorder(face: Bitmap): Boolean {
+        val width = face.width
+        val height = face.height
+        for (x in 0 until width) {
+            if (Color.alpha(face.getPixel(x, 0)) != 0) return true
+            if (Color.alpha(face.getPixel(x, height - 1)) != 0) return true
+        }
+        for (y in 0 until height) {
+            if (Color.alpha(face.getPixel(0, y)) != 0) return true
+            if (Color.alpha(face.getPixel(width - 1, y)) != 0) return true
+        }
+        return false
     }
 
     /**
@@ -364,7 +406,8 @@ object AccountSkins {
 
     private fun faceCacheFile(context: Context, skinFile: String): File {
         // Keep the whole (already safe) skin file name so the cached face stays unique for
-        // every imported skin and a replaced avatar can never show a stale cached face.
-        return File(File(context.cacheDir, FACE_DIR_NAME), "face-$skinFile")
+        // every imported skin and a replaced avatar can never show a stale cached face. The
+        // version prefix invalidates faces cached before the outer-hair silhouette rendering.
+        return File(File(context.cacheDir, FACE_DIR_NAME), "face-v2-$skinFile")
     }
 }

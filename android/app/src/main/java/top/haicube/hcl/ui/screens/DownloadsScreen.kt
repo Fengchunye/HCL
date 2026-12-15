@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Inventory2
@@ -35,6 +34,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -70,7 +71,6 @@ import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.LoaderVersion
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.ModrinthProject
-import top.haicube.hcl.data.ModrinthSearchFilters
 import top.haicube.hcl.ui.DownloadsUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
@@ -255,6 +255,12 @@ fun DownloadsScreen(
                     }
                 }
                 item {
+                    val activeFilterCount = listOf(
+                        downloads.searchFilters.gameVersion.isNotBlank(),
+                        downloads.searchFilters.loader.isNotBlank(),
+                        downloads.searchFilters.category.isNotBlank(),
+                        downloads.searchFilters.sort != "relevance",
+                    ).count { it }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -264,64 +270,48 @@ fun DownloadsScreen(
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it.take(80) },
-                            modifier = Modifier.weight(1f),
                             singleLine = true,
                             label = { Text("搜索${category.label}") },
                             placeholder = { Text("例如 Sodium、Iris、Faithful") },
                             shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp),
                         )
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { showFilters = true },
+                            modifier = Modifier.height(56.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (activeFilterCount > 0) {
+                                        Badge { Text(activeFilterCount.toString()) }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text("筛选")
+                        }
                         Spacer(Modifier.width(8.dp))
                         Button(
                             onClick = {
                                 viewModel.searchModrinth(modrinthType, query)
                             },
+                            modifier = Modifier.height(56.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             shape = RoundedCornerShape(14.dp),
                             enabled = !downloads.searching,
                         ) {
                             Text("搜索")
-                        }
-                    }
-                }
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val activeFilterCount = listOf(
-                            downloads.searchFilters.gameVersion.isNotBlank(),
-                            downloads.searchFilters.loader.isNotBlank(),
-                            downloads.searchFilters.category.isNotBlank(),
-                            downloads.searchFilters.sort != "relevance",
-                        ).count { it }
-                        OutlinedButton(
-                            onClick = { showFilters = true },
-                            modifier = Modifier.height(42.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp),
-                            shape = RoundedCornerShape(50),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Tune,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (activeFilterCount > 0) "筛选（$activeFilterCount）" else "筛选")
-                        }
-                        if (activeFilterCount > 0) {
-                            Spacer(Modifier.width(4.dp))
-                            TextButton(
-                                onClick = {
-                                    viewModel.searchModrinth(
-                                        modrinthType,
-                                        query,
-                                        ModrinthSearchFilters(),
-                                    )
-                                },
-                            ) {
-                                Text("清除筛选")
-                            }
                         }
                     }
                 }
@@ -774,7 +764,7 @@ private fun ModrinthProjectCard(
         modifier = Modifier
             .padding(horizontal = 20.dp)
             .clickable(onClick = onOpen),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Box(
@@ -820,30 +810,11 @@ private fun ModrinthProjectCard(
                         modifier = Modifier.padding(top = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "查看版本",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-            )
-            Icon(
-                imageVector = Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
         }
     }
 }

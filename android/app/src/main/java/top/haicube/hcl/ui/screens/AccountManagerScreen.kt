@@ -689,7 +689,7 @@ private fun AccountSkinDialog(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "头像截取头部正面，并合成第二层（帽子/外层）。",
+                            text = "头像截取头部正面，并保留第二层头发/外层的透明镂空轮廓。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

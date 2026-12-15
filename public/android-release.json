@@ -1,16 +1,17 @@
 {
   "available": true,
-  "versionCode": 37,
-  "versionName": "2.0.3",
-  "title": "HCL 2.0.3",
-  "apkUrl": "/downloads/HCL-2.0.3-37.apk",
-  "sha256": "a402a0b30e5b19a1ea63b81b01d5ad674d12b5110fcada03c6512d0a35f18db3",
-  "size": 21889258,
-  "publishedAt": "2026-12-15T16:46:15.160Z",
+  "versionCode": 38,
+  "versionName": "2.0.4",
+  "title": "HCL 2.0.4",
+  "apkUrl": "/downloads/HCL-2.0.4-38.apk",
+  "sha256": "9c737ac23597259989487377a462892450c55abca927be93e609e5b9ee5e5255",
+  "size": 21887342,
+  "publishedAt": "2026-12-15T17:32:28.299Z",
   "minVersionCode": null,
   "notes": [
-    "应用更新包优先从 GitHub Releases 下载，连接或读取超时后自动回退到更新服务器；更新清单新增 githubApkUrl，并继续做 SHA-256 校验。",
-    "账号头像去掉圆角，改为方形皮肤头像。"
+    "账号头像在脸部合成基础上扩大一圈外层头发轮廓，透明区域保留镂空，外层头发更明显；旧头像缓存自动失效。",
+    "下载搜索的筛选按钮移入搜索栏同一行并统一高度；已启用筛选数量显示在筛选按钮角标。",
+    "打开模组、材质、光影或整合包详情时默认折叠版本分组；项目头部、版本卡片和搜索结果项目卡片降低高度。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.3/HCL-2.0.3-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.4/HCL-2.0.4-android.apk"
 }
