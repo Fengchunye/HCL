@@ -193,7 +193,7 @@ fun InstancesScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "原版与 Fabric 实例的“启动”已接入引擎首个测试路径：仅支持 arm64 真机、Java 17+ 的 GLFW 窗口版本（约 1.17–1.21.11）；触摸控制尚未接入。Java 8 旧版（1.16.5 及更早）、SDL3 版本（Minecraft 26.3+）以及 Forge/NeoForge 启动仍在后续阶段接入。",
+                    text = "原版与 Fabric 实例的“启动”已接入引擎：仅支持 arm64 环境、Java 17+ 的 GLFW 版本（约 1.17–1.21.11）；初版触摸控制（虚拟摇杆、动作键与光标/视角切换）已接入，仍需在真实设备上继续验证。Java 8 旧版（1.16.5 及更早）、SDL3 版本（Minecraft 26.3+）以及 Forge/NeoForge 启动仍在后续阶段接入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -397,8 +397,8 @@ private fun InstanceCard(
         }
         Text(
             text = when (instance.loader) {
-                "Vanilla" -> "点击“启动”打开游戏（实验：仅原版、arm64 真机，Java 8 旧版与触摸控制暂未接入）。"
-                "Fabric" -> "点击“启动”补齐 Fabric 配置并打开游戏（实验：需 Java 17+、arm64 真机；触摸控制暂未接入）。"
+                "Vanilla" -> "点击“启动”打开游戏（实验：仅原版、arm64 环境；Java 8 旧版暂不支持；触摸控制为初版）。"
+                "Fabric" -> "点击“启动”补齐 Fabric 配置并打开游戏（实验：需 Java 17+、arm64 环境；触摸控制为初版）。"
                 else -> "当前仅原版与 Fabric 实例可启动；${instance.loader} 启动尚未接入。"
             },
             modifier = Modifier.padding(top = 8.dp),

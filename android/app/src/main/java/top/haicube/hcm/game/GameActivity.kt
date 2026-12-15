@@ -1,6 +1,5 @@
 package top.haicube.hcm.game
 
-import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.ActivityInfo
@@ -17,6 +16,10 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -25,8 +28,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -37,6 +43,7 @@ import net.millida.launcher.core.account.GameSession
 import net.millida.launcher.core.account.OfflineAuth
 import net.millida.launcher.core.http.Downloader
 import net.millida.launcher.core.http.TransferProgress
+import net.millida.launcher.core.hud.HudKeys
 import net.millida.launcher.core.install.GameInstaller
 import net.millida.launcher.core.install.InstallStage
 import net.millida.launcher.core.launch.LaunchRequest
@@ -48,28 +55,34 @@ import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
 import net.millida.launcher.runtime.GameKeepAliveService
 import net.millida.launcher.runtime.GameSurfaceView
+import org.lwjgl.glfw.CallbackBridge
 
 /**
  * First-stage game host. The real JVM and GL surface live in a separate
  * process (see the manifest): the Java VM can be created only once per
  * process, and its signal handlers must not share a process with the launcher.
  *
- * The UI is deliberately minimal while the engine wiring is new: a game
- * surface plus a status overlay. HCM's instance files are used as a Millida
- * [GameLayout] root, so the existing per-instance downloads stay valid.
+ * The UI is a game surface, a status overlay and an initial touch HUD. HCM's
+ * instance files are used as a Millida [GameLayout] root, so the existing
+ * per-instance downloads stay valid.
  */
-class GameActivity : Activity() {
+class GameActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var surfaceView: GameSurfaceView
     private lateinit var overlay: LinearLayout
     private lateinit var statusView: TextView
     private lateinit var backButton: Button
+    private lateinit var controlsView: ComposeView
     private val surfaceReady = CompletableDeferred<Unit>()
+    private val grabbed = MutableStateFlow(false)
     private var runtimeSurface: Surface? = null
     private var runtimeWidth = 0
     private var runtimeHeight = 0
     private var packRuntime: PackRuntime? = null
     private var packPrepared = false
+    @Volatile
+    private var gameRunning = false
+    private var inputSyncJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -104,6 +117,35 @@ class GameActivity : Activity() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
             ),
         )
+        controlsView = ComposeView(this).apply {
+            visibility = View.GONE
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        }
+        root.addView(
+            controlsView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        controlsView.setContent {
+            HcmTouchControls(
+                sink = PackInputSink,
+                grabbed = grabbed,
+                onFocusInput = ::focusGameInput,
+            )
+        }
+        CallbackBridge.setGrabListener { grabbing -> grabbed.value = grabbing }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (gameRunning) {
+                    focusGameInput()
+                    tapKey(HudKeys.ESCAPE)
+                } else {
+                    finish()
+                }
+            }
+        })
 
         val density = resources.displayMetrics.density
         val padding = (24f * density).toInt()
@@ -221,8 +263,8 @@ class GameActivity : Activity() {
             if (resolved.javaMajor <= 8) {
                 showError(
                     "Minecraft $actualVersionId 使用 Java 8。\n" +
-                        "HCM 当前接入的是面向 Java 17+ 的简化窗口层；Java 8 旧版" +
-                        "（一般为 1.16.5 及更早）启动所需的 Millida 原生窗口层尚未接入。\n" +
+                        "HCM 当前只先放行 Java 17+ 的原版/Fabric 实例；Java 8 旧版" +
+                        "（一般为 1.16.5 及更早）在现成窗口层上的兼容性还未验证。\n" +
                         "请先用 Minecraft 1.17–1.21.11 的原版实例测试。",
                 )
                 return
@@ -274,12 +316,6 @@ class GameActivity : Activity() {
                 ),
             )
 
-            withContext(Dispatchers.Main.immediate) {
-                postStatus("启动游戏…")
-                overlay.visibility = View.GONE
-                surfaceView.requestFocus()
-                GameKeepAliveService.start(applicationContext, "HCM：Minecraft 正在运行")
-            }
             val logFile = File(gameLayout.logs, "hcm-game.log").apply {
                 parentFile?.mkdirs()
             }
@@ -301,14 +337,29 @@ class GameActivity : Activity() {
             val bridgeJars = runtime.bridgeClasspath.filterNot {
                 it.name.startsWith("millida-glfw")
             }
-            val exitCode = withContext(Dispatchers.IO) {
-                pack.start(
-                    spec = spec,
-                    heapMb = heapMb,
-                    windowWidth = windowWidth,
-                    windowHeight = windowHeight,
-                    bridgeJars = bridgeJars,
-                )
+            withContext(Dispatchers.Main.immediate) {
+                postStatus("启动游戏…")
+                surfaceView.requestFocus()
+                controlsView.visibility = View.VISIBLE
+                overlay.visibility = View.GONE
+                GameKeepAliveService.start(applicationContext, "HCM：Minecraft 正在运行")
+            }
+            gameRunning = true
+            startInputSync()
+            val exitCode = try {
+                withContext(Dispatchers.IO) {
+                    pack.start(
+                        spec = spec,
+                        heapMb = heapMb,
+                        windowWidth = windowWidth,
+                        windowHeight = windowHeight,
+                        bridgeJars = bridgeJars,
+                    )
+                }
+            } finally {
+                gameRunning = false
+                inputSyncJob?.cancel()
+                inputSyncJob = null
             }
             GameKeepAliveService.stop(applicationContext)
             if (exitCode == 0) {
@@ -334,6 +385,45 @@ class GameActivity : Activity() {
         }
     }
 
+    /**
+     * The game only starts reading the queued input after its window exists. The
+     * ready-made layer's own sync loop arms the queue and repeats the window size
+     * around the first frame, because the exact moment differs per version.
+     */
+    private fun startInputSync() {
+        inputSyncJob?.cancel()
+        inputSyncJob = scope.launch(Dispatchers.Default) {
+            for (step in SIZE_SYNC_STEPS) {
+                delay(step)
+                if (!gameRunning) return@launch
+                focusGameInput()
+                if (frameDrawn()) {
+                    delay(700L)
+                    if (!gameRunning) return@launch
+                    focusGameInput()
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private fun frameDrawn(): Boolean =
+        runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0) > 0
+
+    private fun focusGameInput() {
+        if (!packPrepared || runtimeWidth <= 0 || runtimeHeight <= 0) return
+        runCatching { PackInputSink.arm() }
+        PackInputSink.windowSize(runtimeWidth, runtimeHeight) { error ->
+            Log.w(TAG, "window size not delivered: ${error.message}")
+        }
+        surfaceView.sink.focus(true)
+    }
+
+    private fun tapKey(code: Int) {
+        PackInputSink.key(code, code, true)
+        PackInputSink.key(code, code, false)
+    }
+
     private fun reportTransfer(label: String, progress: TransferProgress) {
         val percent = if (progress.totalBytes > 0) {
             ((progress.doneBytes * 100) / progress.totalBytes).toInt().coerceIn(0, 100)
@@ -353,6 +443,7 @@ class GameActivity : Activity() {
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
             GameKeepAliveService.stop(applicationContext)
+            controlsView.visibility = View.GONE
             overlay.visibility = View.VISIBLE
             statusView.text = message
             backButton.visibility = View.VISIBLE
@@ -362,6 +453,7 @@ class GameActivity : Activity() {
     private fun showResult(message: String) {
         runOnUiThread {
             if (isDestroyed) return@runOnUiThread
+            controlsView.visibility = View.GONE
             overlay.visibility = View.VISIBLE
             statusView.text = message
             backButton.visibility = View.VISIBLE
@@ -400,6 +492,7 @@ class GameActivity : Activity() {
 
     override fun onDestroy() {
         scope.cancel()
+        runCatching { CallbackBridge.setGrabListener(null) }
         val leaving = isFinishing
         if (leaving) {
             GameKeepAliveService.stop(applicationContext)
@@ -414,6 +507,10 @@ class GameActivity : Activity() {
 
     companion object {
         private const val TAG = "HCM-Game"
+        private val SIZE_SYNC_STEPS = listOf(
+            1_200L, 1_800L, 3_000L, 4_000L, 6_000L,
+            8_000L, 12_000L, 15_000L, 20_000L, 30_000L, 40_000L,
+        )
         const val EXTRA_INSTANCE_DIR = "hcm.instance.dir"
         const val EXTRA_VERSION_ID = "hcm.version.id"
         const val EXTRA_INSTANCE_NAME = "hcm.instance.name"

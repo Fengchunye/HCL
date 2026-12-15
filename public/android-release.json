@@ -1,17 +1,17 @@
 {
   "available": true,
-  "versionCode": 16,
-  "versionName": "2.0.0-alpha.10",
-  "title": "HaiCubeMobile 2.0.0-alpha.10",
-  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.10-16.apk",
-  "sha256": "6d77d1b30be7f59a2a86684ec65293c5c1954679bd0c197540d9add4dcb11c2c",
-  "size": 21167355,
-  "publishedAt": "2026-12-15T03:09:45.088Z",
+  "versionCode": 17,
+  "versionName": "2.0.0-alpha.11",
+  "title": "HaiCubeMobile 2.0.0-alpha.11",
+  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.11-17.apk",
+  "sha256": "44b9953159b5306a0adbae63c8a47a25a85bc80ce66ebb4713509d0d524b249c",
+  "size": 21210999,
+  "publishedAt": "2026-12-15T03:36:10.306Z",
   "minVersionCode": null,
   "notes": [
-    "启动改用 Millida 运行时包自带的现成窗口层（PackRuntime + VMLauncher），替换此前与 Minecraft 1.18.2 LWJGL 不兼容的自有 GameRunner/GLFW 窗口路径。",
-    "在 Android 15 x86_64 + ARM 转译模拟器的测试构建中，Minecraft 1.18.2 + Fabric 0.20.1 已加载资源并进入标题画面（标题显示 HCM 启动器名）。",
-    "为 JVM 补上 java.library.path，使运行时 GLFW 桥接能找到 libpojavexec；原版与 Fabric 实例继续共用同一启动流程。",
-    "仍需 arm64 真机验收；Java 8（1.16.5 及更早）、SDL3（26.3+）、Forge/NeoForge 启动和触摸控制仍未接入。"
+    "初版游戏内触摸控制：移植 Millida GameTouchArea，并加入 HCM 的虚拟摇杆、跳跃/蹲下/使用/攻击/背包、Esc 与光标/视角切换按钮。",
+    "游戏首帧前后自动 arm 输入队列并同步窗口尺寸；鼠标被游戏抓取时自动切换视角/光标模式，也可手动切换；系统返回键在游戏中发送 Esc。",
+    "在 Android 15 x86_64 + ARM 转译模拟器的测试构建中，Minecraft 1.18.2 + Fabric 可通过触摸进入 Create New World，HUD 按钮、Esc 和返回键均已验证；受模拟器生成速度限制，世界内摇杆/动作键的完整验收尚未完成。",
+    "仍需 arm64 真机与游戏世界内验收触摸控制；Java 8（1.16.5 及更早）、SDL3（26.3+）、Forge/NeoForge 启动和微软登录仍待后续阶段。"
   ]
 }
