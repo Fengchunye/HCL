@@ -140,6 +140,7 @@ class LauncherStore(context: Context) {
                         name = name,
                         uuid = uuid,
                         kind = kind,
+                        xuid = item.optString("xuid").trim(),
                         skinFile = skinFile,
                         skinVariant = skinVariant,
                     ),
@@ -245,6 +246,7 @@ class LauncherStore(context: Context) {
                         .put("name", account.name)
                         .put("uuid", account.uuid)
                         .put("kind", account.kind.storageValue)
+                        .put("xuid", account.xuid)
                         .apply {
                             account.skinFile
                                 ?.takeIf { AccountSkins.isSafeSkinFileName(it) }

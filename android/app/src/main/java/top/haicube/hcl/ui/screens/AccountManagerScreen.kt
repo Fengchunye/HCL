@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -58,11 +59,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import kotlinx.coroutines.launch
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.AccountKind
@@ -72,6 +80,7 @@ import top.haicube.hcl.data.SkinVariant
 import top.haicube.hcl.ui.components.AccountAvatarShape
 import top.haicube.hcl.ui.components.AccountFaceAvatar
 import top.haicube.hcl.ui.components.HclCard
+import top.haicube.hcl.ui.MicrosoftLoginUiState
 
 /**
  * Full-screen account manager reached from the Home account card. All page and dialog state is
@@ -85,6 +94,8 @@ internal fun AccountManagerScreen(
     BackHandler(onBack = onBack)
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()
+    val microsoftLogin by viewModel.microsoftLogin.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var renameTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -227,8 +238,38 @@ internal fun AccountManagerScreen(
         }
 
         item {
-            AddAccountCard(onAddOffline = { showAddDialog = true })
+            AddAccountCard(
+                onAddOffline = { showAddDialog = true },
+                onAddMicrosoft = viewModel::startMicrosoftLogin,
+            )
         }
+    }
+
+    microsoftLogin?.let { login ->
+        MicrosoftLoginDialog(
+            state = login,
+            onRetry = viewModel::startMicrosoftLogin,
+            onCancel = viewModel::cancelMicrosoftLogin,
+            onOpenBrowser = { url ->
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(url.ifBlank { "https://www.microsoft.com/link" })),
+                    )
+                }.onFailure {
+                    viewModel.notifyUser("无法打开浏览器：${it.message ?: "未知错误"}")
+                }
+            },
+            onCopyCode = { code ->
+                runCatching {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("Microsoft 登录代码", code))
+                }.onSuccess {
+                    viewModel.notifyUser("已复制 Microsoft 登录代码")
+                }.onFailure {
+                    viewModel.notifyUser("复制失败")
+                }
+            },
+        )
     }
 
     if (showAddDialog) {
@@ -377,7 +418,7 @@ private fun AccountEmptyCard() {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "添加离线账号后即可启动游戏，多个离线账号会分别保存。",
+                    text = "添加离线或微软账号后即可启动游戏，多个账号会分别保存。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -519,7 +560,110 @@ private fun ActiveAccountBadge() {
 }
 
 @Composable
-private fun AddAccountCard(onAddOffline: () -> Unit) {
+private fun MicrosoftLoginDialog(
+    state: MicrosoftLoginUiState,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onOpenBrowser: (String) -> Unit,
+    onCopyCode: (String) -> Unit,
+) {
+    val code = state.userCode
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("登录 Microsoft 账号") },
+        text = {
+            Column {
+                when {
+                    state.starting -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("正在从 Microsoft 获取登录代码…")
+                        }
+                    }
+                    code != null -> {
+                        Text(
+                            text = "请在浏览器打开下面的地址，并输入一次性代码：",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = state.verificationUri.ifBlank { "https://www.microsoft.com/link" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                text = code,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 3.sp,
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "使用拥有 Minecraft Java Edition 的 Microsoft 帐户登录并同意访问。完成后回到 HCL，本界面会自动保存账号。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    state.error != null -> {
+                        Text(
+                            text = state.error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    else -> Text("正在准备 Microsoft 登录…")
+                }
+                state.error?.takeIf { code != null }?.let { error ->
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                code != null -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { onCopyCode(code) }) {
+                        Text("复制代码")
+                    }
+                    Button(onClick = { onOpenBrowser(state.verificationUri) }) {
+                        Text("打开浏览器")
+                    }
+                }
+                state.error != null -> Button(onClick = onRetry) {
+                    Text("重试")
+                }
+                else -> Unit
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text(if (state.error != null && code == null) "关闭" else "取消")
+            }
+        },
+    )
+}
+
+@Composable
+private fun AddAccountCard(
+    onAddOffline: () -> Unit,
+    onAddMicrosoft: () -> Unit,
+) {
     HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
         Text(
             text = "添加账号",
@@ -541,15 +685,14 @@ private fun AddAccountCard(onAddOffline: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
-            onClick = {},
-            enabled = false,
+            onClick = onAddMicrosoft,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("添加微软账号（待接入）")
+            Text("登录微软账号")
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "离线账号只保存在本机；微软正版登录将在接入后开放，届时可在这里添加多个微软账号。",
+            text = "离线账号只保存在本机；微软账号使用 Microsoft 官方设备代码登录，HCL 不会读取密码，令牌保存在本机加密存储中。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

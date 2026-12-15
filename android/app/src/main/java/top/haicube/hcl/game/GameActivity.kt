@@ -247,6 +247,9 @@ class GameActivity : ComponentActivity() {
         val versionId = intent.getStringExtra(EXTRA_VERSION_ID).orEmpty()
         val instanceName = intent.getStringExtra(EXTRA_INSTANCE_NAME).orEmpty()
         val nick = intent.getStringExtra(EXTRA_NICK).orEmpty()
+        val uuid = intent.getStringExtra(EXTRA_UUID).orEmpty()
+        val accessToken = intent.getStringExtra(EXTRA_ACCESS_TOKEN).orEmpty()
+        val xuid = intent.getStringExtra(EXTRA_XUID).orEmpty()
         val loader = intent.getStringExtra(EXTRA_LOADER).orEmpty().ifBlank { "Vanilla" }
         val loaderVersion = intent.getStringExtra(EXTRA_LOADER_VERSION).orEmpty()
         val downloadSource = intent.getStringExtra(EXTRA_DOWNLOAD_SOURCE).orEmpty()
@@ -262,6 +265,9 @@ class GameActivity : ComponentActivity() {
                 instanceDir = File(instanceDir),
                 versionId = versionId,
                 nick = nick,
+                uuid = uuid,
+                accessToken = accessToken,
+                xuid = xuid,
                 loader = loader,
                 loaderVersion = loaderVersion,
                 downloadSource = downloadSource,
@@ -273,6 +279,9 @@ class GameActivity : ComponentActivity() {
         instanceDir: File,
         versionId: String,
         nick: String,
+        uuid: String,
+        accessToken: String,
+        xuid: String,
         loader: String,
         loaderVersion: String,
         downloadSource: String,
@@ -444,8 +453,9 @@ class GameActivity : ComponentActivity() {
             val heapMb = heapSizeMb()
             val session = GameSession(
                 nick = nick,
-                uuid = OfflineAuth.offlineUuid(nick),
-                accessToken = "",
+                uuid = uuid.ifBlank { OfflineAuth.offlineUuid(nick) },
+                accessToken = accessToken,
+                xuid = xuid,
             )
 
             if (!surfaceReady.isCompleted) postStatus("等待游戏画面…")
@@ -458,11 +468,6 @@ class GameActivity : ComponentActivity() {
             if (surface == null || windowWidth <= 0 || windowHeight <= 0) {
                 throw IllegalStateException("游戏画面没有准备好，请重试")
             }
-            // Vanilla 1.8.9 has no mod API for reporting what the crosshair is
-            // on. Its JVM agent writes the same 16-byte target file HCL's touch
-            // layer already reads, so a short tap can strike entities without
-            // giving up tap-to-use on blocks.
-            val touchAgent = touchTargetAgent(loader, versionId)
             val launchRequest = LaunchRequest(
                 version = resolved,
                 session = session,
@@ -472,7 +477,6 @@ class GameActivity : ComponentActivity() {
                 windowHeight = windowHeight,
                 launcherName = "HCL",
                 launcherVersion = appVersionName(),
-                extraJvmArgs = touchAgent?.let { listOf("-javaagent:${it.absolutePath}") } ?: emptyList(),
             )
             val builtSpec = if (loader == "Forge" || loader == "NeoForge") {
                 ForgeLaunch.build(gameLayout, launchRequest)
@@ -820,21 +824,6 @@ class GameActivity : ComponentActivity() {
         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
     }.getOrDefault("")
 
-    private fun touchTargetAgent(loader: String, versionId: String): File? {
-        if (loader != "Vanilla" || versionId != "1.8.9") return null
-        return runCatching {
-            val target = File(filesDir, "touch-agent/hcl-touch-agent.jar")
-            target.parentFile?.mkdirs()
-            assets.open("hcl-touch-agent.jar").use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            }
-            Log.i(TAG, "1.8.9 触控目标读取器已准备：${target.absolutePath}")
-            target
-        }.onFailure {
-            Log.w(TAG, "无法准备 1.8.9 触控目标读取器", it)
-        }.getOrNull()
-    }
-
     private fun abiFromNativeLibraryDir(path: String?): String? = when (File(path.orEmpty()).name) {
         "arm64" -> "arm64-v8a"
         "arm" -> "armeabi-v7a"
@@ -877,6 +866,9 @@ class GameActivity : ComponentActivity() {
         const val EXTRA_VERSION_ID = "hcl.version.id"
         const val EXTRA_INSTANCE_NAME = "hcl.instance.name"
         const val EXTRA_NICK = "hcl.account.nick"
+        const val EXTRA_UUID = "hcl.account.uuid"
+        const val EXTRA_ACCESS_TOKEN = "hcl.account.token"
+        const val EXTRA_XUID = "hcl.account.xuid"
         const val EXTRA_LOADER = "hcl.loader"
         const val EXTRA_LOADER_VERSION = "hcl.loader.version"
         const val EXTRA_DOWNLOAD_SOURCE = "hcl.download.source"

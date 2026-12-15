@@ -1,8 +1,12 @@
-# 正版登录（Microsoft OAuth）申请步骤
+# 正版登录（Microsoft OAuth）
 
-HCL 的启动内核已经包含 Minecraft 正版登录所需的 Microsoft 设备代码流程
-（`MicrosoftAuth`）。应用侧目前还没有启用，因为一个第三方 Minecraft Java 版启动器
-需要两样东西：
+HCL 的启动内核包含 Minecraft 正版登录所需的 Microsoft 设备代码流程
+（`MicrosoftAuth`）。HCL 当前已接入该流程：Entra 应用名为 `HaiCubeLauncher`，
+Client ID 为 `b9255dfc-01d9-45a9-8f57-d6d37d9aa58e`，目录（租户）ID 为
+`0524f079-ee78-4d2c-b3c3-21ffd42d5a24`，支持的账户类型为个人 Microsoft 账户；
+Minecraft Java Edition Game Service API 审批已经通过。Client ID 不是密码，可以公开。
+
+第三方 Minecraft Java 版启动器需要两样东西：
 
 1. 在 **Microsoft Entra ID** 注册自己的应用，获得 **Application (client) ID**；
 2. 向 **Minecraft / Mojang** 提交该 Client ID，加入 Java Edition Game Service API 的白名单。
@@ -21,8 +25,8 @@ HCL 的启动内核已经包含 Minecraft 正版登录所需的 Microsoft 设备
 3. 名称填写自己的启动器名称，例如 `HCL Launcher`。建议不要直接使用
    Mojang、Minecraft、Microsoft、Xbox 等官方名称作为应用名。
 4. 支持的账户类型选择 **仅个人 Microsoft 账户（Personal Microsoft accounts only）**。
-   Minecraft 正版账户是 Microsoft 消费者账户；HCL 内核也使用 `/consumers` 登录端点。
-5. 重定向 URI：HCL 目前使用**设备代码流程（Device Code Flow）**，登录由用户在浏览器输入
+   Minecraft 正版账户是 Microsoft 消费者账户；HCL 使用 `/consumers` 登录端点。
+5. 重定向 URI：HCL 使用**设备代码流程（Device Code Flow）**，登录由用户在浏览器输入
    代码完成，不需要重定向 URI。若门户或后续客户端要求填写，可选“移动和桌面应用”，
    并勾选 `https://login.microsoftonline.com/common/oauth2/nativeclient`。
 6. 点击注册。在应用“概述”页复制并保存 **应用程序（客户端）ID**；
@@ -60,15 +64,17 @@ Minecraft Java Edition 的新第三方应用需要经过官方 allow list 审核
 通过后会收到允许名单确认邮件；在没有通过前，正版登录若接入仍会在 Minecraft 登录阶段返回
 `Invalid app registration`。
 
-## 3. 让 HCL 接入
+## 3. HCL 中的配置与验证
 
-拿到审批通过的 **Application (client) ID** 后，把它提供给 HCL 的维护者即可（Client ID 是
-公开信息，不是密码）。届时需要：
+HCL 已在 [账号管理](../README.md) 中接入设备代码登录，客户端 ID 的默认值配置在
+`android/app/build.gradle.kts` 的 `MICROSOFT_CLIENT_ID`，也可以在构建时用
+`-PhclMicrosoftClientId=<id>` 覆盖。Microsoft 刷新令牌与 Minecraft 访问令牌保存在
+Android Keystore 加密的本地存储中，启动时自动检查并续期；启动参数使用正版账号的
+UUID、XUID 和 Minecraft 访问令牌，而不是离线身份。
 
-- 在 Android 构建中配置该 Client ID；
-- 把内核已有的设备代码流程接到“账号”界面；
-- 将正版账号会话用于启动参数，而不是离线 UUID；
-- 在真机上验证“登录 Microsoft → Xbox Live → XSTS → Minecraft 档案 → 启动”。
+登录后需要验证完整链路：“Microsoft 设备代码 → Xbox Live → XSTS → Minecraft 档案 → 启动”。
+设备代码流程需要应用的“允许公共客户端流”保持开启；HCL 2.0.9 的 Client ID 已验证能从
+`/consumers/oauth2/v2.0/devicecode` 取得设备代码。
 
 HCL 是独立应用，不能直接把其他启动器的 Client ID 当作自己的凭据发布。
 

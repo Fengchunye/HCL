@@ -99,6 +99,13 @@ data class BootstrapUiState(
     val error: String? = null,
 )
 
+data class MicrosoftLoginUiState(
+    val starting: Boolean = false,
+    val userCode: String? = null,
+    val verificationUri: String = "",
+    val error: String? = null,
+)
+
 fun initialBootstrapUiState(): BootstrapUiState = BootstrapUiState(
     tasks = listOf(
         BootstrapTaskState(

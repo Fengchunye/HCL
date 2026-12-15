@@ -115,7 +115,7 @@ fun InstancesScreen(
             ScreenHeading(
                 eyebrow = "HCL",
                 title = "实例管理",
-                subtitle = "本地实例与离线账号",
+                subtitle = "本地实例与账号",
                 trailing = {
                     IconButton(onClick = onOpenDownloads) {
                         Icon(Icons.Filled.Add, contentDescription = "去下载页新建实例")

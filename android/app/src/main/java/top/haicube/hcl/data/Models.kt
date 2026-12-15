@@ -39,6 +39,8 @@ data class GameAccount(
     val name: String,
     val uuid: String,
     val kind: AccountKind = AccountKind.OFFLINE,
+    /** Xbox user id for a Microsoft account; empty for offline accounts. */
+    val xuid: String = "",
     /**
      * File name inside the app's private `account-skins` directory (never a raw content URI),
      * or null when the account uses its default Steve/Alex face.

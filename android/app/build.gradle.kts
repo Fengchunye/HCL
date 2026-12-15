@@ -2,8 +2,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.provider.Property
-import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
@@ -18,6 +16,10 @@ val defaultServerUrl = providers.gradleProperty("hclDefaultServerUrl")
     .orElse("https://hcl.fengchunye.top")
     .get()
 
+val microsoftClientId = providers.gradleProperty("hclMicrosoftClientId")
+    .orElse("b9255dfc-01d9-45a9-8f57-d6d37d9aa58e")
+    .get()
+
 android {
     namespace = "top.haicube.hcl"
     compileSdk = 37
@@ -27,12 +29,17 @@ android {
         applicationId = "top.haicube.hcl"
         minSdk = 26
         targetSdk = 37
-        versionCode = 42
-        versionName = "2.0.8"
+        versionCode = 43
+        versionName = "2.0.9"
         buildConfigField(
             "String",
             "DEFAULT_SERVER_URL",
             "\"${defaultServerUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        buildConfigField(
+            "String",
+            "MICROSOFT_CLIENT_ID",
+            "\"${microsoftClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
     }
 
@@ -70,13 +77,10 @@ kotlin {
     }
 }
 
-/** A game-side JAR (Forge processor driver, vanilla target reader) packaged as an asset. */
-abstract class CopyJarAsset : DefaultTask() {
+/** The Forge/NeoForge patch-step driver that runs inside the game's Java machine. */
+abstract class CopyProcessorsJar : DefaultTask() {
     @get:InputFile
     abstract val jarFile: RegularFileProperty
-
-    @get:Input
-    abstract val assetName: Property<String>
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -85,24 +89,17 @@ abstract class CopyJarAsset : DefaultTask() {
     fun copy() {
         val directory = outputDir.get().asFile
         directory.mkdirs()
-        jarFile.get().asFile.copyTo(directory.resolve(assetName.get()), overwrite = true)
+        jarFile.get().asFile.copyTo(directory.resolve("millida-processors.jar"), overwrite = true)
     }
 }
 
-val copyProcessorsJar = tasks.register<CopyJarAsset>("copyProcessorsJar") {
+val copyProcessorsJar = tasks.register<CopyProcessorsJar>("copyProcessorsJar") {
     jarFile.set(project(":processors").tasks.named<Jar>("jar").flatMap { it.archiveFile })
-    assetName.set("millida-processors.jar")
-}
-
-val copyTouchAgentJar = tasks.register<CopyJarAsset>("copyTouchAgentJar") {
-    jarFile.set(project(":touchagent").tasks.named<Jar>("jar").flatMap { it.archiveFile })
-    assetName.set("hcl-touch-agent.jar")
 }
 
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(copyProcessorsJar, CopyJarAsset::outputDir)
-        variant.sources.assets?.addGeneratedSourceDirectory(copyTouchAgentJar, CopyJarAsset::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(copyProcessorsJar, CopyProcessorsJar::outputDir)
     }
 }
 
@@ -121,6 +118,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.work:work-runtime-ktx:2.11.2")
     implementation("androidx.datastore:datastore-preferences:1.2.1")
+    implementation("androidx.security:security-crypto:1.1.0")
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("io.coil-kt.coil3:coil-compose:3.6.3")

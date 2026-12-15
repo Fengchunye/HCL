@@ -13,6 +13,7 @@ import java.io.FileOutputStream
 import java.time.Instant
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import net.millida.launcher.core.support.ReportRedaction
 import top.haicube.hcl.BuildConfig
 
 /**
@@ -67,6 +68,27 @@ object DiagnosticExporter {
                 zip.closeEntry()
             }
 
+            /** Text logs leave the phone like a report: strip tokens, sessions and host user names first. */
+            fun redactedText(file: File): ByteArray? {
+                if (file.extension.lowercase() !in setOf("log", "txt", "json", "properties", "xml", "yml", "yaml")) {
+                    return null
+                }
+                return runCatching {
+                    ReportRedaction.redact(file.readText()).toByteArray(Charsets.UTF_8)
+                }.getOrNull()
+            }
+
+            fun putFile(file: File, entryName: String) {
+                val redacted = redactedText(file)
+                zip.putNextEntry(ZipEntry(entryName))
+                if (redacted != null) {
+                    zip.write(redacted)
+                } else {
+                    FileInputStream(file).use { input -> input.copyTo(zip) }
+                }
+                zip.closeEntry()
+            }
+
             val seen = HashSet<String>()
             instanceDirs.forEach { instanceDir ->
                 val logs = if (instanceDir.name == "logs") instanceDir else File(instanceDir, "logs")
@@ -84,9 +106,7 @@ object DiagnosticExporter {
                         included.add("$entryName (skipped: total limit reached)")
                         return@forEach
                     }
-                    zip.putNextEntry(ZipEntry(entryName))
-                    FileInputStream(file).use { input -> input.copyTo(zip) }
-                    zip.closeEntry()
+                    putFile(file, entryName)
                     totalBytes += file.length()
                     included.add(entryName)
                 }
@@ -105,9 +125,7 @@ object DiagnosticExporter {
                         included.add("$entryName (skipped: total limit reached)")
                         return@forEach
                     }
-                    zip.putNextEntry(ZipEntry(entryName))
-                    FileInputStream(file).use { input -> input.copyTo(zip) }
-                    zip.closeEntry()
+                    putFile(file, entryName)
                     totalBytes += file.length()
                     included.add(entryName)
                 }

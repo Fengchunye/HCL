@@ -30,6 +30,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import net.millida.launcher.core.account.DevicePoll
+import net.millida.launcher.core.account.GameSession
+import net.millida.launcher.core.account.MicrosoftAuth
+import net.millida.launcher.core.account.MicrosoftSignInRequired
+import net.millida.launcher.core.account.OfflineAuth
+import net.millida.launcher.core.account.SecretVault
 import net.millida.launcher.core.GameLayout
 import net.millida.launcher.core.http.DownloadSource
 import net.millida.launcher.core.http.Downloader
@@ -40,6 +46,7 @@ import top.haicube.hcl.data.AccountKind
 import top.haicube.hcl.data.AccountSkins
 import top.haicube.hcl.data.AppSettings
 import top.haicube.hcl.data.AvatarExportResult
+import top.haicube.hcl.data.EncryptedVault
 import top.haicube.hcl.data.GameAccount
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.HclApi
@@ -67,6 +74,7 @@ import top.haicube.hcl.ui.BootstrapTaskState
 import top.haicube.hcl.ui.BootstrapTaskStatus
 import top.haicube.hcl.ui.BootstrapUiState
 import top.haicube.hcl.ui.GameInstallState
+import top.haicube.hcl.ui.MicrosoftLoginUiState
 import top.haicube.hcl.ui.ModpackImportState
 import top.haicube.hcl.ui.StatusUiState
 import top.haicube.hcl.ui.UpdateUiState
@@ -80,6 +88,12 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
     private val store = LauncherStore(application)
     private val app: Application = application
+    private val secretVault: SecretVault by lazy { EncryptedVault(app) }
+    private val microsoftAuth: MicrosoftAuth by lazy {
+        MicrosoftAuth(Downloader.shared(), BuildConfig.MICROSOFT_CLIENT_ID)
+    }
+    private val microsoftRefreshLock = Mutex()
+    private var microsoftLoginJob: Job? = null
 
     val settings: StateFlow<AppSettings> = repository.settings.stateIn(
         viewModelScope,
@@ -105,6 +119,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     val modpackImport = MutableStateFlow<ModpackImportState?>(null)
     val contentRevision = MutableStateFlow(0)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val microsoftLogin = MutableStateFlow<MicrosoftLoginUiState?>(null)
 
     private val api = HclApi()
     private val contentManager = InstanceContentManager(app)
@@ -350,6 +365,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         const val STATUS_REFRESH_SECONDS = 30
+        private const val MS_REFRESH_MARGIN_MS = 60 * 60 * 1000L
     }
 
     /* ---------- settings ---------- */
@@ -424,6 +440,196 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         applyAccountState(accounts.value, id)
     }
 
+    /** Starts (or restarts) Microsoft's device-code sign-in and keeps polling until it settles. */
+    fun startMicrosoftLogin() {
+        microsoftLoginJob?.cancel()
+        microsoftLogin.value = MicrosoftLoginUiState(starting = true)
+        microsoftLoginJob = viewModelScope.launch {
+            try {
+                val prompt = microsoftAuth.startDeviceFlow()
+                microsoftLogin.value = MicrosoftLoginUiState(
+                    userCode = prompt.userCode,
+                    verificationUri = prompt.verificationUri,
+                )
+                val deadline = System.currentTimeMillis() + prompt.expiresInSec * 1000L
+                while (System.currentTimeMillis() < deadline) {
+                    delay(prompt.intervalSec.coerceAtLeast(3) * 1000L)
+                    when (val poll = microsoftAuth.poll(prompt.deviceCode)) {
+                        DevicePoll.Pending -> Unit
+                        is DevicePoll.Ready -> {
+                            val account = saveMicrosoftAccount(poll)
+                            microsoftLogin.value = null
+                            notifyUser("已登录微软账号：${account.name}")
+                            return@launch
+                        }
+                    }
+                }
+                microsoftLogin.value = MicrosoftLoginUiState(error = "Microsoft 登录代码已过期，请重试")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                microsoftLogin.value = MicrosoftLoginUiState(error = microsoftErrorText(error))
+            }
+        }
+    }
+
+    fun cancelMicrosoftLogin() {
+        microsoftLoginJob?.cancel()
+        microsoftLoginJob = null
+        microsoftLogin.value = null
+    }
+
+    private suspend fun saveMicrosoftAccount(ready: DevicePoll.Ready): GameAccount {
+        val session = ready.session
+        if (session.uuid.isBlank()) throw IOException("Microsoft 返回的账号资料缺少 UUID")
+        val existing = accounts.value.firstOrNull {
+            it.kind == AccountKind.MICROSOFT && it.uuid.equals(session.uuid, ignoreCase = true)
+        }
+        val account = existing?.copy(
+            name = session.nick.ifBlank { existing.name },
+            uuid = session.uuid,
+            xuid = session.xuid,
+        ) ?: GameAccount(
+            id = "microsoft:${session.uuid.lowercase()}",
+            name = session.nick,
+            uuid = session.uuid,
+            kind = AccountKind.MICROSOFT,
+            xuid = session.xuid,
+        )
+        storeMicrosoftTokens(account.id, ready)
+        val next = if (existing == null) {
+            accounts.value + account
+        } else {
+            accounts.value.map { if (it.id == account.id) account else it }
+        }
+        applyAccountState(next, account.id)
+        return account
+    }
+
+    private fun microsoftErrorText(error: Throwable): String {
+        val raw = error.message?.trim().orEmpty()
+        return when {
+            raw.contains("AADSTS70002", ignoreCase = true) ||
+                raw.contains("public client", ignoreCase = true) ->
+                "Azure 应用未开启公共客户端流。请在应用注册的“身份验证”中启用“允许公共客户端流”后重试。"
+            raw.contains("AADSTS50011", ignoreCase = true) ->
+                "Microsoft 返回了重定向 URI 错误，请检查应用注册。"
+            raw.contains("Invalid app registration", ignoreCase = true) ->
+                "Minecraft API 尚未放行这个应用 ID，请确认审批已通过。"
+            raw.contains("лицензии", ignoreCase = true) ->
+                "该 Microsoft 账号没有 Minecraft Java Edition 正版授权。"
+            raw.contains("Xbox Live", ignoreCase = true) ||
+                raw.contains("XSTS", ignoreCase = true) ->
+                "Xbox Live 登录失败：请确认账号可用、地区支持 Xbox Live 且网络正常。"
+            raw.contains("Minecraft", ignoreCase = true) ->
+                "Minecraft 登录失败：请确认账号拥有正版授权且应用已通过 API 审批。"
+            raw.contains("Сервер входа Microsoft", ignoreCase = true) ||
+                raw.contains("Microsoft не выдал", ignoreCase = true) ||
+                raw.contains("Microsoft не ответил", ignoreCase = true) ->
+                "Microsoft 登录服务暂时没有响应，请稍后重试。"
+            raw.isBlank() -> "Microsoft 登录失败，请稍后重试。"
+            else -> "Microsoft 登录失败：$raw"
+        }
+    }
+
+    private data class StoredMicrosoftTokens(
+        val access: String?,
+        val refresh: String?,
+        val expiresAt: Long,
+    )
+
+    private suspend fun readMicrosoftTokens(accountId: String): StoredMicrosoftTokens =
+        withContext(Dispatchers.IO) {
+            StoredMicrosoftTokens(
+                access = secretVault.read(msTokenKey(accountId)),
+                refresh = secretVault.read(msRefreshKey(accountId)),
+                expiresAt = secretVault.read(msExpiresKey(accountId))?.toLongOrNull() ?: 0L,
+            )
+        }
+
+    private suspend fun storeMicrosoftTokens(accountId: String, ready: DevicePoll.Ready) {
+        withContext(Dispatchers.IO) {
+            secretVault.write(msTokenKey(accountId), ready.session.accessToken)
+            secretVault.write(msRefreshKey(accountId), ready.refreshToken)
+            secretVault.write(
+                msExpiresKey(accountId),
+                (System.currentTimeMillis() + ready.expiresInSec * 1000L).toString(),
+            )
+        }
+    }
+
+    private suspend fun clearMicrosoftTokens(accountId: String) {
+        withContext(Dispatchers.IO) {
+            secretVault.remove(msTokenKey(accountId))
+            secretVault.remove(msRefreshKey(accountId))
+            secretVault.remove(msExpiresKey(accountId))
+        }
+    }
+
+    private fun microsoftTokenDue(expiresAt: Long): Boolean =
+        expiresAt <= 0L || System.currentTimeMillis() >= expiresAt - MS_REFRESH_MARGIN_MS
+
+    /**
+     * Reuses a still-valid Minecraft access token, renewing it through the stored
+     * Microsoft refresh token when it is due or rejected. The refresh is serialised
+     * because a refresh token can only be spent once.
+     */
+    private suspend fun microsoftSession(account: GameAccount): GameSession {
+        val stored = readMicrosoftTokens(account.id)
+        val storedAccess = stored.access
+        var rejected = false
+        if (!storedAccess.isNullOrEmpty() && !microsoftTokenDue(stored.expiresAt)) {
+            if (microsoftAuth.tokenAccepted(storedAccess) != false) {
+                return GameSession(account.name, account.uuid, storedAccess, account.xuid)
+            }
+            rejected = true
+        }
+        return microsoftRefreshLock.withLock {
+            val current = readMicrosoftTokens(account.id)
+            val currentAccess = current.access
+            if (!currentAccess.isNullOrEmpty() &&
+                currentAccess != storedAccess &&
+                !microsoftTokenDue(current.expiresAt)
+            ) {
+                return@withLock GameSession(account.name, account.uuid, currentAccess, account.xuid)
+            }
+            val refreshToken = current.refresh
+            if (refreshToken.isNullOrEmpty()) {
+                if (!currentAccess.isNullOrEmpty() && !rejected && System.currentTimeMillis() < current.expiresAt) {
+                    return@withLock GameSession(account.name, account.uuid, currentAccess, account.xuid)
+                }
+                throw IOException("微软登录已失效，请在账号管理中重新登录 Microsoft 账号")
+            }
+            val ready = try {
+                microsoftAuth.refresh(refreshToken)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (required: MicrosoftSignInRequired) {
+                clearMicrosoftTokens(account.id)
+                throw IOException("微软登录已失效，请在账号管理中重新登录 Microsoft 账号", required)
+            } catch (error: IOException) {
+                if (!currentAccess.isNullOrEmpty() && !rejected && System.currentTimeMillis() < current.expiresAt) {
+                    notifyUser("Microsoft 登录未能刷新，使用未过期的缓存继续启动")
+                    return@withLock GameSession(account.name, account.uuid, currentAccess, account.xuid)
+                }
+                throw IOException("Microsoft 登录刷新失败，请检查网络或重新登录", error)
+            }
+            storeMicrosoftTokens(account.id, ready)
+            GameSession(
+                nick = ready.session.nick,
+                uuid = ready.session.uuid,
+                accessToken = ready.session.accessToken,
+                xuid = ready.session.xuid,
+            )
+        }
+    }
+
+    private fun msTokenKey(accountId: String) = "$accountId:ms-token"
+
+    private fun msRefreshKey(accountId: String) = "$accountId:ms-refresh"
+
+    private fun msExpiresKey(accountId: String) = "$accountId:ms-expires"
+
     fun deleteAccount(id: String) {
         val current = accounts.value
         val index = current.indexOfFirst { it.id == id }
@@ -438,6 +644,13 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         applyAccountState(remaining, nextActiveId)
         // Imported skins live in app-private storage and belong to the account; drop them too.
         AccountSkins.deleteSkinFile(app, target.skinFile)
+        if (target.kind == AccountKind.MICROSOFT) {
+            runCatching {
+                secretVault.remove(msTokenKey(target.id))
+                secretVault.remove(msRefreshKey(target.id))
+                secretVault.remove(msExpiresKey(target.id))
+            }
+        }
         notifyUser("已删除账号：${target.name}")
     }
 
@@ -815,11 +1028,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     fun launchInstance(instance: GameInstance) {
         val player = account.value
         if (player == null) {
-            notifyUser("请先在首页添加离线账号，再启动游戏")
-            return
-        }
-        if (player.kind != AccountKind.OFFLINE) {
-            notifyUser("${player.kind.label}登录尚未接入，请先切换到离线账号再启动游戏")
+            notifyUser("请先在首页添加账号，再启动游戏")
             return
         }
         if (instance.loader !in setOf("Vanilla", "Fabric", "Forge", "NeoForge")) {
@@ -834,12 +1043,32 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             notifyUser("游戏核心尚未下载完成，请先点开实例，在实例设置中下载游戏核心")
             return
         }
+
+        when (player.kind) {
+            AccountKind.OFFLINE -> openGame(instance, OfflineAuth.session(player.name))
+            AccountKind.MICROSOFT -> viewModelScope.launch {
+                try {
+                    val session = microsoftSession(player)
+                    openGame(instance, session)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    notifyUser(error.message?.takeIf { it.isNotBlank() } ?: "微软登录已失效，请在账号管理中重新登录")
+                }
+            }
+        }
+    }
+
+    private fun openGame(instance: GameInstance, session: GameSession) {
         val directory = InstancePaths.ensure(app, instance)
         val intent = Intent(app, GameActivity::class.java).apply {
             putExtra(GameActivity.EXTRA_INSTANCE_DIR, directory.absolutePath)
             putExtra(GameActivity.EXTRA_VERSION_ID, instance.minecraftVersion)
             putExtra(GameActivity.EXTRA_INSTANCE_NAME, instance.name)
-            putExtra(GameActivity.EXTRA_NICK, player.name)
+            putExtra(GameActivity.EXTRA_NICK, session.nick)
+            putExtra(GameActivity.EXTRA_UUID, session.uuid)
+            putExtra(GameActivity.EXTRA_ACCESS_TOKEN, session.accessToken)
+            putExtra(GameActivity.EXTRA_XUID, session.xuid)
             putExtra(GameActivity.EXTRA_LOADER, instance.loader)
             putExtra(GameActivity.EXTRA_LOADER_VERSION, instance.loaderVersion)
             putExtra(GameActivity.EXTRA_DOWNLOAD_SOURCE, settings.value.downloadSource)

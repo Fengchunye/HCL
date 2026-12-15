@@ -188,7 +188,7 @@ class PackRuntime(
         val argv = arguments(spec, heapMb, windowWidth, windowHeight, bridgeJars, audioJars, headJars)
         note("запуск виртуальной машины, аргументов ${argv.size}")
         LoggerBridge.appendTitle("JVM Args")
-        argv.forEach { LoggerBridge.append(MillidaModToken.redact(it)) }
+        redactLaunchArguments(argv).forEach { LoggerBridge.append(it) }
 
         RuntimeBridge.guardSignals("before the virtual machine")
         if (!jvmStarted.compareAndSet(false, true)) throw IOException(SECOND_START)
@@ -700,6 +700,50 @@ internal fun isLauncherOwnedJvmArg(argument: String): Boolean =
         argument.startsWith("-XX:MaxMetaspaceSize") ||
         argument.startsWith("-XX:TieredStopAtLevel") ||
         (argument.startsWith("-Dmillida.") && !MillidaModToken.isArgument(argument))
+
+/**
+ * The game arguments carry the account access token, session and identifiers.
+ * Those lines stay in hcl-game.log, which is attached to diagnostic exports, so
+ * the logged copy must never contain the live values. The real argv is untouched.
+ */
+private val TOKEN_ARGUMENTS = setOf(
+    "--accesstoken",
+    "--access_token",
+    "--auth_access_token",
+    "--clienttoken",
+    "--client_token",
+    "--session",
+    "--auth_session",
+    "--uuid",
+    "--auth_uuid",
+    "--xuid",
+    "--auth_xuid",
+    "--username",
+)
+
+private fun redactLaunchArguments(argv: Array<String>): List<String> {
+    val redacted = ArrayList<String>(argv.size)
+    var maskNext = false
+    for (argument in argv) {
+        if (maskNext) {
+            redacted += "<redacted>"
+            maskNext = false
+            continue
+        }
+        val name = argument.substringBefore('=').lowercase()
+        if (name in TOKEN_ARGUMENTS) {
+            if (argument.contains('=')) {
+                redacted += name + "=<redacted>"
+            } else {
+                redacted += name
+                maskNext = true
+            }
+        } else {
+            redacted += MillidaModToken.redact(argument)
+        }
+    }
+    return redacted
+}
 
 /**
  * Debug builds only: a properties file in the build's folder switches parts of
