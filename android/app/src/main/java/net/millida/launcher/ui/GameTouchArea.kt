@@ -552,6 +552,7 @@ internal fun GameTouchArea(
                                     change.uptimeMillis - touch.startedAt,
                                     (position - touch.start).getDistance(),
                                     slop,
+                                    holdMs,
                                 ) && !touch.moved -> {
                                     val button = TapRouting.button(tapButton, TapTargetFile.current())
                                     buzz(HapticFeedbackConstants.KEYBOARD_TAP)

@@ -73,11 +73,14 @@ import net.millida.launcher.ui.MouseMoveMode
  *    slot beside Esc (MBE's ◢) and the mouse move-mode switch (MBE's ⊙ slot).
  *  - While the free cursor is active (lookMode == false, driven by the game's
  *    pointer grab), MBE's "游戏外" controls are shown: Shift and Ctrl stacked
- *    vertically along the left edge, Tab and F3 as small top-bar-style squares
- *    flush to the far-left edge, the mouse touchpad square (a real relative
- *    touchpad that moves the same cursor) and the left/right mouse buttons. The
+ *    vertically along the left edge as small square keys, the mouse touchpad square
+ *    (a real relative touchpad that moves the same cursor) and the left/right mouse
+ *    buttons. Tab and F3 are small square keys that stay visible in both modes. The
  *    cursor is drawn by GameTouchArea in both absolute (CLICK) and relative
- *    (SLIDE) mouse modes.
+ *    (SLIDE) mouse modes. Holding any right-hand action-cross button also forwards
+ *    finger drags to the camera, so it can be held while looking around. A screen
+ *    tap uses/places (tap on an entity attacks) and a long press attacks/breaks,
+ *    matching the Bedrock touch scheme.
  *  - The "布局" editor drags every control (top bar included) and persists the
  *    normalized positions in [TouchLayoutStore].
  *  - The left/right function panels are non-modal overlays like MBE's: there is
@@ -112,6 +115,9 @@ internal fun HclTouchControls(
     // instead of staying stuck while the panel is up. New touches work as usual.
     var holdEpoch by remember { mutableStateOf(0) }
     val cursorPadHooks = remember { CursorTouchpadHooks() }
+    val actionLookDrag: (Float, Float) -> Unit = remember(sink) {
+        { dx, dy -> sink.cursorDelta(dx, dy) }
+    }
 
     fun releaseSprint() {
         if (sprint.value) {
@@ -200,7 +206,7 @@ internal fun HclTouchControls(
                 lookMode = lookMode,
                 mouseMode = mouseMode,
                 sensitivity = 1f,
-                lookTap = HudKeys.MOUSE_LEFT,
+                lookTap = HudKeys.MOUSE_RIGHT,
                 holdDelay = 250,
                 guiScale = 0,
                 forceUnicode = false,
@@ -243,8 +249,8 @@ internal fun HclTouchControls(
                 val dpadSize = maxHeight * 0.5f
                 val itemSize = maxHeight * 0.073f
                 val cursorButtonSize = maxHeight * 0.160f
-                val cursorKeyWidth = maxHeight * 0.160f
-                val cursorKeyHeight = maxHeight * 0.100f
+                val cursorKeyWidth = topSize
+                val cursorKeyHeight = topSize
                 val cursorPadSize = maxHeight * 0.250f
                 val panelKeySize = (maxHeight * 0.105f).coerceIn(40.dp, 56.dp)
                 val barActive = !editMode
@@ -474,6 +480,57 @@ internal fun HclTouchControls(
                     },
                 )
 
+                // Tab and F3 are the persistent keyboard shortcuts from MBE's left panel:
+                // they stay visible in camera and cursor mode (and in both editor layers).
+                TouchSlot(
+                    item = TouchItem.CURSOR_TAB,
+                    position = pointOf(TouchItem.CURSOR_TAB),
+                    width = topSize,
+                    height = topSize,
+                    boundsWidth = maxWidth,
+                    boundsHeight = maxHeight,
+                    editMode = editMode,
+                    onDragBy = onDragBy,
+                    onDragEnd = onDragEnd,
+                ) {
+                    MbeHoldButton(
+                        text = "Tab",
+                        description = "Tab",
+                        modifier = Modifier.fillMaxSize(),
+                        interactive = !editMode,
+                        sink = sink,
+                        onFocusInput = onFocusInput,
+                        style = MbeTopStyle,
+                        fontSize = 11.sp,
+                        releaseKey = holdEpoch,
+                        keyCode = HudKeys.TAB,
+                    )
+                }
+                TouchSlot(
+                    item = TouchItem.CURSOR_F3,
+                    position = pointOf(TouchItem.CURSOR_F3),
+                    width = topSize,
+                    height = topSize,
+                    boundsWidth = maxWidth,
+                    boundsHeight = maxHeight,
+                    editMode = editMode,
+                    onDragBy = onDragBy,
+                    onDragEnd = onDragEnd,
+                ) {
+                    MbeHoldButton(
+                        text = "F3",
+                        description = "F3（调试屏幕）",
+                        modifier = Modifier.fillMaxSize(),
+                        interactive = !editMode,
+                        sink = sink,
+                        onFocusInput = onFocusInput,
+                        style = MbeTopStyle,
+                        fontSize = 11.sp,
+                        releaseKey = holdEpoch,
+                        keyCode = HudKeys.F3,
+                    )
+                }
+
                 // ---- MBE gameplay layer: shown while the game holds the pointer ----
                 if (showGameplay) {
                     // MBE "方向键": cross D-pad that replaced the joystick.
@@ -518,6 +575,7 @@ internal fun HclTouchControls(
                             interactive = !editMode,
                             sink = sink,
                             onFocusInput = onFocusInput,
+                            onLookDrag = actionLookDrag,
                             releaseKey = holdEpoch,
                             keyCode = HudKeys.SPACE,
                         )
@@ -540,6 +598,7 @@ internal fun HclTouchControls(
                             interactive = !editMode,
                             sink = sink,
                             onFocusInput = onFocusInput,
+                            onLookDrag = actionLookDrag,
                             releaseKey = holdEpoch,
                             mouseButton = GameSurfaceView.BUTTON_LEFT,
                         )
@@ -562,6 +621,7 @@ internal fun HclTouchControls(
                             interactive = !editMode,
                             sink = sink,
                             onFocusInput = onFocusInput,
+                            onLookDrag = actionLookDrag,
                             releaseKey = holdEpoch,
                             keyCode = HudKeys.SPACE,
                         )
@@ -584,6 +644,7 @@ internal fun HclTouchControls(
                             interactive = !editMode,
                             sink = sink,
                             onFocusInput = onFocusInput,
+                            onLookDrag = actionLookDrag,
                             releaseKey = holdEpoch,
                             mouseButton = GameSurfaceView.BUTTON_RIGHT,
                         )
@@ -606,6 +667,7 @@ internal fun HclTouchControls(
                             interactive = !editMode,
                             sink = sink,
                             onFocusInput = onFocusInput,
+                            onLookDrag = actionLookDrag,
                             releaseKey = holdEpoch,
                             keyCode = HudKeys.LEFT_SHIFT,
                         )
@@ -754,55 +816,6 @@ internal fun HclTouchControls(
                             fontSize = 12.sp,
                             releaseKey = holdEpoch,
                             keyCode = HudKeys.LEFT_CONTROL,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CURSOR_TAB,
-                        position = pointOf(TouchItem.CURSOR_TAB),
-                        width = topSize,
-                        height = topSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "Tab",
-                            description = "Tab",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            // Same small square chrome as the top-bar keys, flush left.
-                            style = MbeTopStyle,
-                            fontSize = 11.sp,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.TAB,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CURSOR_F3,
-                        position = pointOf(TouchItem.CURSOR_F3),
-                        width = topSize,
-                        height = topSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "F3",
-                            description = "F3（调试屏幕）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            style = MbeTopStyle,
-                            fontSize = 11.sp,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.F3,
                         )
                     }
                     TouchSlot(
@@ -1213,6 +1226,7 @@ private fun MbeHoldButton(
     modifier: Modifier,
     sink: GameInputSink,
     onFocusInput: () -> Unit,
+    onLookDrag: ((Float, Float) -> Unit)? = null,
     interactive: Boolean = true,
     style: MbeButtonStyle = MbeActionStyle,
     fontSize: TextUnit = 25.sp,
@@ -1221,6 +1235,7 @@ private fun MbeHoldButton(
     mouseButton: Int? = null,
 ) {
     var pressed by remember { mutableStateOf(false) }
+    val currentLookDrag by rememberUpdatedState(onLookDrag)
     val gesture = if (interactive) {
         // releaseKey is part of the key on purpose: bumping it (opening a function
         // panel) cancels a hold in progress, so its finally block sends the key-up.
@@ -1235,12 +1250,23 @@ private fun MbeHoldButton(
                 } else {
                     sink.mouseButton(mouseButton ?: GameSurfaceView.BUTTON_LEFT, true)
                 }
+                val slop = viewConfiguration.touchSlop
+                var draggingLook = false
                 try {
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
                         if (!change.pressed) break
+                        if (currentLookDrag != null) {
+                            if (!draggingLook && (change.position - down.position).getDistance() > slop) {
+                                draggingLook = true
+                            }
+                            if (draggingLook) {
+                                val delta = change.position - change.previousPosition
+                                if (delta != Offset.Zero) currentLookDrag?.invoke(delta.x, delta.y)
+                            }
+                        }
                     }
                 } finally {
                     pressed = false

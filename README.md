@@ -6,8 +6,8 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 正式版）**：[releases/HCL-2.0.5-android.apk](releases/HCL-2.0.5-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.5`（versionCode `39`）
+- **APK（2.0 正式版）**：[releases/HCL-2.0.6-android.apk](releases/HCL-2.0.6-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.6`（versionCode `40`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
@@ -24,7 +24,7 @@ HCL 基于 Millida Launcher 的开源 Android 启动内核，提供 Minecraft Ja
 - **账号**：账号管理页支持添加、切换、重命名、删除多个离线账号；游戏使用当前选中的离线账号启动。账号头像为无圆角的方形皮肤头像，从皮肤文件截取，支持内层和外层（帽子）双层皮肤；外层头发仅向外延伸半格并按轮廓保留透明镂空，背景可见；无自定义皮肤的离线账号可选择史蒂夫或艾利克斯默认脸，并支持从皮肤文件截取头像和导出裁剪后的头像。微软账号的数据结构和入口已预留，真实登录尚未接入。
 - **下载**：Mojang 版本清单、Fabric/Forge/NeoForge 加载器版本，以及 Modrinth 模组、材质、光影和整合包。搜索支持按游戏版本、加载器、分类与排序筛选；点击项目进入详情，按 Minecraft 版本折叠展示；点击版本后选择兼容实例或仅下载，整合包版本会自动下载并导入。
 - **下载源**：设置中可选“官方源”或“BMCLAPI 镜像”；镜像覆盖 Minecraft 版本清单、版本 JSON、客户端、依赖库、资源和 Fabric 元数据，失败时回退官方源。
-- **启动与触控**：支持运行时准备、游戏核心下载和缺失文件补齐；游戏内使用 MBE 风格的十字方向键、右侧动作十字格、键盘按钮、左右功能面板、自由光标/绝对/相对鼠标与自定义布局。游戏结束后直接返回 HCL 首页。
+- **启动与触控**：支持运行时准备、游戏核心下载和缺失文件补齐；游戏内使用 MBE 风格的十字方向键、右侧动作十字格、键盘按钮、左右功能面板、自由光标/绝对/相对鼠标与自定义布局。F3/Tab 常驻显示，Ctrl/Shift 使用方块键尺寸；右侧动作键按住时可直接拖动视角；屏幕短按放置/使用、长按破坏（对实体短按攻击）。游戏结束后直接返回 HCL 首页。
 - **更新**：自动检查更新频率可选每次打开、每天、每周或每月；安装包优先从 GitHub Releases 下载，连接或读取超时后自动回退到更新服务器；支持手动检查、SHA-256 校验和安装器，“更新说明”仅在检测到新版本后显示。
 - **状态**：服务器状态页展示在线状态、人数、延迟、版本和线路，支持单列/双列切换；列表由服务端热更新。
 - **诊断**：异常日志落盘在应用内部 `crash/`；游戏错误画面和设置页可导出日志压缩包。
@@ -54,7 +54,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.5`（versionCode `39`）。
+产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.6`（versionCode `40`）。
 
 注意：Windows 下项目路径包含非 ASCII 字符会导致 NDK/CMake 编译失败，构建引擎模块时请使用纯 ASCII 路径。
 
@@ -86,8 +86,8 @@ npm test
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.5-android.apk \
-  --version-code 39 --version-name 2.0.5 \
+  --apk releases/HCL-2.0.6-android.apk \
+  --version-code 40 --version-name 2.0.6 \
   --notes "更新内容"
 ```
 

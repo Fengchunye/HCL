@@ -1,15 +1,16 @@
 {
   "available": true,
-  "versionCode": 39,
-  "versionName": "2.0.5",
-  "title": "HCL 2.0.5",
-  "apkUrl": "/downloads/HCL-2.0.5-39.apk",
-  "sha256": "cd50404824b50799c3508c850e8f9c15b579047b12f655d88857ae45e3584cce",
-  "size": 21887482,
-  "publishedAt": "2026-12-15T17:40:44.127Z",
+  "versionCode": 40,
+  "versionName": "2.0.6",
+  "title": "HCL 2.0.6",
+  "apkUrl": "/downloads/HCL-2.0.6-40.apk",
+  "sha256": "45835edf2a5b5bdc21947341737124d9458d39b1b7dc491723fcfb2a58d1d1ba",
+  "size": 21888714,
+  "publishedAt": "2026-12-15T17:58:26.556Z",
   "minVersionCode": null,
   "notes": [
-    "头像外圈外层头发从向外扩 1 格缩小为半格：脸部占头像大部分，外层头发仍保留透明镂空并透出背景；头像缓存版本升级。"
+    "控件改进：Tab/F3 改为常驻显示；自由光标左侧 Ctrl/Shift 改为与 F3/Tab 相同的方块尺寸；右侧动作十字键按住时可直接拖动视角；屏幕短按放置/使用、长按破坏（对实体短按攻击）。",
+    "屏幕短按判定窗口与长按阈值对齐，避免按住时间略长时无响应。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.5/HCL-2.0.5-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.6/HCL-2.0.6-android.apk"
 }
