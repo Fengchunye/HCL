@@ -1,16 +1,16 @@
 {
   "available": true,
-  "versionCode": 35,
-  "versionName": "2.0.1",
-  "title": "HCL 2.0.1",
-  "apkUrl": "/downloads/HCL-2.0.1-35.apk",
-  "sha256": "1d023b6d40b445ee60a707568a977318f3baed2d70fa157763c18e59af1933e2",
-  "size": 21869238,
-  "publishedAt": "2026-12-15T16:22:29.569Z",
+  "versionCode": 36,
+  "versionName": "2.0.2",
+  "title": "HCL 2.0.2",
+  "apkUrl": "/downloads/HCL-2.0.2-36.apk",
+  "sha256": "d5dda621016feac343f0bca72367548dba3ba72fcb4317b1da844125489546b6",
+  "size": 21887874,
+  "publishedAt": "2026-12-15T16:37:13.111Z",
   "minVersionCode": null,
   "notes": [
-    "账号头像改为从皮肤获取：支持史蒂夫/艾利克斯默认脸、自定义皮肤文件截取头像，并合成头部外层（帽子/第二层）皮肤。",
-    "支持 64×64、64×32 与 128/256 高清倍数的 PNG 皮肤；账号皮肤对话框可切换默认史蒂夫/艾利克斯、恢复默认头像，并可导出 64×64 头像到下载目录。",
-    "旧账号数据自动兼容；皮肤文件保存在应用私有目录，删除账号会一并清理；首页账号栏与账号管理页都会实时刷新头像。"
+    "下载页去掉版本卡片上的“点击此版本直接安装”提示文字，以及 Modrinth 结果上方的说明文字。",
+    "Modrinth 搜索新增筛选器：可按相关度/下载量/最近更新/最新发布排序，填写 Minecraft 版本，选择 Fabric/Forge/NeoForge/Quilt 或 Iris/OptiFine 加载器，并从 Modrinth 动态分类中筛选。",
+    "已启用筛选数量会显示在“筛选”按钮上，可一键清除筛选；搜索、结果为空与重试都会沿用当前筛选条件。"
   ]
 }

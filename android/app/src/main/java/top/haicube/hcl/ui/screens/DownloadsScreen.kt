@@ -33,12 +33,14 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +70,7 @@ import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.LoaderVersion
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.ModrinthProject
+import top.haicube.hcl.data.ModrinthSearchFilters
 import top.haicube.hcl.ui.DownloadsUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
@@ -105,6 +108,7 @@ fun DownloadsScreen(
     var showSnapshots by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var showVersionPicker by rememberSaveable { mutableStateOf(false) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     val modrinthType = category.modrinthType
 
     LaunchedEffect(category) {
@@ -112,7 +116,10 @@ fun DownloadsScreen(
             category == DownloadCategory.GAME || category == DownloadCategory.LOADER -> {
                 viewModel.loadMinecraftVersions()
             }
-            modrinthType != null -> viewModel.searchModrinth(modrinthType, query)
+            modrinthType != null -> {
+                viewModel.loadModrinthCategories(modrinthType)
+                viewModel.searchModrinth(modrinthType, query)
+            }
         }
     }
     LaunchedEffect(category, downloads.versionsLoaded) {
@@ -135,6 +142,19 @@ fun DownloadsScreen(
             onOpenInstances = onOpenInstances,
         )
         return
+    }
+    if (showFilters && modrinthType != null) {
+        ModrinthFilterDialog(
+            projectType = modrinthType,
+            categoryLabel = category.label,
+            filters = downloads.searchFilters,
+            categories = downloads.searchCategories,
+            onDismiss = { showFilters = false },
+            onApply = { filters ->
+                showFilters = false
+                viewModel.searchModrinth(modrinthType, query, filters)
+            },
+        )
     }
 
     LazyColumn(
@@ -263,16 +283,47 @@ fun DownloadsScreen(
                     }
                 }
                 item {
-                    Text(
-                        text = if (category == DownloadCategory.MODPACK) {
-                            "内容来自 Modrinth · 点击项目进入详情页，选择版本后会自动下载并导入整合包；也支持从上方按钮选择本地 .mrpack 文件"
-                        } else {
-                            "内容来自 Modrinth · 点击项目进入详情页，点击版本直接选择要安装到的实例"
-                        },
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val activeFilterCount = listOf(
+                            downloads.searchFilters.gameVersion.isNotBlank(),
+                            downloads.searchFilters.loader.isNotBlank(),
+                            downloads.searchFilters.category.isNotBlank(),
+                            downloads.searchFilters.sort != "relevance",
+                        ).count { it }
+                        OutlinedButton(
+                            onClick = { showFilters = true },
+                            modifier = Modifier.height(42.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            shape = RoundedCornerShape(50),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (activeFilterCount > 0) "筛选（$activeFilterCount）" else "筛选")
+                        }
+                        if (activeFilterCount > 0) {
+                            Spacer(Modifier.width(4.dp))
+                            TextButton(
+                                onClick = {
+                                    viewModel.searchModrinth(
+                                        modrinthType,
+                                        query,
+                                        ModrinthSearchFilters(),
+                                    )
+                                },
+                            ) {
+                                Text("清除筛选")
+                            }
+                        }
+                    }
                 }
                 when {
                     downloads.searching -> {
@@ -288,7 +339,7 @@ fun DownloadsScreen(
                     }
                     downloads.searchResults.isEmpty() -> {
                         item {
-                            MessageCard("没有找到相关${category.label}，换个关键词试试。")
+                            MessageCard("没有找到相关${category.label}，换个关键词或调整筛选条件试试。")
                         }
                     }
                     else -> {

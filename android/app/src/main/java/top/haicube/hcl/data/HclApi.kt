@@ -192,11 +192,29 @@ class HclApi {
         gameWithFallback(primary, officialUrl) { downloadFile(it, destination, onProgress) }
     }
 
-    suspend fun searchModrinth(projectType: String, query: String): List<ModrinthProject> {
-        val facets = URLEncoder.encode("[[\"project_type:$projectType\"]]", "UTF-8")
+    suspend fun searchModrinth(
+        projectType: String,
+        query: String,
+        filters: ModrinthSearchFilters = ModrinthSearchFilters(),
+    ): List<ModrinthProject> {
+        val facetArray = JSONArray()
+        facetArray.put(JSONArray().put("project_type:$projectType"))
+        filters.gameVersion.trim().takeIf { it.isNotEmpty() }?.let {
+            facetArray.put(JSONArray().put("versions:$it"))
+        }
+        filters.loader.trim().takeIf { loader ->
+            loader.isNotEmpty() && loader in modrinthLoaders(projectType)
+        }?.let {
+            facetArray.put(JSONArray().put("categories:$it"))
+        }
+        filters.category.trim().takeIf { it.isNotEmpty() }?.let {
+            facetArray.put(JSONArray().put("categories:$it"))
+        }
+        val facets = URLEncoder.encode(facetArray.toString(), "UTF-8")
         val encodedQuery = URLEncoder.encode(query.trim(), "UTF-8")
+        val sort = filters.sort.takeIf { it in MODRINTH_SORTS } ?: "relevance"
         val text = fetchText(
-            "https://api.modrinth.com/v2/search?limit=20&index=relevance&query=$encodedQuery&facets=$facets",
+            "https://api.modrinth.com/v2/search?limit=20&index=$sort&query=$encodedQuery&facets=$facets",
         )
         return runCatching {
             val hits = JSONObject(text).optJSONArray("hits") ?: return@runCatching emptyList()
@@ -228,6 +246,39 @@ class HclApi {
         }.getOrElse {
             throw ApiException(0, "INVALID_RESPONSE", "Modrinth 搜索结果解析失败")
         }
+    }
+
+    suspend fun getModrinthCategories(projectType: String): List<String> {
+        modrinthCategoryCache[projectType]?.let { return it }
+        val text = fetchText("https://api.modrinth.com/v2/tag/category")
+        val categories = runCatching {
+            val array = JSONArray(text)
+            val names = LinkedHashSet<String>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                if (item.optString("project_type") != projectType) continue
+                val name = item.optString("name")
+                if (name.isNotBlank()) names.add(name)
+            }
+            names.toList()
+        }.getOrElse {
+            throw ApiException(0, "INVALID_RESPONSE", "Modrinth 分类列表解析失败")
+        }
+        modrinthCategoryCache[projectType] = categories
+        return categories
+    }
+
+    private fun modrinthLoaders(projectType: String): Set<String> = when (projectType) {
+        "mod", "modpack" -> setOf("fabric", "forge", "neoforge", "quilt")
+        "shader" -> setOf("iris", "optifine")
+        else -> emptySet()
+    }
+
+    private val modrinthCategoryCache =
+        java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    companion object {
+        private val MODRINTH_SORTS = setOf("relevance", "downloads", "updated", "newest", "follows")
     }
 
     suspend fun latestModrinthFile(

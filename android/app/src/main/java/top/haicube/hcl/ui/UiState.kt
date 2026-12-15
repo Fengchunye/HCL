@@ -4,6 +4,7 @@ import top.haicube.hcl.data.AndroidRelease
 import top.haicube.hcl.data.LoaderVersion
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.ModrinthProject
+import top.haicube.hcl.data.ModrinthSearchFilters
 import top.haicube.hcl.data.ModrinthVersion
 import top.haicube.hcl.data.StatusSnapshot
 
@@ -38,6 +39,8 @@ data class DownloadsUiState(
     val searchError: String? = null,
     val searchedType: String = "",
     val searchedQuery: String = "",
+    val searchFilters: ModrinthSearchFilters = ModrinthSearchFilters(),
+    val searchCategories: List<String> = emptyList(),
     val detailProject: ModrinthProject? = null,
     val detailVersions: List<ModrinthVersion> = emptyList(),
     val detailLoading: Boolean = false,

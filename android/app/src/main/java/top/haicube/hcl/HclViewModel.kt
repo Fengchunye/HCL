@@ -54,6 +54,7 @@ import top.haicube.hcl.data.ModpackInstaller
 import top.haicube.hcl.data.ModpackReader
 import top.haicube.hcl.data.ModrinthInstallRules
 import top.haicube.hcl.data.ModrinthProject
+import top.haicube.hcl.data.ModrinthSearchFilters
 import top.haicube.hcl.data.ModrinthVersion
 import top.haicube.hcl.data.SettingsRepository
 import top.haicube.hcl.data.SkinVariant
@@ -112,6 +113,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     private var initialUpdateCheckStarted = false
     private var modrinthSearchGeneration = 0
     private var modrinthDetailGeneration = 0
+    private var modrinthCategoriesGeneration = 0
     private var loaderGeneration = 0
     private var installJob: Job? = null
     private val installQueue = ArrayDeque<GameInstance>()
@@ -1016,18 +1018,36 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun searchModrinth(projectType: String, query: String) {
+    fun searchModrinth(
+        projectType: String,
+        query: String,
+        filters: ModrinthSearchFilters? = null,
+    ) {
         val generation = ++modrinthSearchGeneration
+        val requestedFilters = filters ?: downloads.value.searchFilters
+        val sourceFilters = if (
+            downloads.value.searchedType.isNotEmpty() &&
+            downloads.value.searchedType != projectType
+        ) {
+            requestedFilters.copy(category = "")
+        } else {
+            requestedFilters
+        }
+        val selectedFilters = normalizeModrinthFilters(
+            projectType,
+            sourceFilters,
+        )
         downloads.value = downloads.value.copy(
             searching = true,
             searchError = null,
             searchedType = projectType,
             searchedQuery = query,
+            searchFilters = selectedFilters,
             searchResults = emptyList(),
         )
         viewModelScope.launch {
             try {
-                val results = api.searchModrinth(projectType, query)
+                val results = api.searchModrinth(projectType, query, selectedFilters)
                 if (generation != modrinthSearchGeneration) return@launch
                 downloads.value = downloads.value.copy(
                     searching = false,
@@ -1044,6 +1064,40 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+    }
+
+    fun loadModrinthCategories(projectType: String) {
+        val generation = ++modrinthCategoriesGeneration
+        downloads.update { it.copy(searchCategories = emptyList()) }
+        viewModelScope.launch {
+            try {
+                val categories = api.getModrinthCategories(projectType)
+                if (generation != modrinthCategoriesGeneration) return@launch
+                downloads.update { it.copy(searchCategories = categories) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Filters remain usable without the optional category tag list.
+            }
+        }
+    }
+
+    private fun normalizeModrinthFilters(
+        projectType: String,
+        filters: ModrinthSearchFilters,
+    ): ModrinthSearchFilters {
+        val allowedLoaders = when (projectType) {
+            "mod", "modpack" -> setOf("fabric", "forge", "neoforge", "quilt")
+            "shader" -> setOf("iris", "optifine")
+            else -> emptySet()
+        }
+        val allowedSorts = setOf("relevance", "downloads", "updated", "newest", "follows")
+        return filters.copy(
+            gameVersion = filters.gameVersion.trim(),
+            loader = filters.loader.trim().takeIf { it in allowedLoaders } ?: "",
+            category = filters.category.trim(),
+            sort = filters.sort.takeIf { it in allowedSorts } ?: "relevance",
+        )
     }
 
     fun openModrinthProject(project: ModrinthProject) {

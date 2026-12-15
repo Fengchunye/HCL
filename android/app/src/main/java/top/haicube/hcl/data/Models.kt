@@ -120,6 +120,13 @@ data class ModrinthVersion(
     val file: ModrinthFile?,
 )
 
+data class ModrinthSearchFilters(
+    val gameVersion: String = "",
+    val loader: String = "",
+    val category: String = "",
+    val sort: String = "relevance",
+)
+
 data class LoaderVersion(
     val loader: String,
     val gameVersion: String,

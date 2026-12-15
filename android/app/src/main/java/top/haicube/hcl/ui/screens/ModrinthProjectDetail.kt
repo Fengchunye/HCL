@@ -432,7 +432,7 @@ private fun ModrinthVersionCard(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-        } else {
+        } else if (version.file == null || project.projectType == "modpack") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -440,8 +440,7 @@ private fun ModrinthVersionCard(
                 Text(
                     text = when {
                         version.file == null -> "没有可下载的文件"
-                        project.projectType == "modpack" -> "点击此版本导入整合包"
-                        else -> "点击此版本直接安装"
+                        else -> "点击此版本导入整合包"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (version.file == null) {
