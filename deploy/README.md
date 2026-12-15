@@ -77,8 +77,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.21-android.apk \
-  --version-code 27 --version-name 2.0.0-alpha.21 \
+  --apk releases/HCL-2.0.0-alpha.22-android.apk \
+  --version-code 28 --version-name 2.0.0-alpha.22 \
   --notes "更新说明"
 ```
 
@@ -92,7 +92,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.21-27.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.22-28.apk
 ```
 
 注意：

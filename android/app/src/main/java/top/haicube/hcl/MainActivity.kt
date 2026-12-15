@@ -37,7 +37,11 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !darkTheme
                 controller.isAppearanceLightNavigationBars = !darkTheme
             }
-            HclTheme(darkTheme = darkTheme, accentId = settings.accent) {
+            HclTheme(
+                darkTheme = darkTheme,
+                accentId = settings.accent,
+                pureBlack = settings.pureBlack,
+            ) {
                 HclApp(viewModel)
             }
         }

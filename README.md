@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.21-android.apk](releases/HCL-2.0.0-alpha.21-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.21`（versionCode `27`）
+- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.22-android.apk](releases/HCL-2.0.0-alpha.22-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.22`（versionCode `28`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.21）
+## 当前状态（2.0.0-alpha.22）
 
 HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-alpha.16 完成了完整的身份迁移：Android 包名与 namespace 改为 `top.haicube.hcl`，应用源码包、类名、偏好设置、资源与 HUD 组件统一为 HCL；GitHub 仓库改为 `Fengchunye/HCL`，更新服务迁至 `https://hcl.fengchunye.top`，加载器缓存标记改为 `.hcl-loader-profile.txt`，发布产物统一命名为 `HCL-...`。由于包名变化，本版本不能覆盖升级旧 HCM（`top.haicube.hcm`）；旧版设置、实例数据和加载器缓存不会迁移，需要在 HCL 中重新配置。
 
@@ -25,7 +25,9 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 
 2.0.0-alpha.21 根据新导出的真机日志定位并修复了 Android 17 上 HUD 出现约 1 秒后静默退出的问题：日志末尾是 `Pointer tag for ... was truncated`。嵌入式桌面 JVM 会改写 native 指针的高位，而 Android 11+ 的 tagged native heap（以及新硬件上的 MTE）会在释放时发现标签丢失并终止进程。应用现在关闭了 `allowNativeHeapPointerTagging` 和 `memtagMode`（与 Millida/Zalith 上游配置一致），不再触发该检查。
 
-上一轮完成了游戏世界内触摸控制验收：Forge 1.18.2 在模拟器测试构建中进入扁平测试世界，游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证；具体玩家数据记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）与 SDL3（26.3+）尚未接入，**arm64 真机验收、世界内跳跃/蹲下/攻击/使用按钮与文本输入（软键盘）仍待完成**。
+2.0.0-alpha.22 将游戏内触控层改为 FCL 的 MBE 主游戏键位（摇杆、跳跃/潜行/疾跑/攻击/使用、背包/副手/丢弃、Esc；保留 HCL 的视角/光标切换），新增“纯黑主题”开关（深色主题下页面背景使用 OLED 纯黑 `#000000`），并在启动内核中接入 SDL3 窗口层，开始支持 Minecraft 26.3+ 版本（实验，仍待真机验收）。Java 8 旧版继续暂不支持。
+
+此前在模拟器测试构建中验证了 Forge 1.18.2 的世界内触摸控制：游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证，具体记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）与 SDL3 版本（Minecraft 26.3+）；Java 8 旧版（1.16.5 及更早）仍待接入，**arm64 真机验收、MBE 布局动作按钮与文本输入（软键盘）仍待完成**。
 
 **已完成**
 
@@ -33,6 +35,7 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 - Android 为四页：**首页（实例管理 + 顶部账号信息）**、**下载**、**状态**、**设置**。
 - 服务器状态：恢复旧的服务器状态页，展示原版服、哈比列车小游戏服和小游戏合集服的在线状态、玩家数、延迟、版本、线路和网页地图入口。数据来自 Node 服务的 `/api/status`，状态页每 30 秒刷新一次。服务器列表默认从服务端 `data/status-servers.json` 读取，支持热更新，详见下方服务端章节。
 - 离线账号：本机保存玩家名和离线 UUID，首页顶部展示账号；微软正版登录入口已预留，等待配置并审批 Azure OAuth Client ID，申请步骤见 [docs/microsoft-login.md](docs/microsoft-login.md)。
+- 个性化：设置页新增“纯黑主题”开关；开启后在深色主题下把页面背景改为 OLED 纯黑 `#000000`，卡片仍保留深色材质以维持层次。
 - 本地实例管理：从 Mojang 版本列表选择版本创建实例，实例信息持久化到本机；每个实例会在应用外部文件目录建立 `instances/<id>/`，包含 `mods`、`resourcepacks`、`shaderpacks`、`saves`、`config`。
 - 创建实例后自动开始下载游戏核心：原版下载版本 JSON、客户端 JAR、按 Linux 规则筛选的 Mojang 依赖库、资源索引与资源对象到实例目录；Fabric 额外下载对应的 Fabric loader profile JSON 与加载器依赖库；Forge/NeoForge 先下载原版基础文件，加载器安装包与处理器仍在首次启动时处理。下载过程中显示阶段与进度，实例卡片的按钮在完成前显示“下载游戏核心”，完成后变为“启动”。
 - 首次进入且尚未准备运行时，先显示清单式准备页面，逐项下载并显示进度：运行时清单、GLFW 桥接与默认渲染器、Java 21 运行时、Java 25 运行时；游戏客户端、资源文件和加载器仍按实例下载。
@@ -52,18 +55,19 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
   - 新增 `:game` 进程的 `GameActivity`，原版、Fabric、Forge 与 NeoForge 实例点击“启动”后会补齐游戏文件、生成离线启动参数并打开游戏画面；JRE、桥接和渲染器由首次运行准备页面预装，游戏文件则由创建实例时的自动下载预装；
   - 启动改用运行时包的 ready-made 窗口层：移植 Millida 的 `PackRuntime`、`PackInputSink` 及其 JNI 桥接类，通过 VMLauncher 启动 JVM、由运行时包绘制 EGL 窗口；之前的 `GameRunner` 自有 Java 17 桥接层在 Minecraft 1.18.2 上会因为 `GLFWVidMode.Buffer` 的 LWJGL API 版本不一致而失败；
   - 为 JVM 补上 `java.library.path`，让运行时包的 GLFW 桥接可以通过 `System.loadLibrary` 找到 `libpojavexec`；
-  - 初版触摸控制：移植 `GameTouchArea` 处理手势/菜单指针/触屏攻击；HCL 叠加层提供虚拟摇杆、动作按钮、Esc、光标/视角切换和可见光标；JVM 首帧后自动 arm 输入队列，并在窗口尺寸变化时重新同步；系统返回键改为向游戏发送 Esc；
-  - 游玩时可通过游戏真正的鼠标抓取状态自动切换光标/视角模式；也可用左上角按钮手动切换。游戏世界内摇杆/按键的完整验收尚未完成；
+  - 触摸控制：移植 `GameTouchArea` 处理手势/菜单指针/触屏攻击；HCL 叠加层按 FCL 的 MBE 主游戏键位布局，提供左下方块摇杆、跳跃（Space）/潜行（Shift）/疾跑（Left Ctrl 锁存）/攻击（左键）/使用（右键）、底栏背包（E）/切换副手（F）/丢弃（Q）、左上角 Esc，以及右上角视角/光标切换图标和可见光标。MBE 的辅助面板、聊天与命令界面未复制。JVM 首帧后自动 arm 输入队列，并在窗口尺寸变化时重新同步；系统返回键改为向游戏发送 Esc；
+  - 游玩时可通过游戏真正的鼠标抓取状态自动切换光标/视角模式；也可用右上角的眼睛/光标图标手动切换。游戏世界内摇杆/按键的完整验收尚未完成；
   - Fabric 实例启动时通过 Millida `MetaLoaderInstaller` 安装 Fabric profile（版本 ID 形如 `1.18.2-fabric-0.20.1`）和加载器依赖，再走同一套启动流程；
-  - Forge/NeoForge 实例启动时使用 `ForgeFamilyInstaller` 下载加载器安装包、依赖库并运行处理器；处理器驱动（`:processors` Gradle 模块）作为 APK 资源打包，由独立的 `:installer` 前台服务进程执行，完成后 `GameActivity` 安装 Forge profile 并用 `ForgeLaunch` 启动。该路径要求 Java 17+，且继续拒绝 SDL3 版本；Forge 1.16.5 及更早的旧加载器暂不支持；
+  - Forge/NeoForge 实例启动时使用 `ForgeFamilyInstaller` 下载加载器安装包、依赖库并运行处理器；处理器驱动（`:processors` Gradle 模块）作为 APK 资源打包，由独立的 `:installer` 前台服务进程执行，完成后 `GameActivity` 安装 Forge profile 并用 `ForgeLaunch` 启动。该路径要求 Java 17+；Forge 1.16.5 及更早的旧加载器暂不支持；
+  - 接入 SDL3 窗口层：当版本要求 SDL 窗口时，`GameActivity` 通过运行时清单下载 SDL3 组件，把 `InstalledSdl` 传给 `PackRuntime`；新增 Millida 的 `SdlHost`/`SdlInputSink` 和 `org.libsdl.app` Java 胶水；HUD、游戏表面和返回键共用一个委托输入层，在 SDL3 与 GLFW 之间切换。SDL 原生库同样在 Android 17 的 `System.load` 前设为只读；Minecraft 26.3+ 实例可尝试启动（实验，待真机验收）；
   - Forge/NeoForge 成功安装后把 profile 版本写入实例目录的 `.hcl-loader-profile.txt`；下次启动若 profile 可解析且所有处理器生成的依赖文件仍在，则跳过加载器安装并直接启动游戏，否则重新安装加载器；
   - 启动游戏时屏幕中心只显示转圈，不再显示左侧状态文字；出错时才显示原因和日志路径，并提供“分享日志”按钮，将实例日志与诊断信息打包为 zip 交给系统分享面板；设置页也提供“导出诊断日志”。退出游戏 Activity 时结束游戏进程，避免同一进程再次创建 JVM；游戏运行中系统返回键发送 Esc，不直接结束游戏；
   - JRE、桥接、渲染器等运行时文件改存应用**内部存储**（`files/engine`）并由实例共享：Android 链接器不允许从 `/storage/emulated/0/Android/data/...` 加载这些原生库；
   - 为兼容 Android 17 的只读动态库加载要求，`PackRuntime` 在调用 `System.load()` 前会将下载的运行时原生库设为只读并确认不可写，避免 `Attempt to load writable file`；
   - 应用进程在 AndroidManifest 中设置 `android:allowNativeHeapPointerTagging="false"` 和 `android:memtagMode="off"`，与 Millida/Zalith 上游一致；嵌入式 JVM 会改写 native 指针高位，关闭 tagged heap pointer / MTE 后避免 Android 以 `Pointer tag ... was truncated` 直接终止游戏进程；
   - ABI 判断使用应用实际加载的 ABI（`nativeLibraryDir`），而不是 `SUPPORTED_ABIS` 的首项；在带 ARM 转译的 x86_64 模拟器上也能正确识别纯 arm64 包；
-  - Java 8 旧版会明确提示暂不支持，需继续验证现成窗口层在 Java 8 下的窗口/JRE 行为；
-  - 当前仍为实验功能：首次运行会一次性准备运行时，创建实例会下载对应版本的游戏核心，需占用较多存储和流量；初版触摸控制尚未在真机上验收；
+  - Java 8 旧版仍会明确提示暂不支持，需继续验证现成窗口层在 Java 8 下的窗口/JRE 行为；
+  - 当前仍为实验功能：首次运行会一次性准备运行时，创建实例会下载对应版本的游戏核心，需占用较多存储和流量；MBE 风格触摸控制与新接入的 SDL3 路径尚未在真机上验收；
   - 模拟器验收记录：在 Android 15 x86_64 模拟器（应用以 arm64 + `libndk_translation` 运行）上，Minecraft 1.18.2 + Fabric 0.20.1 已在测试构建中加载资源并进入标题画面。测试构建还需要仅用于 ARM 转译环境的 JVM 参数（`-XX:-UseBlockZeroing`、`-XX:-UseCompressedOops`）、跳过 `FORK` 进程创建方式，以及把 arm64 的 `libz.so` 和启动器环境变量送入转译进程的辅助补丁；这些没有提交到正式源码，真实 arm64 设备上不需要也不应依赖它们。
   - 触摸控制验收记录（同一测试构建）：在标题画面通过触摸光标点击 Singleplayer 进入 Create New World；左上角按钮可在光标/视角模式间切换，视角模式下显示虚拟摇杆和动作键；HUD 的 Esc 与系统返回键可返回标题画面；点击世界创建后已启动“Preparing for world creation”，但受 ARM 转译环境速度限制，本轮未等待世界完整生成/进入。
   - 世界内触摸验收记录（同一测试构建，alpha.14 工作）：为缩短测试时间，使用宿主 Minecraft 1.18.2 服务器预先生成的扁平测试世界，并在 Forge 1.18.2 实例上预置已安装的加载器 profile 标记后用测试构建启动。进入世界后，游戏抓取鼠标，HUD 左上方按钮自动变为“光标”（即当前为视角模式），虚拟摇杆和动作键出现；未手动切换模式。长按摇杆前进并横滑屏幕改变视角后，玩家数据保存为 `Pos=[-5.5,-60,13.968270118330127]`、`Rotation=[19.35000228881836,0]`，相对世界出生点 `[0,-60,0]` 移动约 15 格；按 HUD Esc 后游戏暂停，HUD 自动切回光标模式并显示鼠标指针。世界内跳跃/蹲下/攻击/使用按钮、软键盘输入和真机手感尚未逐项验收。
@@ -74,9 +78,9 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 
 - 在 arm64 真机上验收 Java 17+ 原版、Fabric、Forge 与 NeoForge 的完整启动流程；alpha.18 修复原生库只读加载后，Android 17 真机日志已能越过 System.load 并出现 HUD，但后续静默退出改由 alpha.21 的指针标记修复处理，仍需确认能进入标题画面/游戏内。
 - 在 Android 17 真机上复测 HUD 后静默退出的修复（alpha.21）：已根据 `hcl-game.log` 中的 `Pointer tag ... was truncated` 关闭 native heap pointer tagging 与 MTE，待真机确认。
-- 在真实 arm64 上继续验收触摸控制；世界内跳跃/蹲下/攻击/使用按钮、软键盘输入与按键布局/自定义仍待完善。
+- 在真实 arm64 上继续验收 MBE 风格触摸控制；世界内跳跃/蹲下/攻击/使用按钮、软键盘输入与自定义仍待完善。
 - 验证 Forge 的二次启动缓存复用、处理器产物缺失时的重装路径，以及 NeoForge/Forge 在真实 arm64 上的首次安装与处理器执行。
-- SDL3 窗口层（Minecraft 26.3+）与 Java 8 旧版的原生窗口/JRE 验证。
+- 在 Android 17 真机上验收新接入的 SDL3 版本（Minecraft 26.3+）以及 Java 8 旧版的原生窗口/JRE 行为；Java 8 暂未放行。
 - 把运行时组件下载源从 Millida 上游清单改为 HCL 自建/明确授权的镜像。
 - Microsoft OAuth 登录（需要先完成 Azure 应用注册与 Minecraft 的 App ID 白名单审批；申请步骤与限制见 [docs/microsoft-login.md](docs/microsoft-login.md)）。
 
@@ -99,7 +103,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.21`（versionCode 27）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.22`（versionCode 28）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -173,8 +177,8 @@ curl http://127.0.0.1:8787/api/status
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.21-android.apk \
-  --version-code 27 --version-name 2.0.0-alpha.21 \
+  --apk releases/HCL-2.0.0-alpha.22-android.apk \
+  --version-code 28 --version-name 2.0.0-alpha.22 \
   --notes "更新内容"
 ```
 
@@ -206,6 +210,8 @@ tests/                   Node 测试
 - 图片加载：[Coil 3](https://coil-kt.github.io/coil/)（Apache-2.0），用于显示 Modrinth 项目图标。
 - 加载器图标：Fabric 图标来自 [FabricMC/fabric-loader](https://github.com/FabricMC/fabric-loader) 与 fabricmc.net；Forge 图标来自 [files.minecraftforge.net](https://files.minecraftforge.net/)；NeoForge 图标来自 [neoforged/.github art](https://github.com/neoforged/.github/tree/main/art)，© NeoForged team，由 Ridanisaurus 创作，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。图标仅用于标识对应加载器。
 - 草方块图标：取自 [Plain Craft Launcher 2](https://github.com/Meloong-Git/PCL) 的 `Images/Blocks/Grass.png`（© PCL 开发者，按 [PCL 存储库合理使用指南](https://github.com/Meloong-Git/PCL/blob/main/LICENCE) 署名）。HCL 与 PCL 无隶属关系；该图标仅用于标识游戏版本。
+- 游戏内按键布局：复刻 FCL 的 MBE 主游戏键位（作者：不想取名的阿peng），布局数据来自 [FCL-Team/FCL-Controllers](https://github.com/FCL-Team/FCL-Controllers) 的 `a90a5e03` 控制器（版本 1.9.6，1.9.6 对应 versionCode 24）。HCL 的 Compose 触控层为重新实现，未复制 MBE 的辅助面板、聊天与命令界面。
+- SDL3 Java 胶水：`org.libsdl.app` 下的 SDLActivity/SDLAudioManager/SDLControllerManager/SDLInputConnection/HIDDeviceManager 类，版权归 Sam Lantinga 与 SDL 贡献者所有，zlib 许可；经 Millida Launcher 的 Android 适配移植。https://github.com/libsdl-org/SDL
 - 启动内核：[Millida Launcher](https://github.com/millida/launcher-mobile) 的 `core`/`runtime`（GPL-3.0-only），以及移植到 `net.millida.launcher` 的现成窗口层代码、`GameTouchArea` 和桥接包装（`CallbackBridge`、`ZLBridge`、`VMLauncher` 等，沿用其 ZalithLauncher2 / PojavLauncher 血统）；其运行时组件同时包含 [ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2) 等上游的渲染/JRE 组件，详情见 [docs/upstream/millida/THIRD-PARTY.md](docs/upstream/millida/THIRD-PARTY.md)。
 
 Minecraft 是其各自权利人的商标，本项目为非官方粉丝作品。

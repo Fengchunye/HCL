@@ -115,7 +115,7 @@ private fun lightScheme(accent: AccentSpec) = lightColorScheme(
     surfaceDim = Color(0xFFD7E0EE),
 )
 
-private fun darkScheme(accent: AccentSpec) = darkColorScheme(
+private fun darkScheme(accent: AccentSpec, pureBlack: Boolean = false) = darkColorScheme(
     primary = mix(accent.color, Color.White, 0.51f),
     onPrimary = mix(accent.color, Color.Black, 0.78f),
     primaryContainer = mix(accent.color, Color.Black, 0.48f),
@@ -152,16 +152,21 @@ private fun darkScheme(accent: AccentSpec) = darkColorScheme(
     surfaceContainerHighest = Color(0xFF25364B),
     surfaceBright = Color(0xFF2E3E54),
     surfaceDim = Color(0xFF09121E),
-)
+).let { scheme ->
+    // OLED users often want the page to stop emitting light entirely; cards
+    // keep their material surfaces so hierarchy stays readable.
+    if (pureBlack) scheme.copy(background = Color.Black) else scheme
+}
 
 @Composable
 fun HclTheme(
     darkTheme: Boolean,
     accentId: String,
+    pureBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val accent = accentSpec(accentId)
-    val scheme = if (darkTheme) darkScheme(accent) else lightScheme(accent)
+    val scheme = if (darkTheme) darkScheme(accent, pureBlack) else lightScheme(accent)
     val extra = extrasFor(accent, darkTheme)
     CompositionLocalProvider(LocalHclExtraColors provides extra) {
         MaterialTheme(

@@ -25,6 +25,7 @@ data class AppSettings(
     val updateNotifications: Boolean = false,
     val bootstrapCompleted: Boolean = false,
     val statusTwoColumns: Boolean = false,
+    val pureBlack: Boolean = false,
 )
 
 val HCL_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
@@ -59,6 +60,7 @@ class SettingsRepository(private val context: Context) {
         val updateNotifications = booleanPreferencesKey("update_notifications")
         val bootstrapCompleted = booleanPreferencesKey("bootstrap_completed")
         val statusTwoColumns = booleanPreferencesKey("status_two_columns")
+        val pureBlack = booleanPreferencesKey("pure_black")
     }
 
     val settings: Flow<AppSettings> = context.hclDataStore.data
@@ -92,6 +94,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setStatusTwoColumns(value: Boolean) {
         context.hclDataStore.edit { it[Keys.statusTwoColumns] = value }
     }
+
+    suspend fun setPureBlack(value: Boolean) {
+        context.hclDataStore.edit { it[Keys.pureBlack] = value }
+    }
 }
 
 internal fun mapSettings(prefs: Preferences): AppSettings {
@@ -106,5 +112,6 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         updateNotifications = prefs[keys.updateNotifications] ?: false,
         bootstrapCompleted = prefs[keys.bootstrapCompleted] ?: false,
         statusTwoColumns = prefs[keys.statusTwoColumns] ?: false,
+        pureBlack = prefs[keys.pureBlack] ?: false,
     )
 }

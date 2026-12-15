@@ -1,17 +1,17 @@
 {
   "available": true,
-  "versionCode": 27,
-  "versionName": "2.0.0-alpha.21",
-  "title": "HCL 2.0.0-alpha.21",
-  "apkUrl": "/downloads/HCL-2.0.0-alpha.21-27.apk",
-  "sha256": "1b538646c66a3a132412df69c4647d996d86297ce498bc87d4698ff813a63ffa",
-  "size": 21646094,
-  "publishedAt": "2026-12-15T10:42:55.269Z",
+  "versionCode": 28,
+  "versionName": "2.0.0-alpha.22",
+  "title": "HCL 2.0.0-alpha.22",
+  "apkUrl": "/downloads/HCL-2.0.0-alpha.22-28.apk",
+  "sha256": "2e184758469ab77ddf5f0713029c53fc24f99815f4810592af1657e71d46103a",
+  "size": 21664086,
+  "publishedAt": "2026-12-15T11:26:42.540Z",
   "minVersionCode": null,
   "notes": [
-    "修复 Android 11–17 真机上游戏出现 HUD 约 1 秒后静默退出：真机日志末尾为 Pointer tag for ... was truncated。嵌入式 JVM 会改写 native 指针高位，Android 的 tagged heap/MTE 随后直接终止进程。",
-    "按 Millida/Zalith 上游配置，在 AndroidManifest 关闭 allowNativeHeapPointerTagging 并设置 memtagMode=off。",
-    "沿用 alpha.20：状态页图标切换单列/双列、实例图标去底、PCL 草方块图标、服务端状态热更新。",
-    "该修复针对真机特有的 tagged pointer 检查，模拟器无法复现；请在 Android 17 真机更新后重新启动游戏验证。"
+    "游戏内触控层换成 FCL MBE 主游戏键位：方块摇杆、跳跃/潜行/疾跑/攻击/使用、背包/副手/丢弃、Esc；HCL 的视角/光标切换改到右上角图标。",
+    "设置 → 外观新增“纯黑主题”开关：深色主题下页面背景改为 OLED 纯黑 #000000。",
+    "启动内核接入 SDL3 窗口层，支持 Minecraft 26.3+ 启动路径（实验，仍需真机验收）；Java 8 旧版仍暂不支持。",
+    "MBE 的辅助面板、聊天与命令界面未复制；补上 MBE 与 SDL3 的致谢说明。"
   ]
 }

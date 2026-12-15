@@ -341,6 +341,10 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setStatusTwoColumns(value) }
     }
 
+    fun setPureBlack(value: Boolean) {
+        viewModelScope.launch { repository.setPureBlack(value) }
+    }
+
     /* ---------- account ---------- */
 
     fun setOfflineAccount(name: String): Boolean {

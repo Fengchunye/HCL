@@ -23,6 +23,11 @@ Third-party components and data sources currently used:
   attribution under the PCL repository fair-use guidelines; HCL is not
   affiliated with PCL.
   https://github.com/Meloong-Git/PCL/blob/main/LICENCE
+- In-game touch control layout based on FCL's MBE controller, authored by
+  不想取名的阿peng, layout id a90a5e03, version 1.9.6 (versionCode 24).
+  Source: https://github.com/FCL-Team/FCL-Controllers
+  HCL's Compose touch layer is a reimplementation and does not include MBE's
+  auxiliary panels, chat or command interfaces.
 - NeoForge version metadata via the official NeoForged Maven repository and
   the BMCLAPI mirror.
 - Millida Launcher for Android, copyright (C) Millida Launcher contributors,
@@ -30,13 +35,20 @@ Third-party components and data sources currently used:
   (`net.millida.launcher.core` / `net.millida.launcher.runtime`).
   https://github.com/millida/launcher-mobile
   The application module also contains ported non-UI window-layer code
-  (`net.millida.launcher.PackRuntime`, `PackInputSink`, `TapTargetFile`,
-  `GameGuards`, `ForgeProcessors`, `net.millida.launcher.ui.GameTouchArea`),
+  (`net.millida.launcher.PackRuntime`, `PackInputSink`, `SdlHost`,
+  `SdlInputSink`, `TapTargetFile`, `GameGuards`, `ForgeProcessors`,
+  `net.millida.launcher.ui.GameTouchArea`), the SDL3 Java glue classes
+  (`org.libsdl.app.SDLActivity`, `SDLAudioManager`, `SDLControllerManager`,
+  `SDLInputConnection`, `HIDDeviceManager`) from Millida's Android adaptation,
+  and
   the Forge/NeoForge processor driver (`engine/processors`), and the JNI bridge wrappers (`ZLBridge`, `LoggerBridge`,
   `ZLNativeInvoker`, `VMLauncher`, `org.lwjgl.glfw.CallbackBridge`) needed by
   that layer.
   Upstream notices, runtime component sources and trademark notes are copied
   under docs/upstream/millida/.
+- SDL3 and its Java glue classes are copyright (C) Sam Lantinga and SDL
+  contributors, licensed under the zlib license.
+  https://github.com/libsdl-org/SDL
 
 Further upstream projects referenced by the launcher engine:
 - ZalithLauncher2, Copyright (C) 2025-2026 MovTery and contributors, GPL-3.0.

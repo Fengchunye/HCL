@@ -519,7 +519,7 @@ fun DownloadsScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "当前安装是放入实例目录；启动内核与加载器安装仍在后续阶段接入。",
+                        text = "当前安装会写入所选实例目录；游戏核心与加载器安装会在启动实例时补齐。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

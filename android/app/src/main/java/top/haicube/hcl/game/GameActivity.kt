@@ -42,6 +42,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.millida.launcher.AndroidProcessorRunner
 import net.millida.launcher.PackInputSink
 import net.millida.launcher.PackRuntime
+import net.millida.launcher.SdlHost
+import net.millida.launcher.SdlInputSink
 import net.millida.launcher.core.GameLayout
 import net.millida.launcher.core.account.GameSession
 import net.millida.launcher.core.account.OfflineAuth
@@ -58,11 +60,13 @@ import net.millida.launcher.core.loader.ForgeInstallStep
 import net.millida.launcher.core.loader.ForgeLaunch
 import net.millida.launcher.core.mojang.ResolvedVersion
 import net.millida.launcher.core.mojang.VersionResolver
+import net.millida.launcher.core.runtime.InstalledSdl
 import net.millida.launcher.core.runtime.InstalledRuntime
 import net.millida.launcher.core.runtime.JavaRequirement
 import net.millida.launcher.core.runtime.PhoneJvmArgs
 import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
+import net.millida.launcher.runtime.GameInputSink
 import net.millida.launcher.runtime.GameKeepAliveService
 import net.millida.launcher.runtime.GameSurfaceView
 import org.lwjgl.glfw.CallbackBridge
@@ -94,10 +98,32 @@ class GameActivity : ComponentActivity() {
     private var packRuntime: PackRuntime? = null
     private var packPrepared = false
     @Volatile
+    private var sdlWindow = false
+    @Volatile
     private var gameRunning = false
     private var inputSyncJob: Job? = null
     private var activeInstanceDir: String? = null
     private var lastFailureMessage: String? = null
+
+    /**
+     * The surface, the HUD and the back button are built before the version
+     * is known, so they keep this one sink: it forwards to SDL3 for a version
+     * that opens its window through SDL and to the ready-made GLFW layer
+     * otherwise.
+     */
+    private val inputSink: GameInputSink = object : GameInputSink {
+        private fun target(): GameInputSink = if (sdlWindow) SdlInputSink else PackInputSink
+
+        override fun key(code: Int, scancode: Int, pressed: Boolean) = target().key(code, scancode, pressed)
+        override fun repeat(code: Int, scancode: Int) = target().repeat(code, scancode)
+        override fun char(codePoint: Int) = target().char(codePoint)
+        override fun mouseButton(button: Int, pressed: Boolean) = target().mouseButton(button, pressed)
+        override fun cursorPosition(x: Float, y: Float) = target().cursorPosition(x, y)
+        override fun cursorDelta(x: Float, y: Float) = target().cursorDelta(x, y)
+        override fun scroll(horizontal: Double, vertical: Double) = target().scroll(horizontal, vertical)
+        override fun screenSize(width: Int, height: Int) = target().screenSize(width, height)
+        override fun focus(focused: Boolean) = target().focus(focused)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -105,10 +131,11 @@ class GameActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
+        SdlHost.attachActivity(this)
 
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         surfaceView = GameSurfaceView(this)
-        surfaceView.sink = PackInputSink
+        surfaceView.sink = inputSink
         surfaceView.onSurfaceReady = { surface, width, height ->
             runtimeSurface = surface
             runtimeWidth = width
@@ -145,12 +172,13 @@ class GameActivity : ComponentActivity() {
         )
         controlsView.setContent {
             HclTouchControls(
-                sink = PackInputSink,
+                sink = inputSink,
                 grabbed = grabbed,
                 onFocusInput = ::focusGameInput,
             )
         }
         CallbackBridge.setGrabListener { grabbing -> grabbed.value = grabbing }
+        SdlHost.onRelativeMouse { grabbing -> grabbed.value = grabbing }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (gameRunning) {
@@ -377,6 +405,17 @@ class GameActivity : ComponentActivity() {
                 ) { transfer -> reportTransfer("下载运行时组件", transfer) }
             }
 
+            // Minecraft 26.3 and later open the window through SDL3. The
+            // component brings the SDL library and the matching LWJGL build;
+            // the ready-made window layer uses it instead of its GLFW path.
+            val sdl: InstalledSdl? = if (resolved.sdlWindow) {
+                postStatus("准备 SDL3 组件…")
+                runtimeInstaller.installSdl { transfer -> reportTransfer("下载 SDL3 组件", transfer) }
+            } else {
+                null
+            }
+            sdlWindow = sdl != null
+
             postStatus("生成启动参数…")
             val heapMb = heapSizeMb()
             val session = GameSession(
@@ -421,7 +460,7 @@ class GameActivity : ComponentActivity() {
             // classes: it uses the launcher's own Java-17 GLFW bridge, whose
             // data classes do not match the version the game was compiled
             // against (NoSuchMethodError in GLFWVidMode.Buffer).
-            val pack = PackRuntime(applicationContext, gameRuntime, logFile)
+            val pack = PackRuntime(applicationContext, gameRuntime, logFile, sdl)
             packRuntime = pack
             postStatus("准备窗口层…")
             pack.prepare(instanceDir, windowWidth, windowHeight)
@@ -509,20 +548,12 @@ class GameActivity : ComponentActivity() {
     }
 
     private fun versionSupported(version: ResolvedVersion, versionId: String): Boolean {
-        if (version.sdlWindow) {
-            showError(
-                "Minecraft $versionId 需要 SDL3 窗口层。\n" +
-                    "当前接入的是 GLFW 路径，SDL3 版本（Minecraft 26.3 及以后）暂不能启动；" +
-                    "请先用 1.21.11 或更早的版本测试。",
-            )
-            return false
-        }
         if (version.javaMajor <= 8) {
             showError(
                 "Minecraft $versionId 需要 Java 8。\n" +
                     "HCL 当前只先放行 Java 17+ 的实例（原版、Fabric、Forge 与 NeoForge）；Java 8 旧版" +
                     "（一般为 1.16.5 及更早）在现成窗口层上的兼容性还未验证。\n" +
-                    "请先用 Minecraft 1.17–1.21.11 的实例测试。",
+                    "请先用 Java 17+ 的实例测试（GLFW 与 SDL3 版本均已接入）。",
             )
             return false
         }
@@ -552,7 +583,8 @@ class GameActivity : ComponentActivity() {
     /**
      * The game only starts reading the queued input after its window exists. The
      * ready-made layer's own sync loop arms the queue and repeats the window size
-     * around the first frame, because the exact moment differs per version.
+     * around the first frame, because the exact moment differs per version. On
+     * the SDL3 path the surface carries the size and only the focus is repeated.
      */
     private fun startInputSync() {
         inputSyncJob?.cancel()
@@ -571,21 +603,32 @@ class GameActivity : ComponentActivity() {
         }
     }
 
-    private fun frameDrawn(): Boolean =
+    private fun frameDrawn(): Boolean = if (sdlWindow) {
+        // The GLFW frame counter is not driven on the SDL3 path; there the
+        // window half reports when the game first asked for its surface.
+        SdlHost.windowShown(SDL_FIRST_FRAME_MS)
+    } else {
         runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0) > 0
+    }
 
     private fun focusGameInput() {
         if (!packPrepared || runtimeWidth <= 0 || runtimeHeight <= 0) return
+        if (sdlWindow) {
+            // SDL gets the surface size with the surface itself and has no
+            // input queue to arm; only the focus state has to be repeated.
+            inputSink.focus(true)
+            return
+        }
         runCatching { PackInputSink.arm() }
         PackInputSink.windowSize(runtimeWidth, runtimeHeight) { error ->
             Log.w(TAG, "window size not delivered: ${error.message}")
         }
-        surfaceView.sink.focus(true)
+        inputSink.focus(true)
     }
 
     private fun tapKey(code: Int) {
-        PackInputSink.key(code, code, true)
-        PackInputSink.key(code, code, false)
+        inputSink.key(code, code, true)
+        inputSink.key(code, code, false)
     }
 
     private fun reportTransfer(label: String, progress: TransferProgress) {
@@ -704,6 +747,8 @@ class GameActivity : ComponentActivity() {
     override fun onDestroy() {
         scope.cancel()
         runCatching { CallbackBridge.setGrabListener(null) }
+        SdlHost.onRelativeMouse(null)
+        SdlHost.detachActivity(this)
         val leaving = isFinishing
         if (leaving) {
             GameKeepAliveService.stop(applicationContext)
@@ -718,6 +763,7 @@ class GameActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "HCL-Game"
+        private const val SDL_FIRST_FRAME_MS = 1_500L
         private val SIZE_SYNC_STEPS = listOf(
             1_200L, 1_800L, 3_000L, 4_000L, 6_000L,
             8_000L, 12_000L, 15_000L, 20_000L, 30_000L, 40_000L,
