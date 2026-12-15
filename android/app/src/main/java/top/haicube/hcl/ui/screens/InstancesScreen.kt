@@ -64,6 +64,7 @@ fun InstancesScreen(
     instances: List<GameInstance>,
     install: GameInstallState?,
     onOpenDownloads: () -> Unit,
+    onImportModpack: () -> Unit,
 ) {
     var showAccountDialog by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<GameInstance?>(null) }
@@ -127,6 +128,9 @@ fun InstancesScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                TextButton(onClick = onImportModpack) {
+                    Text("导入整合包")
+                }
                 TextButton(onClick = onOpenDownloads) {
                     Text("选择版本")
                 }
@@ -167,7 +171,7 @@ fun InstancesScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "前往下载页选择 Minecraft 版本，即可创建本地实例。",
+                                text = "前往下载页选择 Minecraft 版本，或导入整合包，即可创建本地实例。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -208,7 +212,7 @@ fun InstancesScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "原版、Fabric、Forge 与 NeoForge 实例的“启动”已接入引擎：支持 arm64 环境、Java 17+ 的 GLFW 版本与 SDL3 版本（Minecraft 26.3+，实验）；Forge/NeoForge 首次启动会安装加载器并运行处理器，之后复用已安装的加载器配置。触摸控制已换成 MBE 风格布局（摇杆、动作键、背包/副手/丢弃与视角切换），仍需在真实设备上继续验证。Java 8 旧版（1.16.5 及更早）仍在后续阶段接入。",
+                    text = "原版、Fabric、Forge 与 NeoForge 实例的“启动”已接入引擎：支持 arm64 环境、Java 17+ 的 GLFW 版本与 SDL3 版本（Minecraft 26.3+，实验）；Forge/NeoForge 首次启动会安装加载器并运行处理器，之后复用已安装的加载器配置。触摸控制已换成 MBE 风格布局（摇杆、动作键、背包/副手/丢弃与视角切换），仍需在真实设备上继续验证。下载页可按安装目标直接安装模组、材质与光影；支持导入 Modrinth .mrpack 整合包。Java 8 旧版（1.16.5 及更早）仍在后续阶段接入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

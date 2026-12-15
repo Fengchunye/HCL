@@ -44,6 +44,14 @@ data class DownloadsUiState(
     val loaderVersions: List<LoaderVersion> = emptyList(),
     val loadingLoaders: Boolean = false,
     val loaderError: String? = null,
+    val installTargetInstanceId: String? = null,
+)
+
+data class ModpackImportState(
+    val fileName: String,
+    val stage: String,
+    val current: Int = 0,
+    val total: Int = 0,
 )
 
 data class GameInstallState(

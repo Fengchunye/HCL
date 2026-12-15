@@ -229,7 +229,7 @@ private fun AppearanceCard(
         Spacer(Modifier.height(10.dp))
         ToggleRow(
             title = "纯黑主题",
-            subtitle = "OLED 优化：深色主题下背景使用纯黑 #000000",
+            subtitle = "OLED 优化：深色主题下页面与卡片使用纯黑 #000000",
             checked = settings.pureBlack,
             onCheckedChange = viewModel::setPureBlack,
         )
@@ -481,7 +481,7 @@ private fun AboutCard(
             }
         }
         Text(
-            text = "Minecraft Java 版启动器：实例管理、离线账号、资源下载与开源启动内核。Java 17+ 的原版、Fabric、Forge 与 NeoForge 实例可在 arm64 环境试用启动（实验，GLFW 1.17–1.21.11 与 SDL3 26.3+；Forge/NeoForge 首次启动安装加载器，之后复用）；触摸控制已换成 MBE 风格布局；Java 8 旧版仍在接入中。",
+            text = "Minecraft Java 版启动器：实例管理、离线账号、资源下载与开源启动内核。Java 17+ 的原版、Fabric、Forge 与 NeoForge 实例可在 arm64 环境试用启动（实验，GLFW 1.17–1.21.11 与 SDL3 26.3+；Forge/NeoForge 首次启动安装加载器，之后复用）；支持 Modrinth .mrpack 整合包导入，下载页可指定安装实例；触摸控制已换成 MBE 风格布局；Java 8 旧版仍在接入中。",
             modifier = Modifier.padding(top = 14.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

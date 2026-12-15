@@ -3,8 +3,10 @@ package top.haicube.hcl
 import android.app.Application
 import android.content.ContentValues
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.OpenableColumns
 import android.provider.MediaStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,6 +42,8 @@ import top.haicube.hcl.data.InstancePaths
 import top.haicube.hcl.data.LauncherStore
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.MinecraftCoreInstaller
+import top.haicube.hcl.data.ModpackInstaller
+import top.haicube.hcl.data.ModpackReader
 import top.haicube.hcl.data.ModrinthInstallRules
 import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.data.OfflineAccount
@@ -52,6 +56,7 @@ import top.haicube.hcl.ui.BootstrapTaskState
 import top.haicube.hcl.ui.BootstrapTaskStatus
 import top.haicube.hcl.ui.BootstrapUiState
 import top.haicube.hcl.ui.GameInstallState
+import top.haicube.hcl.ui.ModpackImportState
 import top.haicube.hcl.ui.StatusUiState
 import top.haicube.hcl.ui.UpdateUiState
 import top.haicube.hcl.ui.initialBootstrapUiState
@@ -78,6 +83,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     val status = MutableStateFlow(StatusUiState())
     val bootstrap = MutableStateFlow(initialBootstrapUiState())
     val install = MutableStateFlow<GameInstallState?>(null)
+    val modpackImport = MutableStateFlow<ModpackImportState?>(null)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
     private val api = HclApi()
@@ -365,19 +371,29 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         loader: String = "Vanilla",
         loaderVersion: String = "",
     ): GameInstance {
+        val instance = addInstance(version, loader, loaderVersion)
+        enqueueInstall(instance, announce = false)
+        notifyUser("已创建实例并开始下载游戏核心：${instance.name}")
+        return instance
+    }
+
+    private fun addInstance(
+        version: MinecraftVersion,
+        loader: String,
+        loaderVersion: String,
+        preferredName: String? = null,
+    ): GameInstance {
         val existingNames = instances.value.map { it.name }.toSet()
-        var name = if (loader == "Vanilla") {
+        val defaultName = if (loader == "Vanilla") {
             version.id
         } else {
             "${version.id}-$loader"
         }
+        val baseName = preferredName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
+        var name = baseName
         var suffix = 2
         while (name in existingNames) {
-            name = if (loader == "Vanilla") {
-                "${version.id} (${suffix++})"
-            } else {
-                "${version.id}-$loader (${suffix++})"
-            }
+            name = "$baseName (${suffix++})"
         }
         val instance = GameInstance(
             id = UUID.randomUUID().toString(),
@@ -391,8 +407,6 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         instances.value = next
         store.saveInstances(next)
         runCatching { InstancePaths.ensure(app, instance) }
-        enqueueInstall(instance, announce = false)
-        notifyUser("已创建实例并开始下载游戏核心：${instance.name}")
         return instance
     }
 
@@ -417,8 +431,102 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         val next = instances.value.filterNot { it.id == id }
         instances.value = next
         store.saveInstances(next)
+        if (downloads.value.installTargetInstanceId == id) {
+            downloads.value = downloads.value.copy(installTargetInstanceId = null)
+        }
         runCatching { InstancePaths.directory(app, target).deleteRecursively() }
         notifyUser("已删除实例：${target.name}")
+    }
+
+    private fun discardInstance(instance: GameInstance) {
+        installQueue.removeAll { it.id == instance.id }
+        val next = instances.value.filterNot { it.id == instance.id }
+        if (next.size != instances.value.size) {
+            instances.value = next
+            store.saveInstances(next)
+        }
+        if (downloads.value.installTargetInstanceId == instance.id) {
+            downloads.value = downloads.value.copy(installTargetInstanceId = null)
+        }
+        runCatching { InstancePaths.directory(app, instance).deleteRecursively() }
+    }
+
+    fun importModpack(uri: Uri) {
+        if (modpackImport.value != null) {
+            notifyUser("已有整合包正在导入，请稍候")
+            return
+        }
+        val fileName = displayName(uri)
+        modpackImport.value = ModpackImportState(
+            fileName = fileName,
+            stage = "读取整合包…",
+        )
+        viewModelScope.launch {
+            var file: File? = null
+            var instance: GameInstance? = null
+            try {
+                val packageFile = File(app.cacheDir, "modpack-${UUID.randomUUID()}.mrpack")
+                file = packageFile
+                withContext(Dispatchers.IO) {
+                    val input = app.contentResolver.openInputStream(uri)
+                        ?: throw IOException("无法读取所选文件")
+                    input.use { source ->
+                        packageFile.outputStream().use { destination -> source.copyTo(destination) }
+                    }
+                }
+                val pack = withContext(Dispatchers.IO) { ModpackReader.read(packageFile) }
+                modpackImport.value = modpackImport.value?.copy(stage = "准备导入 ${pack.name}…")
+
+                val version = MinecraftVersion(
+                    id = pack.minecraftVersion,
+                    type = "release",
+                    releaseTime = "",
+                    url = "",
+                )
+                instance = addInstance(
+                    version = version,
+                    loader = pack.loader,
+                    loaderVersion = pack.loaderVersion,
+                    preferredName = pack.name,
+                )
+                val root = InstancePaths.ensure(app, instance)
+                ModpackInstaller(api, packageFile).install(pack, root) { stage, current, total ->
+                    modpackImport.value = modpackImport.value?.copy(
+                        stage = stage,
+                        current = current,
+                        total = total,
+                    )
+                }
+                enqueueInstall(instance, announce = false)
+                notifyUser("已导入整合包：${instance.name}，正在下载游戏核心")
+            } catch (error: CancellationException) {
+                instance?.let { discardInstance(it) }
+                throw error
+            } catch (error: Exception) {
+                instance?.let { discardInstance(it) }
+                notifyUser("导入整合包失败：${error.message ?: "未知错误"}")
+            } finally {
+                file?.delete()
+                modpackImport.value = null
+            }
+        }
+    }
+
+    private fun displayName(uri: Uri): String {
+        val queried = runCatching {
+            app.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+        return queried?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+            ?: "整合包"
     }
 
     fun launchInstance(instance: GameInstance) {
@@ -528,6 +636,11 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         }
         instances.value = next
         store.saveInstances(next)
+    }
+
+    fun selectInstallTarget(instanceId: String?) {
+        if (instanceId != null && instances.value.none { it.id == instanceId }) return
+        downloads.value = downloads.value.copy(installTargetInstanceId = instanceId)
     }
 
     /* ---------- downloads ---------- */

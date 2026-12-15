@@ -1,6 +1,6 @@
 {
   "name": "hcl",
-  "version": "2.0.0-alpha.22",
+  "version": "2.0.0-alpha.23",
   "private": true,
   "description": "HCL — 海立方 Minecraft 社的 Android Minecraft Java 版启动器",
   "type": "module",

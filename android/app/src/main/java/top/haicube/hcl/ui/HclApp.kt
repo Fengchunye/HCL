@@ -1,5 +1,7 @@
 package top.haicube.hcl.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,8 +90,14 @@ private fun HclAppContent(viewModel: HclViewModel) {
     val status by viewModel.status.collectAsStateWithLifecycle()
     val bootstrap by viewModel.bootstrap.collectAsStateWithLifecycle()
     val install by viewModel.install.collectAsStateWithLifecycle()
+    val modpackImport by viewModel.modpackImport.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(HclTab.INSTANCES) }
+    val modpackPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.importModpack(uri)
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { message ->
@@ -120,12 +128,14 @@ private fun HclAppContent(viewModel: HclViewModel) {
                             instances = instances,
                             install = install,
                             onOpenDownloads = { currentTab = HclTab.DOWNLOADS },
+                            onImportModpack = { modpackPicker.launch(arrayOf("*/*")) },
                         )
                         HclTab.DOWNLOADS -> DownloadsScreen(
                             viewModel = viewModel,
                             downloads = downloads,
                             instances = instances,
                             onOpenInstances = { currentTab = HclTab.INSTANCES },
+                            onImportModpack = { modpackPicker.launch(arrayOf("*/*")) },
                         )
                         HclTab.STATUS -> StatusScreen(
                             viewModel = viewModel,
@@ -158,7 +168,62 @@ private fun HclAppContent(viewModel: HclViewModel) {
         if (update.dialogVisible && settings.bootstrapCompleted) {
             UpdateDialog(viewModel, update)
         }
+        modpackImport?.let { state ->
+            ModpackImportDialog(state)
+        }
     }
+}
+
+@Composable
+private fun ModpackImportDialog(state: ModpackImportState) {
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("导入整合包") },
+        text = {
+            Column {
+                Text(
+                    text = state.fileName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = state.stage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                if (state.total > 0) {
+                    Text(
+                        text = "${state.current}/${state.total}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = {
+                            (state.current.toFloat() / state.total).coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "支持 Modrinth .mrpack；完成后会创建新实例并下载游戏核心。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {}, enabled = false) {
+                Text("导入中…")
+            }
+        },
+    )
 }
 
 @Composable

@@ -1,17 +1,16 @@
 {
   "available": true,
-  "versionCode": 28,
-  "versionName": "2.0.0-alpha.22",
-  "title": "HCL 2.0.0-alpha.22",
-  "apkUrl": "/downloads/HCL-2.0.0-alpha.22-28.apk",
-  "sha256": "2e184758469ab77ddf5f0713029c53fc24f99815f4810592af1657e71d46103a",
-  "size": 21664086,
-  "publishedAt": "2026-12-15T11:26:42.540Z",
+  "versionCode": 29,
+  "versionName": "2.0.0-alpha.23",
+  "title": "HCL 2.0.0-alpha.23",
+  "apkUrl": "/downloads/HCL-2.0.0-alpha.23-29.apk",
+  "sha256": "7334393b444a15d219f216340b9a7d6e95d2b9802d199cddbbca91abc84a28d2",
+  "size": 21682094,
+  "publishedAt": "2026-12-15T12:19:45.317Z",
   "minVersionCode": null,
   "notes": [
-    "游戏内触控层换成 FCL MBE 主游戏键位：方块摇杆、跳跃/潜行/疾跑/攻击/使用、背包/副手/丢弃、Esc；HCL 的视角/光标切换改到右上角图标。",
-    "设置 → 外观新增“纯黑主题”开关：深色主题下页面背景改为 OLED 纯黑 #000000。",
-    "启动内核接入 SDL3 窗口层，支持 Minecraft 26.3+ 启动路径（实验，仍需真机验收）；Java 8 旧版仍暂不支持。",
-    "MBE 的辅助面板、聊天与命令界面未复制；补上 MBE 与 SDL3 的致谢说明。"
+    "下载页新增“安装目标”下拉框：模组、材质、光影可以直接安装到所选实例；也可以选择“仅下载”保存到系统 Download/HCL。",
+    "新增 Modrinth .mrpack 整合包导入：读取依赖、下载并校验文件、解压 overrides/client-overrides 后创建新实例并下载游戏核心；目前不支持 CurseForge 与 Quilt 整合包。",
+    "纯黑主题开启后，页面与卡片背景都改为 OLED 纯黑 #000000；下载“游戏”页的版本卡片移除了草方块图标背后的色块。"
   ]
 }

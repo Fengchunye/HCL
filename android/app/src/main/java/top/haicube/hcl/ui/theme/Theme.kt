@@ -153,9 +153,22 @@ private fun darkScheme(accent: AccentSpec, pureBlack: Boolean = false) = darkCol
     surfaceBright = Color(0xFF2E3E54),
     surfaceDim = Color(0xFF09121E),
 ).let { scheme ->
-    // OLED users often want the page to stop emitting light entirely; cards
-    // keep their material surfaces so hierarchy stays readable.
-    if (pureBlack) scheme.copy(background = Color.Black) else scheme
+    // OLED users often want the page and every card to stop emitting light.
+    if (pureBlack) {
+        scheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceBright = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color.Black,
+            surfaceContainer = Color.Black,
+            surfaceContainerHigh = Color.Black,
+            surfaceContainerHighest = Color.Black,
+        )
+    } else {
+        scheme
+    }
 }
 
 @Composable
