@@ -586,7 +586,7 @@ private fun MicrosoftLoginDialog(
                     }
                     code != null -> {
                         Text(
-                            text = "请在浏览器打开下面的地址，并输入一次性代码：",
+                            text = "请在浏览器打开下面的地址并输入一次性代码（代码已自动复制；若浏览器未自动打开，请点“打开浏览器”）：",
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(8.dp))
@@ -692,7 +692,7 @@ private fun AddAccountCard(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "离线账号只保存在本机；微软账号使用 Microsoft 官方设备代码登录，HCL 不会读取密码，令牌保存在本机加密存储中。",
+            text = "离线账号只保存在本机；微软账号使用 Microsoft 官方设备代码登录（自动复制代码并打开浏览器），不会读取密码，登录后自动同步官方皮肤，令牌保存在本机加密存储中。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -823,7 +823,9 @@ private fun AccountSkinDialog(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (hasCustomSkin) {
+                            text = if (hasCustomSkin && account.kind == AccountKind.MICROSOFT && account.autoSkin) {
+                                "Microsoft 官方皮肤（自动同步）"
+                            } else if (hasCustomSkin) {
                                 "自定义皮肤"
                             } else {
                                 "默认皮肤：${account.skinVariant.label}"
@@ -836,6 +838,13 @@ private fun AccountSkinDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (account.kind == AccountKind.MICROSOFT) {
+                            Text(
+                                text = "登录时会自动同步 Microsoft 官方皮肤；手动选择皮肤或默认头像后，下次重新登录可恢复自动同步。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(14.dp))

@@ -1,17 +1,17 @@
 {
   "available": true,
-  "versionCode": 43,
-  "versionName": "2.0.9",
-  "title": "HCL 2.0.9",
-  "apkUrl": "/downloads/HCL-2.0.9-43.apk",
-  "sha256": "5ace23fc59bd355e8ad5bcd18b8bb9f231d7f656b49abf1ef0ac182ebb8c0521",
-  "size": 22538390,
-  "publishedAt": "2026-12-15T19:36:26.423Z",
+  "versionCode": 44,
+  "versionName": "2.0.10",
+  "title": "HCL 2.0.10",
+  "apkUrl": "/downloads/HCL-2.0.10-44.apk",
+  "sha256": "04bfc66b7739466de8eac682f6e32f9968d12e4cb17e2df11603337ab057dc69",
+  "size": 22546626,
+  "publishedAt": "2026-12-15T20:09:44.699Z",
   "minVersionCode": null,
   "notes": [
-    "Microsoft 正版登录：应用已通过 Minecraft API 审批，账号管理新增 Microsoft 设备代码登录；令牌使用 Android Keystore 加密存储，启动时自动续期，游戏使用正版 UUID/XUID/访问令牌启动。",
-    "账号管理支持多个离线账号与多个微软账号；离线账号功能保持不变。",
-    "按反馈撤回仅适用于原版 1.8.9 的准星目标读取器，不再保留单版本适配方案；其它 HUD 拖动视角改动保留。"
+    "Microsoft 登录自动复制设备代码并打开登录页；登录后自动获取官方 Minecraft 皮肤作为头像，未手动设置头像的账号会在启动时补齐。",
+    "修复 Microsoft 会话皮肤接口需要带连字符 UUID 的问题；手动选择皮肤或默认头像后会保留用户选择，重新登录可恢复自动同步。",
+    "光标模式下按住左键/右键并拖动同一根手指可以移动自由光标，便于在背包和合成界面按住拖动；视角模式下攻击/使用键按住拖动视角保留。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.9/HCL-2.0.9-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.10/HCL-2.0.10-android.apk"
 }

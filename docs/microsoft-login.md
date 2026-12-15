@@ -73,8 +73,13 @@ Android Keystore 加密的本地存储中，启动时自动检查并续期；启
 UUID、XUID 和 Minecraft 访问令牌，而不是离线身份。
 
 登录后需要验证完整链路：“Microsoft 设备代码 → Xbox Live → XSTS → Minecraft 档案 → 启动”。
-设备代码流程需要应用的“允许公共客户端流”保持开启；HCL 2.0.9 的 Client ID 已验证能从
+设备代码流程需要应用的“允许公共客户端流”保持开启；HCL 的 Client ID 已验证能从
 `/consumers/oauth2/v2.0/devicecode` 取得设备代码。
+
+设备代码出现后，HCL 会自动复制代码并打开 Microsoft 登录页。登录成功后，HCL 会从
+Minecraft 档案 API（需要新令牌）或公开的 session profile 端点读取官方皮肤，经 PNG 校验和
+头像裁切后保存到头像缓存；应用启动时，未关闭自动同步且缺少头像的微软账号会在后台补齐。
+用户手动选择本地皮肤或默认头像后，该账号不再被自动覆盖，重新登录会恢复自动同步。
 
 HCL 是独立应用，不能直接把其他启动器的 Client ID 当作自己的凭据发布。
 

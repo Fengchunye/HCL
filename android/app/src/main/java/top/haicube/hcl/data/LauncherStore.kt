@@ -134,6 +134,14 @@ class LauncherStore(context: Context) {
                     .takeIf { AccountSkins.isSafeSkinFileName(it) }
                 val skinVariant = SkinVariant.fromStorage(item.optString("skinVariant"))
                     ?: SkinVariant.STEVE
+                // Existing Microsoft records predate the automatic profile skin:
+                // an empty avatar may be filled in, while an imported one is the
+                // user's choice and must not be overwritten.
+                val autoSkin = if (item.has("autoSkin")) {
+                    item.optBoolean("autoSkin", false)
+                } else {
+                    kind == AccountKind.MICROSOFT && skinFile == null
+                }
                 result.add(
                     GameAccount(
                         id = id,
@@ -143,6 +151,7 @@ class LauncherStore(context: Context) {
                         xuid = item.optString("xuid").trim(),
                         skinFile = skinFile,
                         skinVariant = skinVariant,
+                        autoSkin = autoSkin,
                     ),
                 )
             }
@@ -247,6 +256,7 @@ class LauncherStore(context: Context) {
                         .put("uuid", account.uuid)
                         .put("kind", account.kind.storageValue)
                         .put("xuid", account.xuid)
+                        .put("autoSkin", account.autoSkin)
                         .apply {
                             account.skinFile
                                 ?.takeIf { AccountSkins.isSafeSkinFileName(it) }

@@ -14,6 +14,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 internal val LocalTouchLookDrag = compositionLocalOf<((Float, Float) -> Unit)?> { null }
 
 /**
+ * Cursor movement for the held left/right mouse buttons while the game shows
+ * its inventory/crafting GUI. It uses the same touchpad cursor state.
+ */
+internal val LocalTouchCursorDrag = compositionLocalOf<((Float, Float) -> Unit)?> { null }
+
+/**
  * Adds a non-consuming drag observer around one HUD control. While a finger is
  * down on it, movement past the touch slop is forwarded to the camera callback
  * even though the control's own gesture consumes the pointer. That keeps the
@@ -24,10 +30,23 @@ internal val LocalTouchLookDrag = compositionLocalOf<((Float, Float) -> Unit)?> 
  * null and no pointerInput is attached, so the controls keep their old behavior.
  */
 @Composable
-internal fun Modifier.lookDragObserver(): Modifier {
-    val lookDrag = LocalTouchLookDrag.current
-    val currentLookDrag by rememberUpdatedState(lookDrag)
-    if (lookDrag == null) return this
+internal fun Modifier.lookDragObserver(): Modifier =
+    hudDragObserver(LocalTouchLookDrag.current)
+
+/**
+ * The held mouse buttons must also keep dragging while the game GUI is open:
+ * holding left/right and sliding the same finger moves the cursor, which is
+ * how item stacks are spread across a crafting grid. [LocalTouchCursorDrag]
+ * feeds the cursor that GameTouchArea already owns for the MBE touchpad.
+ */
+@Composable
+internal fun Modifier.cursorDragObserver(): Modifier =
+    hudDragObserver(LocalTouchCursorDrag.current)
+
+@Composable
+private fun Modifier.hudDragObserver(target: ((Float, Float) -> Unit)?): Modifier {
+    val currentDrag by rememberUpdatedState(target)
+    if (target == null) return this
     return pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -42,7 +61,7 @@ internal fun Modifier.lookDragObserver(): Modifier {
                 }
                 if (dragging) {
                     val delta = change.position - change.previousPosition
-                    if (delta != Offset.Zero) currentLookDrag?.invoke(delta.x, delta.y)
+                    if (delta != Offset.Zero) currentDrag?.invoke(delta.x, delta.y)
                 }
             }
         }

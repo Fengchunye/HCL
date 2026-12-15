@@ -147,7 +147,19 @@ object AccountSkins {
      */
     fun importSkin(context: Context, accountId: String, uri: Uri): String {
         val appContext = context.applicationContext
-        val bytes = readSkinBytes(appContext, uri)
+        return importSkinBytes(appContext, accountId, readSkinBytes(appContext, uri))
+    }
+
+    /**
+     * Stores a skin downloaded from the account's Microsoft profile. It goes
+     * through exactly the same PNG, size, dimension and face-cache validation as
+     * a file picked by the user.
+     */
+    fun importSkinBytes(context: Context, accountId: String, bytes: ByteArray): String {
+        val appContext = context.applicationContext
+        if (bytes.size > MAX_SKIN_BYTES) {
+            throw SkinImportException("皮肤文件过大（最大 4 MB）")
+        }
         if (!hasPngSignature(bytes)) {
             throw SkinImportException("只支持 PNG 格式的 Minecraft 皮肤文件")
         }

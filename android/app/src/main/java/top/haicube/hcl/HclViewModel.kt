@@ -1,6 +1,8 @@
 package top.haicube.hcl
 
 import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.millida.launcher.core.account.DevicePoll
+import net.millida.launcher.core.account.DeviceCodePrompt
 import net.millida.launcher.core.account.GameSession
 import net.millida.launcher.core.account.MicrosoftAuth
 import net.millida.launcher.core.account.MicrosoftSignInRequired
@@ -57,6 +60,7 @@ import top.haicube.hcl.data.InstanceContentManager
 import top.haicube.hcl.data.LauncherStore
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.MinecraftCoreInstaller
+import top.haicube.hcl.data.MicrosoftSkins
 import top.haicube.hcl.data.ModpackInstaller
 import top.haicube.hcl.data.ModpackReader
 import top.haicube.hcl.data.ModrinthInstallRules
@@ -94,6 +98,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     }
     private val microsoftRefreshLock = Mutex()
     private var microsoftLoginJob: Job? = null
+    private val microsoftSkinSyncs = mutableSetOf<String>()
 
     val settings: StateFlow<AppSettings> = repository.settings.stateIn(
         viewModelScope,
@@ -146,6 +151,11 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                 store.saveSelectedInstanceId(first)
             }
         }
+        accounts.value
+            .filter { it.kind == AccountKind.MICROSOFT && it.autoSkin && it.skinFile == null }
+            .forEach { account ->
+                startMicrosoftSkinSync(account, accessToken = null, replaceExisting = false)
+            }
         viewModelScope.launch {
             settings.collect { value ->
                 if (!value.loaded) return@collect
@@ -365,6 +375,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         const val STATUS_REFRESH_SECONDS = 30
+        private const val MICROSOFT_LOGIN_URL = "https://www.microsoft.com/link"
         private const val MS_REFRESH_MARGIN_MS = 60 * 60 * 1000L
     }
 
@@ -451,6 +462,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                     userCode = prompt.userCode,
                     verificationUri = prompt.verificationUri,
                 )
+                openMicrosoftLogin(prompt)
                 val deadline = System.currentTimeMillis() + prompt.expiresInSec * 1000L
                 while (System.currentTimeMillis() < deadline) {
                     delay(prompt.intervalSec.coerceAtLeast(3) * 1000L)
@@ -460,6 +472,13 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                             val account = saveMicrosoftAccount(poll)
                             microsoftLogin.value = null
                             notifyUser("已登录微软账号：${account.name}")
+                            if (account.autoSkin) {
+                                startMicrosoftSkinSync(
+                                    account,
+                                    accessToken = poll.session.accessToken,
+                                    replaceExisting = true,
+                                )
+                            }
                             return@launch
                         }
                     }
@@ -479,6 +498,85 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         microsoftLogin.value = null
     }
 
+    /**
+     * Device-code sign-in is meant to be a one-tap action: put the code on the
+     * clipboard and send the user straight to Microsoft's page. Both buttons stay
+     * in the dialog as fallbacks when the browser Intent cannot be resolved.
+     */
+    private fun openMicrosoftLogin(prompt: DeviceCodePrompt) {
+        runCatching {
+            val clipboard = app.getSystemService(ClipboardManager::class.java)
+            clipboard?.setPrimaryClip(ClipData.newPlainText("Microsoft 登录代码", prompt.userCode))
+        }
+        runCatching {
+            app.startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(prompt.verificationUri.ifBlank { MICROSOFT_LOGIN_URL }),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    /**
+     * Keeps a Microsoft account's avatar on the profile skin. A fresh login
+     * replaces the previous automatic face; an app start or launch only fills a
+     * missing one. Manually picked skins and default faces opt out via autoSkin.
+     */
+    private fun startMicrosoftSkinSync(
+        account: GameAccount,
+        accessToken: String?,
+        replaceExisting: Boolean,
+    ) {
+        if (account.kind != AccountKind.MICROSOFT || !account.autoSkin) return
+        synchronized(microsoftSkinSyncs) {
+            if (!microsoftSkinSyncs.add(account.id)) return
+        }
+        viewModelScope.launch {
+            try {
+                val fetchedSkin = try {
+                    withContext(Dispatchers.IO) {
+                        MicrosoftSkins.fetch(
+                            app,
+                            account.id,
+                            account.uuid,
+                            accessToken,
+                        )
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                val newSkinFile = fetchedSkin ?: return@launch
+                val current = accounts.value.firstOrNull { it.id == account.id }
+                if (current == null || !current.autoSkin) {
+                    AccountSkins.deleteSkinFile(app, newSkinFile)
+                    return@launch
+                }
+                val previousSkinFile = current.skinFile
+                if (!replaceExisting && !previousSkinFile.isNullOrBlank()) {
+                    AccountSkins.deleteSkinFile(app, newSkinFile)
+                    return@launch
+                }
+                val updated = current.copy(skinFile = newSkinFile)
+                applyAccountState(
+                    accounts.value.map { if (it.id == account.id) updated else it },
+                    activeAccountId.value,
+                )
+                if (!previousSkinFile.isNullOrBlank() && previousSkinFile != newSkinFile) {
+                    AccountSkins.deleteSkinFile(app, previousSkinFile)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Best effort: an unavailable texture must not break login or launch.
+            } finally {
+                synchronized(microsoftSkinSyncs) { microsoftSkinSyncs.remove(account.id) }
+            }
+        }
+    }
+
     private suspend fun saveMicrosoftAccount(ready: DevicePoll.Ready): GameAccount {
         val session = ready.session
         if (session.uuid.isBlank()) throw IOException("Microsoft 返回的账号资料缺少 UUID")
@@ -489,12 +587,14 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             name = session.nick.ifBlank { existing.name },
             uuid = session.uuid,
             xuid = session.xuid,
+            autoSkin = true,
         ) ?: GameAccount(
             id = "microsoft:${session.uuid.lowercase()}",
             name = session.nick,
             uuid = session.uuid,
             kind = AccountKind.MICROSOFT,
             xuid = session.xuid,
+            autoSkin = true,
         )
         storeMicrosoftTokens(account.id, ready)
         val next = if (existing == null) {
@@ -712,7 +812,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                 return "账号已不存在"
             }
             val previousSkinFile = current.skinFile
-            val updated = current.copy(skinFile = newSkinFile)
+            val updated = current.copy(skinFile = newSkinFile, autoSkin = false)
             applyAccountState(
                 accounts.value.map { if (it.id == accountId) updated else it },
                 activeAccountId.value,
@@ -731,9 +831,9 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     /** Switches the account to a default Steve/Alex avatar, removing any custom skin. */
     fun setDefaultSkin(accountId: String, variant: SkinVariant): Boolean {
         val current = accounts.value.firstOrNull { it.id == accountId } ?: return false
-        if (current.skinFile == null && current.skinVariant == variant) return true
+        if (current.skinFile == null && current.skinVariant == variant && !current.autoSkin) return true
         val previousSkinFile = current.skinFile
-        val updated = current.copy(skinVariant = variant, skinFile = null)
+        val updated = current.copy(skinVariant = variant, skinFile = null, autoSkin = false)
         applyAccountState(
             accounts.value.map { if (it.id == accountId) updated else it },
             activeAccountId.value,
@@ -745,13 +845,14 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     /** Removes a custom skin so the account falls back to its chosen default Steve/Alex face. */
     fun restoreDefaultSkin(accountId: String): Boolean {
         val current = accounts.value.firstOrNull { it.id == accountId } ?: return false
-        val previousSkinFile = current.skinFile ?: return true
-        val updated = current.copy(skinFile = null)
+        val previousSkinFile = current.skinFile
+        if (previousSkinFile == null && !current.autoSkin) return true
+        val updated = current.copy(skinFile = null, autoSkin = false)
         applyAccountState(
             accounts.value.map { if (it.id == accountId) updated else it },
             activeAccountId.value,
         )
-        AccountSkins.deleteSkinFile(app, previousSkinFile)
+        if (!previousSkinFile.isNullOrBlank()) AccountSkins.deleteSkinFile(app, previousSkinFile)
         return true
     }
 
@@ -1050,6 +1151,13 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     val session = microsoftSession(player)
                     openGame(instance, session)
+                    if (player.autoSkin && player.skinFile == null) {
+                        startMicrosoftSkinSync(
+                            player,
+                            accessToken = session.accessToken,
+                            replaceExisting = false,
+                        )
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {

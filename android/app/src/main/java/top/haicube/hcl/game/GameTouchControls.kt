@@ -84,7 +84,9 @@ import net.millida.launcher.ui.MouseMoveMode
  *    mouse modes. Every gameplay HUD control (top bar, D-pad, action cross,
  *    inventory strip, Tab/F3 and function-panel keys) also forwards finger
  *    drags to the camera while it is pressed, so it can be held while looking
- *    around. A screen tap uses/places (tap on an entity attacks) and a long
+ *    around. The held left/right mouse buttons in the cursor layer also move
+ *    the cursor with the same finger, which keeps drag-place operations usable
+ *    in the inventory and crafting screens. A screen tap uses/places (tap on an entity attacks) and a long
  *    press attacks/breaks, matching the Bedrock touch scheme.
  *  - The "布局" editor drags every control (top bar included) and persists the
  *    normalized positions in [TouchLayoutStore].
@@ -122,6 +124,9 @@ internal fun HclTouchControls(
     val cursorPadHooks = remember { CursorTouchpadHooks() }
     val lookDragCallback: (Float, Float) -> Unit = remember(sink) {
         { dx, dy -> sink.cursorDelta(dx, dy) }
+    }
+    val cursorDragCallback: (Float, Float) -> Unit = remember(cursorPadHooks) {
+        { dx, dy -> cursorPadHooks.move(dx * CURSOR_PAD_GAIN, dy * CURSOR_PAD_GAIN) }
     }
 
     fun releaseSprint() {
@@ -204,8 +209,12 @@ internal fun HclTouchControls(
     val showGameplay = if (editMode) !editCursorLayer else lookMode
     val showCursor = if (editMode) editCursorLayer else !lookMode
     val lookDrag = if (lookMode && !editMode) lookDragCallback else null
+    val cursorDrag = if (!lookMode && !editMode) cursorDragCallback else null
 
-    CompositionLocalProvider(LocalTouchLookDrag provides lookDrag) {
+    CompositionLocalProvider(
+        LocalTouchLookDrag provides lookDrag,
+        LocalTouchCursorDrag provides cursorDrag,
+    ) {
         Box(Modifier.fillMaxSize()) {
             if (!editMode) {
                 GameTouchArea(
@@ -830,12 +839,13 @@ internal fun HclTouchControls(
                             boundsWidth = maxWidth,
                             boundsHeight = maxHeight,
                             editMode = editMode,
+                            dragCursor = true,
                             onDragBy = onDragBy,
                             onDragEnd = onDragEnd,
                         ) {
                             MbeHoldButton(
                                 text = "左键",
-                                description = "鼠标左键（按住）",
+                                description = "鼠标左键（按住；按住拖动可移动光标）",
                                 modifier = Modifier.fillMaxSize(),
                                 interactive = !editMode,
                                 sink = sink,
@@ -854,12 +864,13 @@ internal fun HclTouchControls(
                             boundsWidth = maxWidth,
                             boundsHeight = maxHeight,
                             editMode = editMode,
+                            dragCursor = true,
                             onDragBy = onDragBy,
                             onDragEnd = onDragEnd,
                         ) {
                             MbeHoldButton(
                                 text = "右键",
-                                description = "鼠标右键（按住）",
+                                description = "鼠标右键（按住；按住拖动可移动光标）",
                                 modifier = Modifier.fillMaxSize(),
                                 interactive = !editMode,
                                 sink = sink,
@@ -981,6 +992,7 @@ private fun TouchSlot(
     editMode: Boolean,
     onDragBy: (TouchItem, Float, Float) -> Unit,
     onDragEnd: () -> Unit,
+    dragCursor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -1017,6 +1029,7 @@ private fun TouchSlot(
             .offset(x = offsetX, y = offsetY)
             .size(width, height)
             .then(editorModifier)
+            .then(if (dragCursor) Modifier.cursorDragObserver() else Modifier)
             .lookDragObserver(),
         contentAlignment = Alignment.Center,
     ) {

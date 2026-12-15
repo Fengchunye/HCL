@@ -47,6 +47,11 @@ data class GameAccount(
      */
     val skinFile: String? = null,
     val skinVariant: SkinVariant = SkinVariant.STEVE,
+    /**
+     * A Microsoft account follows Microsoft's current Minecraft skin until the
+     * user deliberately picks a local skin or a default face.
+     */
+    val autoSkin: Boolean = false,
 ) {
     val typeLabel: String get() = kind.label
     val initial: String get() = name.trim().take(1).uppercase().ifEmpty { "?" }
