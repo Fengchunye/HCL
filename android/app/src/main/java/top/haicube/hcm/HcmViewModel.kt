@@ -227,11 +227,11 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
                 install.value = null
                 if (result.loaderProfileId != null) {
                     notifyUser(
-                        "已下载游戏核心与 Fabric 加载器（${result.loaderProfileId}）；资源文件与启动内核待后续接入",
+                        "已下载游戏核心与 Fabric 加载器（${result.loaderProfileId}）：${result.assetCount} 个资源文件；启动内核待后续接入",
                     )
                 } else {
                     notifyUser(
-                        "已下载游戏核心文件 Minecraft ${result.versionId}：客户端 + ${result.libraryCount} 个依赖库；资源文件待后续接入",
+                        "已下载游戏核心文件 Minecraft ${result.versionId}：客户端 + ${result.libraryCount} 个依赖库 + ${result.assetCount} 个资源文件",
                     )
                 }
             } catch (error: CancellationException) {

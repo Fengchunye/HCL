@@ -193,7 +193,7 @@ fun InstancesScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "原版“下载游戏核心”与 Fabric“下载游戏与Fabric”会写入版本描述、客户端和依赖库；游戏资源文件、Forge/NeoForge 安装与启动内核仍在后续阶段接入。",
+                    text = "原版“下载游戏核心”与 Fabric“下载游戏与Fabric”会写入版本描述、客户端、依赖库与资源文件（Fabric 另含加载器配置与库）；Forge/NeoForge 安装与启动内核仍在后续阶段接入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

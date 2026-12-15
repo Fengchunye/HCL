@@ -24,14 +24,15 @@ data class CoreInstallResult(
     val versionId: String,
     val libraryCount: Int,
     val downloadedLibraries: Int,
+    val assetCount: Int = 0,
     val loaderProfileId: String? = null,
 )
 
 /**
  * Downloads a Minecraft game core for an instance. Vanilla installs get the
- * version JSON, client jar and library jars. Fabric installs get the same
- * vanilla base plus the Fabric loader profile and its libraries. Assets and
- * loader installer processors (Forge/NeoForge) are later stages.
+ * version JSON, client jar, library jars and asset objects. Fabric installs
+ * get the same vanilla base plus the Fabric loader profile and its libraries.
+ * Loader installer processors (Forge/NeoForge) are later stages.
  */
 class MinecraftCoreInstaller(
     private val context: Context,
@@ -93,10 +94,17 @@ class MinecraftCoreInstaller(
         }
 
         val result = downloadLibraries(root, artifacts, "下载依赖库", onProgress)
+        val assetIndex = versionJson.optJSONObject("assetIndex")
+        val assetCount = if (assetIndex != null) {
+            downloadAssets(root, assetIndex, onProgress)
+        } else {
+            0
+        }
         return CoreInstallResult(
             versionId = versionId,
             libraryCount = result.total,
             downloadedLibraries = result.downloaded,
+            assetCount = assetCount,
         )
     }
 
@@ -181,6 +189,68 @@ class MinecraftCoreInstaller(
             }.awaitAll()
         }
         return LibraryDownloadResult(total = total, downloaded = downloaded.get())
+    }
+
+    private suspend fun downloadAssets(
+        root: File,
+        assetIndex: JSONObject,
+        onProgress: (CoreInstallProgress) -> Unit,
+    ): Int {
+        val indexUrl = assetIndex.optString("url")
+        if (indexUrl.isBlank()) return 0
+        onProgress(CoreInstallProgress("获取资源索引"))
+        val indexText = api.getText(indexUrl)
+        val indexId = assetIndex.optString("id").ifBlank { "legacy" }
+        val assetsDirectory = File(root, "assets")
+        val indexDirectory = File(assetsDirectory, "indexes").also { it.mkdirs() }
+        File(indexDirectory, "$indexId.json").writeText(indexText, Charsets.UTF_8)
+
+        val objects = runCatching {
+            JSONObject(indexText).optJSONObject("objects")
+        }.getOrNull() ?: return 0
+        val assets = LinkedHashMap<String, Long>()
+        val objectNames = objects.keys()
+        while (objectNames.hasNext()) {
+            val item = objects.optJSONObject(objectNames.next()) ?: continue
+            val hash = item.optString("hash")
+            if (hash.length < 2) continue
+            assets["${hash.substring(0, 2)}/$hash"] = item.optLong("size", -1L)
+        }
+
+        val total = assets.size
+        if (total == 0) return 0
+        val objectsDirectory = File(assetsDirectory, "objects")
+        val processed = AtomicInteger(0)
+        val downloaded = AtomicInteger(0)
+        onProgress(CoreInstallProgress("下载游戏资源", 0, total))
+        val semaphore = Semaphore(6)
+        assets.entries.toList().chunked(48).forEach { chunk ->
+            coroutineScope {
+                chunk.map { (path, size) ->
+                    async {
+                        semaphore.withPermit {
+                            val destination = safeResolve(objectsDirectory, path)
+                            if (!isCompleteFile(destination, size)) {
+                                destination.parentFile?.mkdirs()
+                                api.downloadFile(
+                                    "https://resources.download.minecraft.net/$path",
+                                    destination,
+                                ) { _, _ -> }
+                                downloaded.incrementAndGet()
+                            }
+                            onProgress(
+                                CoreInstallProgress(
+                                    stage = "下载游戏资源",
+                                    current = processed.incrementAndGet(),
+                                    total = total,
+                                ),
+                            )
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
+        return downloaded.get()
     }
 
     private fun rulesAllow(library: JSONObject): Boolean {
