@@ -234,7 +234,7 @@ class PackRuntime(
         }
         runCatching {
             if (!ZLBridge.dlopen(hooks.absolutePath)) throw IOException(tr("{name} не открылась", hooks.name))
-            System.load(interceptor.absolutePath)
+            loadHostLibrary(interceptor)
             ZLBridge.initializeGameExitHook()
         }
             .onSuccess { note("выход игры перехвачен") }
@@ -254,7 +254,7 @@ class PackRuntime(
                 }
                 note("загружаем $name")
                 try {
-                    System.load(file.absolutePath)
+                    loadHostLibrary(file)
                     note("загружено $name")
                 } catch (error: Throwable) {
                     if (name == required) throw error
@@ -452,7 +452,7 @@ class PackRuntime(
             if (name.isEmpty()) return@forEach
             val file = File(nativeDir, name)
             if (!file.isFile) return@forEach
-            val loaded = runCatching { System.load(file.absolutePath) }.isSuccess
+            val loaded = runCatching { loadHostLibrary(file) }.isSuccess
             if (!loaded) {
                 note("$name загружена только внутри рантайма")
                 ZLBridge.dlopen(file.absolutePath)
@@ -464,6 +464,21 @@ class PackRuntime(
                 note("рендерер ${renderer.name} не открылся")
             }
         }
+    }
+
+    /**
+     * Android 17 (API 37) requires every native library passed to System.load()
+     * to be read-only. The runtime pack lives in app-writable storage, so mark
+     * each library just before loading it.
+     */
+    private fun loadHostLibrary(file: File) {
+        if (file.canWrite()) file.setReadOnly()
+        if (file.canWrite()) {
+            throw IOException(
+                "${file.name} is still writable; Android 17+ requires native libraries loaded through System.load() to be read-only",
+            )
+        }
+        System.load(file.absolutePath)
     }
 
     private fun resolvConf(): File? {

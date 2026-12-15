@@ -1,20 +1,18 @@
 {
   "available": true,
-  "versionCode": 23,
-  "versionName": "2.0.0-alpha.17",
-  "title": "HCL 2.0.0-alpha.17",
-  "apkUrl": "/downloads/HCL-2.0.0-alpha.17-23.apk",
-  "sha256": "616689da4d346c75368a06fa62c9f008840695bc0ab368724b322c359593c8fe",
-  "size": 21636014,
-  "publishedAt": "2026-12-15T08:41:36.763Z",
+  "versionCode": 24,
+  "versionName": "2.0.0-alpha.18",
+  "title": "HCL 2.0.0-alpha.18",
+  "apkUrl": "/downloads/HCL-2.0.0-alpha.18-24.apk",
+  "sha256": "79453b3ec4e6458531f225b8a555aca2ac542d088ba3ca7c3c3dda1fdf8ef1ce",
+  "size": 21646694,
+  "publishedAt": "2026-12-15T09:24:05.211Z",
   "minVersionCode": null,
   "notes": [
-    "恢复服务器状态页并放在“下载”之后；服务端重新提供 /api/status，直接探测或回退公共状态服务，状态页每 30 秒刷新。",
-    "首次进入且运行时未准备时，逐项下载运行时清单、图形运行时（GLFW 桥接与默认渲染器）、Java 21、Java 25；不包含游戏客户端、资源文件和加载器。",
-    "创建实例后自动下载游戏核心；实例页按钮在完成前显示“下载游戏核心”，完成后变为“启动”。Forge/NeoForge 的加载器安装与处理器仍在首次启动时执行。",
-    "实例页与下载页补齐图标：分类、版本、加载器、实例以及 Modrinth 项目图标。",
-    "游戏报错画面新增“分享日志”，设置页新增“导出诊断日志”；新增全局未捕获异常日志落盘，便于真机排错。",
-    "修复部分系统首次启动时 AndroidX ProfileInstaller 转码 baseline profile 导致应用闪退的问题。",
-    "正版登录尚未启用；Azure 应用注册与 Minecraft App ID 审批步骤见 docs/microsoft-login.md。"
+    "修复 Android 17（API 37）上启动游戏失败：运行时原生库在 System.load 前设为只读，解决 Attempt to load writable file（libpojavexec.so/libdriver_helper.so）。",
+    "游戏启动界面改为屏幕中心转圈，去掉左侧状态文字；出错时才显示原因和分享日志入口。",
+    "应用内社徽改为白底；下载页游戏图标替换为草方块，Fabric/Forge/NeoForge 使用各自图标。",
+    "服务器状态页移除模组服，并将“哈皮列车”更正为“哈比列车”；设置页移除更新与状态服务地址栏。",
+    "真机日志来自 Android 17 / arm64；首次运行准备和运行时下载已完成。该修复仍需在 Android 17 真机复测启动。"
   ]
 }

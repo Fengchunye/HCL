@@ -33,22 +33,10 @@ export const SERVERS = [
     mapUrl: 'https://map.haicube.top/survival',
   },
   {
-    id: 'modded',
-    name: '模组服',
-    type: 'Modded',
-    description: '整合包：宝可梦大师',
-    versionHint: '',
-    tags: ['模组', '整合包', '宝可梦'],
-    addresses: [
-      { label: '地址', address: 'mod.haicube.top', primary: true, probe: true },
-      { label: '备用', address: 'nic.mc6.cn:44381', probe: true },
-    ],
-  },
-  {
     id: 'habby',
-    name: '哈皮列车小游戏服',
+    name: '哈比列车小游戏服',
     type: 'Minigames',
-    description: '哈皮列车小游戏服务器，需安装整合包',
+    description: '哈比列车小游戏服务器，需安装整合包',
     versionHint: '推荐 1.21.x',
     tags: ['小游戏', '列车', '娱乐'],
     addresses: [

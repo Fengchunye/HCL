@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,11 +34,17 @@ import top.haicube.hcl.R
 
 @Composable
 fun HclLogo(size: Dp = 40.dp, modifier: Modifier = Modifier) {
-    Image(
-        painter = painterResource(R.drawable.hcl_logo),
-        contentDescription = "海立方 Minecraft 社社徽",
+    Surface(
         modifier = modifier.size(size),
-    )
+        shape = CircleShape,
+        color = Color.White,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.hcl_logo),
+            contentDescription = "海立方 Minecraft 社社徽",
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 @Composable

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import net from "node:net";
 import { test } from "node:test";
-import { splitAddress } from "../src/config.mjs";
+import { SERVERS, splitAddress } from "../src/config.mjs";
 import {
   StatusService,
   encodeString,
@@ -13,6 +13,14 @@ import {
 } from "../src/status.mjs";
 
 const quietLogger = { info() {}, warn() {}, error() {} };
+
+test("configured server groups match the public status page", () => {
+  assert.deepEqual(SERVERS.map((server) => server.id), ["vanilla", "habby", "minigames"]);
+  assert.equal(
+    SERVERS.find((server) => server.id === "habby")?.name,
+    "哈比列车小游戏服",
+  );
+});
 
 const testServer = {
   id: "test",

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,7 +32,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.OpenInNew
@@ -46,18 +44,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +58,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,8 +66,6 @@ import top.haicube.hcl.BuildConfig
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.AppSettings
 import top.haicube.hcl.data.InstancePaths
-import top.haicube.hcl.data.isValidServerUrl
-import top.haicube.hcl.data.normalizeServerUrl
 import top.haicube.hcl.ui.UpdateUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.HclLogo
@@ -140,10 +129,6 @@ fun SettingsScreen(
         }
         item {
             AppearanceCard(viewModel, settings)
-        }
-        item { CardGap() }
-        item {
-            ServerCard(viewModel, settings)
         }
         item { CardGap() }
         item {
@@ -288,68 +273,6 @@ private fun AppearanceCard(
                         },
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ServerCard(
-    viewModel: HclViewModel,
-    settings: AppSettings,
-) {
-    var input by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
-    val normalizedCurrent = normalizeServerUrl(settings.serverUrl)
-    val normalizedInput = normalizeServerUrl(input)
-    val changed = normalizedInput != normalizedCurrent
-    val valid = isValidServerUrl(input)
-
-    HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
-        SectionTitle(
-            icon = Icons.Filled.Dns,
-            title = "更新与状态服务",
-            subtitle = "用于 APK 更新检查与服务器状态查询",
-        )
-        Spacer(Modifier.height(14.dp))
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text("更新服务地址") },
-            supportingText = {
-                Text(
-                    if (changed && !valid && input.isNotBlank()) {
-                        "请输入有效的 http(s) 地址"
-                    } else {
-                        "更新与服务器状态使用同一服务地址；聊天与文档接口已移除"
-                    },
-                )
-            },
-            isError = changed && input.isNotBlank() && !valid,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            shape = RoundedCornerShape(14.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "当前：${settings.serverUrl}",
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            OutlinedButton(
-                onClick = {
-                    viewModel.saveServerUrl(normalizedInput)
-                },
-                enabled = changed && valid,
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Text("保存")
             }
         }
     }

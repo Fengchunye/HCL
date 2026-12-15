@@ -1,6 +1,7 @@
 package top.haicube.hcl.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,12 +54,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import top.haicube.hcl.HclViewModel
+import top.haicube.hcl.R
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.LoaderVersion
 import top.haicube.hcl.data.MinecraftVersion
@@ -69,15 +71,16 @@ import top.haicube.hcl.ui.DownloadsUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
 import top.haicube.hcl.ui.components.TagChip
-import top.haicube.hcl.ui.components.loaderIcon
+import top.haicube.hcl.ui.components.loaderIconRes
 
 private enum class DownloadCategory(
     val label: String,
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
     val placeholderText: String? = null,
     val modrinthType: String? = null,
+    val iconRes: Int? = null,
 ) {
-    GAME("游戏", Icons.Filled.ViewInAr),
+    GAME("游戏", iconRes = R.drawable.ic_game_grass),
     LOADER(
         "加载器",
         Icons.Filled.Build,
@@ -155,6 +158,7 @@ fun DownloadsScreen(
                     CategoryChip(
                         label = item.label,
                         icon = item.icon,
+                        iconRes = item.iconRes,
                         selected = item == category,
                         onClick = { category = item },
                     )
@@ -334,7 +338,7 @@ fun DownloadsScreen(
                             listOf("Fabric", "Forge", "NeoForge").forEach { loader ->
                                 CategoryChip(
                                     label = loader,
-                                    icon = loaderIcon(loader),
+                                    iconRes = loaderIconRes(loader),
                                     selected = downloads.loaderType == loader,
                                     onClick = { viewModel.selectLoaderType(loader) },
                                 )
@@ -393,7 +397,7 @@ fun DownloadsScreen(
                 }
                 item {
                     Text(
-                        text = "当前只完成加载器版本浏览与实例创建；加载器文件安装、游戏本体安装和启动内核会在后续阶段接入。",
+                        text = "创建加载器实例后会自动下载游戏核心；加载器安装包、处理器和启动内核仍会在首次启动时准备。",
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -426,6 +430,13 @@ fun DownloadsScreen(
                                     modifier = Modifier.padding(vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.ic_game_grass),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(22.dp),
+                                        contentScale = ContentScale.Fit,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = version.id,
                                         style = MaterialTheme.typography.bodyLarge,
@@ -536,9 +547,10 @@ fun DownloadsScreen(
 @Composable
 private fun CategoryChip(
     label: String,
-    icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
+    icon: ImageVector? = null,
+    iconRes: Int? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(50),
@@ -561,16 +573,25 @@ private fun CategoryChip(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
+            if (iconRes != null) {
+                Image(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            } else if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
             Text(
                 text = label,
                 modifier = Modifier.padding(start = 5.dp),
@@ -601,11 +622,11 @@ private fun VersionListHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.ViewInAr,
+                Image(
+                    painter = painterResource(R.drawable.ic_game_grass),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(22.dp),
+                    contentScale = ContentScale.Fit,
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -649,11 +670,11 @@ private fun VersionCard(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.ViewInAr,
+                Image(
+                    painter = painterResource(R.drawable.ic_game_grass),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(32.dp),
+                    contentScale = ContentScale.Fit,
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -716,17 +737,18 @@ private fun LoaderVersionCard(
             Box(
                 modifier = Modifier
                     .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         MaterialTheme.colorScheme.secondaryContainer,
                         RoundedCornerShape(14.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = loaderIcon(version.loader),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(22.dp),
+                Image(
+                    painter = painterResource(loaderIconRes(version.loader)),
+                    contentDescription = version.loader,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
                 )
             }
             Spacer(Modifier.width(12.dp))

@@ -3,6 +3,7 @@ package top.haicube.hcl.game
 import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +16,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -82,6 +84,7 @@ class GameActivity : ComponentActivity() {
     private lateinit var statusView: TextView
     private lateinit var backButton: Button
     private lateinit var shareButton: Button
+    private lateinit var loadingView: ProgressBar
     private lateinit var controlsView: ComposeView
     private val surfaceReady = CompletableDeferred<Unit>()
     private val grabbed = MutableStateFlow(false)
@@ -170,6 +173,13 @@ class GameActivity : ComponentActivity() {
         statusView = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 16f
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        loadingView = ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(Color.WHITE)
+            contentDescription = "正在启动游戏"
         }
         backButton = Button(this).apply {
             text = "返回"
@@ -181,6 +191,11 @@ class GameActivity : ComponentActivity() {
             visibility = View.GONE
             setOnClickListener { shareLogs() }
         }
+        val spinnerSize = (64f * density).toInt()
+        overlay.addView(
+            loadingView,
+            LinearLayout.LayoutParams(spinnerSize, spinnerSize),
+        )
         overlay.addView(statusView)
         overlay.addView(backButton)
         overlay.addView(shareButton)
@@ -594,6 +609,8 @@ class GameActivity : ComponentActivity() {
             GameKeepAliveService.stop(applicationContext)
             controlsView.visibility = View.GONE
             overlay.visibility = View.VISIBLE
+            loadingView.visibility = View.GONE
+            statusView.visibility = View.VISIBLE
             statusView.text = message
             backButton.visibility = View.VISIBLE
             lastFailureMessage = message
@@ -606,6 +623,8 @@ class GameActivity : ComponentActivity() {
             if (isDestroyed) return@runOnUiThread
             controlsView.visibility = View.GONE
             overlay.visibility = View.VISIBLE
+            loadingView.visibility = View.GONE
+            statusView.visibility = View.VISIBLE
             statusView.text = message
             backButton.visibility = View.VISIBLE
             lastFailureMessage = message

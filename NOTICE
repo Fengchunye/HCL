@@ -11,6 +11,15 @@ Third-party components and data sources currently used:
 - Resource metadata and files from the Modrinth API.
 - Coil 3 image loading library, copyright (C) Coil contributors, Apache-2.0.
   https://github.com/coil-kt/coil
+- Loader icons used to identify the supported mod loaders:
+  - Fabric loader icon, copyright (C) FabricMC, from fabricmc.net and
+    https://github.com/FabricMC/fabric-loader.
+  - Forge icon, copyright (C) MinecraftForge, from https://files.minecraftforge.net/.
+  - NeoForge icon, copyright (C) the NeoForged team, artwork by Ridanisaurus,
+    licensed under CC BY 4.0, from
+    https://github.com/neoforged/.github/tree/main/art.
+- The grass-block icon in HCL is an original illustration by HCL contributors,
+  not a Mojang game asset.
 - NeoForge version metadata via the official NeoForged Maven repository and
   the BMCLAPI mirror.
 - Millida Launcher for Android, copyright (C) Millida Launcher contributors,
