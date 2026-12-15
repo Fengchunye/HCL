@@ -22,6 +22,10 @@ export function normalizeAndroidRelease(raw) {
     ? raw.apkUrl.trim().slice(0, 500)
     : null;
   if (!apkUrl) return null;
+  const githubApkUrl = typeof raw.githubApkUrl === 'string'
+    && /^https?:\/\//i.test(raw.githubApkUrl.trim())
+    ? raw.githubApkUrl.trim().slice(0, 500)
+    : null;
   const notes = Array.isArray(raw.notes)
     ? raw.notes
       .filter((note) => typeof note === 'string' && note.trim())
@@ -38,6 +42,7 @@ export function normalizeAndroidRelease(raw) {
     versionCode,
     versionName,
     apkUrl,
+    githubApkUrl,
     sha256,
     size: Number.isFinite(size) && size > 0 ? Math.round(size) : null,
     publishedAt: normalizeDate(raw.publishedAt, null),

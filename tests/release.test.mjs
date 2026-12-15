@@ -15,6 +15,7 @@ test("normalizeAndroidRelease validates the update manifest", () => {
     versionCode: 7,
     versionName: "1.2.3",
     apkUrl: "/downloads/hcl.apk",
+    githubApkUrl: "https://github.com/Fengchunye/HCL/releases/download/v1.2.3/HCL-1.2.3-android.apk",
     sha256: "A".repeat(64),
     size: 12345.6,
     minVersionCode: 5,
@@ -25,6 +26,10 @@ test("normalizeAndroidRelease validates the update manifest", () => {
   assert.equal(valid.versionCode, 7);
   assert.equal(valid.versionName, "1.2.3");
   assert.equal(valid.apkUrl, "/downloads/hcl.apk");
+  assert.equal(
+    valid.githubApkUrl,
+    "https://github.com/Fengchunye/HCL/releases/download/v1.2.3/HCL-1.2.3-android.apk",
+  );
   assert.equal(valid.sha256, "a".repeat(64));
   assert.equal(valid.size, 12346);
   assert.equal(valid.minVersionCode, 5);
