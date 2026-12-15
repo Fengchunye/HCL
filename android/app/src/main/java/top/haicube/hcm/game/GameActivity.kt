@@ -36,6 +36,7 @@ import net.millida.launcher.core.install.GameInstaller
 import net.millida.launcher.core.install.InstallStage
 import net.millida.launcher.core.launch.LaunchRequest
 import net.millida.launcher.core.launch.LaunchSpecBuilder
+import net.millida.launcher.core.loader.MetaLoaderInstaller
 import net.millida.launcher.core.mojang.VersionResolver
 import net.millida.launcher.core.runtime.JavaRequirement
 import net.millida.launcher.core.runtime.RuntimeInstaller
@@ -109,6 +110,8 @@ class GameActivity : Activity() {
         val versionId = intent.getStringExtra(EXTRA_VERSION_ID).orEmpty()
         val instanceName = intent.getStringExtra(EXTRA_INSTANCE_NAME).orEmpty()
         val nick = intent.getStringExtra(EXTRA_NICK).orEmpty()
+        val loader = intent.getStringExtra(EXTRA_LOADER).orEmpty().ifBlank { "Vanilla" }
+        val loaderVersion = intent.getStringExtra(EXTRA_LOADER_VERSION).orEmpty()
         if (instanceDir.isBlank() || versionId.isBlank() || nick.isBlank()) {
             showError("启动参数不完整。")
             return
@@ -120,11 +123,19 @@ class GameActivity : Activity() {
                 instanceDir = File(instanceDir),
                 versionId = versionId,
                 nick = nick,
+                loader = loader,
+                loaderVersion = loaderVersion,
             )
         }
     }
 
-    private suspend fun launchGame(instanceDir: File, versionId: String, nick: String) {
+    private suspend fun launchGame(
+        instanceDir: File,
+        versionId: String,
+        nick: String,
+        loader: String,
+        loaderVersion: String,
+    ) {
         try {
             // Game files stay in HCM's visible per-instance directory. The
             // Java machine, its native libraries and renderers must live on
@@ -152,11 +163,30 @@ class GameActivity : Activity() {
             val resolver = VersionResolver(gameLayout, downloader)
             val installer = GameInstaller(gameLayout, downloader, resolver)
 
+            val actualVersionId = when (loader) {
+                "Vanilla" -> versionId
+                "Fabric" -> {
+                    if (loaderVersion.isBlank()) {
+                        showError("Fabric 实例缺少加载器版本。")
+                        return
+                    }
+                    postStatus("获取 Fabric 加载器配置…")
+                    withContext(Dispatchers.IO) {
+                        MetaLoaderInstaller.fabric(gameLayout, downloader)
+                            .install(versionId, loaderVersion)
+                    }
+                }
+                else -> {
+                    showError("${loader} 实例的启动尚未接入；当前支持原版与 Fabric。")
+                    return
+                }
+            }
+
             postStatus("读取版本描述…")
-            val resolved = withContext(Dispatchers.IO) { resolver.resolve(versionId) }
+            val resolved = withContext(Dispatchers.IO) { resolver.resolve(actualVersionId) }
             if (resolved.sdlWindow) {
                 showError(
-                    "Minecraft $versionId 需要 SDL3 窗口层。\n" +
+                        "Minecraft $actualVersionId 需要 SDL3 窗口层。\n" +
                         "当前接入的是 GLFW 路径，SDL3 版本（Minecraft 26.3 及以后）暂不能启动；" +
                         "请先用 1.21.11 或更早的原版版本测试。",
                 )
@@ -164,7 +194,7 @@ class GameActivity : Activity() {
             }
             if (resolved.javaMajor <= 8) {
                 showError(
-                    "Minecraft $versionId 使用 Java 8。\n" +
+                    "Minecraft $actualVersionId 使用 Java 8。\n" +
                         "HCM 当前接入的是面向 Java 17+ 的简化窗口层；Java 8 旧版" +
                         "（一般为 1.16.5 及更早）启动所需的 Millida 原生窗口层尚未接入。\n" +
                         "请先用 Minecraft 1.17–1.21.11 的原版实例测试。",
@@ -174,7 +204,7 @@ class GameActivity : Activity() {
 
             postStatus("检查游戏文件…")
             withContext(Dispatchers.IO) {
-                installer.install(versionId) { stage -> reportInstallStage(stage) }
+                installer.install(actualVersionId) { stage -> reportInstallStage(stage) }
             }
 
             val requirement = JavaRequirement.of(resolved.javaMajor, resolved.mainClass)
@@ -327,5 +357,7 @@ class GameActivity : Activity() {
         const val EXTRA_VERSION_ID = "hcm.version.id"
         const val EXTRA_INSTANCE_NAME = "hcm.instance.name"
         const val EXTRA_NICK = "hcm.account.nick"
+        const val EXTRA_LOADER = "hcm.loader"
+        const val EXTRA_LOADER_VERSION = "hcm.loader.version"
     }
 }

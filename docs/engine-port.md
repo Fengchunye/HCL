@@ -25,6 +25,7 @@
   - 直接使用 HCM 现有实例目录作为游戏文件 `GameLayout`（因此无需迁移实例文件布局）；
   - JRE、bridge 和渲染器另存在应用内部共享目录 `files/engine` 中。Android 链接器禁止 Java 进程从 `/storage/emulated/0/Android/data/...` dlopen 原生库，因此运行时不能在实例外部目录里；
   - 启动时用 `GameInstaller` 补齐版本/客户端/依赖库/资源，用 `RuntimeInstaller` 下载 JRE、bridge 和渲染器；
+  - Fabric 实例通过 Millida `MetaLoaderInstaller` 安装 profile（版本 ID 形如 `1.18.2-fabric-0.20.1`）和加载器依赖，再走同一条启动链路；Forge/NeoForge 尚未接入；
   - 用 `OfflineAuth` 构造离线 session，`LaunchSpecBuilder` 生成参数，在 `GameSurfaceView` 上调用 `GameRunner.start`；
   - 目前只允许原版（Vanilla）实例，且拒绝需要 SDL3 窗口层的版本；加载器实例暂时提示未接入；
   - 通过 `nativeLibraryDir` 判断应用实际加载的 ABI，仅允许 arm64-v8a 启动；Java 8 版本（一般为 1.16.5 及更早）会明确提示需要尚未接入的原生窗口层，当前只放行 Java 17+ 且非 SDL3 的版本；
@@ -37,6 +38,7 @@
 - 在带 ARM 原生转译（libndk_translation）的 x86_64 Android 15 模拟器上，把 debug APK 限制为仅 arm64 原生库后，应用以 arm64 进程运行；`GameActivity`、游戏文件安装、运行时组件下载、Surface 绑定与 `GameRunner` 启动链路均已执行，JVM 从内部存储加载成功，并实际调用了旧版游戏的主类；
 - 该旧版实例随后暴露出自家窗口层/Java 8 的不兼容（Java 17 编译的 GLFW bridge、旧版原生窗口库依赖等），因此 alpha.8 起明确阻止 Java 8 版本启动，待移植 Millida 原生窗口层后再支持；
 - alpha.7 的运行时存放在外置应用目录会导致链接器拒绝加载；本轮已迁移到内部共享目录并验证 JVM 可从那里加载。
+- 对 Minecraft 1.18.2（Java 17）与 Fabric 0.20.1 继续验证：引擎成功下载游戏文件、写入 Fabric profile（`versions/1.18.2-fabric-0.20.1/`）与 Fabric 库，并加载了 JRE 21 的 `libjvm.so`。随后在 **ARM 转译环境**下，JVM 初始化原生 stub 时崩溃（`MacroAssembler::zero_dcache_blocks`，`guarantee(val < (1ULL << nbits))`），发生在 Java 主类执行之前；这属于本机 ARM-on-x86 转译的限制，需要在真实 arm64 设备上确认。
 
 **Java 17+ 原版版本在 arm64 真机上的实际游戏启动仍待验证。**
 
@@ -83,7 +85,7 @@
 
 ## 当前风险
 
-- 当前 APK 已接通 Java 17+ 原版启动链路，但尚未在 arm64 真机上验收；对外只能标注为实验功能。
+- 当前 APK 已接通 Java 17+ 原版与 Fabric 启动链路，但尚未在 arm64 真机上验收；对外只能标注为实验功能。
 - 运行时组件只有 arm64（JRE/渲染器）；本机通过 ARM 原生转译验证了 JVM 与主类加载，但仍需要 arm64 真机做图形/输入在内的最终验收。
 - 运行时组件来自上游存储，正式发布前需要解决自建镜像、下载校验和许可证合规。
 - 触摸控制、SDL3 版本、Java 8 旧版和加载器启动尚未接入；Java 8 需要移植 Millida 的原生窗口层（`PackRuntime` 一类的实现）。

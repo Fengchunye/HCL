@@ -199,8 +199,12 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
             notifyUser("请先在首页设置离线账号，再启动游戏")
             return
         }
-        if (instance.loader != "Vanilla") {
-            notifyUser("${instance.loader} 实例的启动尚未接入，目前只支持原版实例")
+        if (instance.loader !in setOf("Vanilla", "Fabric")) {
+            notifyUser("${instance.loader} 实例的启动尚未接入，目前支持原版与 Fabric")
+            return
+        }
+        if (instance.loader == "Fabric" && instance.loaderVersion.isBlank()) {
+            notifyUser("Fabric 实例缺少加载器版本")
             return
         }
         if (installJob?.isActive == true) {
@@ -213,6 +217,8 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
             putExtra(GameActivity.EXTRA_VERSION_ID, instance.minecraftVersion)
             putExtra(GameActivity.EXTRA_INSTANCE_NAME, instance.name)
             putExtra(GameActivity.EXTRA_NICK, player.name)
+            putExtra(GameActivity.EXTRA_LOADER, instance.loader)
+            putExtra(GameActivity.EXTRA_LOADER_VERSION, instance.loaderVersion)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { app.startActivity(intent) }
