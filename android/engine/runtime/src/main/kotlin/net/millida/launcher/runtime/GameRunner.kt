@@ -11,6 +11,7 @@ import net.millida.launcher.core.GameLayout
 import net.millida.launcher.core.MemoryTuning
 import net.millida.launcher.core.i18n.tr
 import net.millida.launcher.core.launch.LaunchSpec
+import net.millida.launcher.core.runtime.JavaHomeLayout
 import net.millida.launcher.core.runtime.InstalledRuntime
 import java.io.File
 import java.io.IOException
@@ -64,10 +65,18 @@ class GameRunner(
         }
 
         val classpath = (runtime.bridgeClasspath + spec.classpath).joinToString(":") { it.absolutePath }
+        val javaLib = JavaHomeLayout.nativeDir(runtime.javaHome)
         val libraryPath = listOf(
+            JavaHomeLayout.jvmDir(runtime.javaHome).absolutePath,
+            javaLib.absolutePath,
+            File(javaLib, "jli").absolutePath,
             runtime.rendererDir.absolutePath,
             File(runtime.javaHome, "lib").absolutePath,
             context.applicationInfo.nativeLibraryDir,
+            "/system/lib64",
+            "/vendor/lib64",
+            "/vendor/lib64/hw",
+            "/system_ext/lib64",
         ).joinToString(":")
 
         // Handing over the exact file: the game looks the bridge up by name in

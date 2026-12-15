@@ -319,7 +319,16 @@ void* open_libjvm(const char* java_home) {
  */
 void preload_runtime_libraries(const char* java_home) {
     if (java_home == nullptr || java_home[0] == '\0') return;
-    const char* folders[] = {"/lib", "/lib/server", "/lib/jli"};
+    // Java 9+ keeps its native libraries under lib/ and lib/server; the
+    // Android port of Java 8 uses lib/<arch> and lib/<arch>/server. Both
+    // layouts must be preloaded, otherwise libnio cannot find libnet.
+    const char* folders[] = {
+        "/lib", "/lib/server", "/lib/jli",
+        "/lib/aarch64", "/lib/aarch64/server", "/lib/aarch64/jli",
+        "/lib/arm64", "/lib/arm64/server", "/lib/arm64/jli",
+        "/lib/aarch32", "/lib/aarch32/server", "/lib/aarch32/jli",
+        "/lib/arm", "/lib/arm/server", "/lib/arm/jli",
+    };
     for (int pass = 0; pass < 3; ++pass) {
         int opened = 0;
         for (const char* folder : folders) {
@@ -342,7 +351,13 @@ void preload_runtime_libraries(const char* java_home) {
 }
 
 void preload_companions(const char* java_home) {
-    const char* companions[] = {"/lib/libjli.so", "/lib/jli/libjli.so"};
+    const char* companions[] = {
+        "/lib/libjli.so", "/lib/jli/libjli.so",
+        "/lib/aarch64/libjli.so", "/lib/aarch64/jli/libjli.so",
+        "/lib/arm64/libjli.so", "/lib/arm64/jli/libjli.so",
+        "/lib/aarch32/libjli.so", "/lib/aarch32/jli/libjli.so",
+        "/lib/arm/libjli.so", "/lib/arm/jli/libjli.so",
+    };
     for (const char* tail : companions) {
         std::string path(java_home);
         path.append(tail);

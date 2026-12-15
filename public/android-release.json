@@ -1,16 +1,17 @@
 {
   "available": true,
-  "versionCode": 13,
-  "versionName": "2.0.0-alpha.7",
-  "title": "HaiCubeMobile 2.0.0-alpha.7",
-  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.7-13.apk",
-  "sha256": "fb2919b29bb75be035b6497cbe1806e365445af2468077aed48fd5f00bb06f9d",
-  "size": 21149351,
-  "publishedAt": "2026-12-15T01:40:48.220Z",
+  "versionCode": 14,
+  "versionName": "2.0.0-alpha.8",
+  "title": "HaiCubeMobile 2.0.0-alpha.8",
+  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.8-14.apk",
+  "sha256": "eaf063a9b0f78e7b49d769223a9ca8eb0ce00649c844a52d0fb39239bf30f70e",
+  "size": 21150619,
+  "publishedAt": "2026-12-15T02:05:09.679Z",
   "minVersionCode": null,
   "notes": [
-    "启动引擎首个接入测试版：原版（Vanilla）实例点击“启动”会进入独立 :game 进程，补齐游戏文件、下载 JRE/桥接/渲染器运行时并调用 Millida 启动引擎打开游戏画面。",
-    "当前仅支持 arm64-v8a 真机、GLFW 窗口版本（约 Minecraft 1.21.11 及以前）；触摸控制尚未接入，SDL3 版本（26.3+）、Fabric/Forge/NeoForge 启动尚未支持。",
-    "运行时组件目前从 Millida 上游清单下载并按 SHA-256 校验，首次启动需要联网和较多存储；arm64 真机验收仍待完成。包名与签名不变。"
+    "修复启动运行时的存储位置：JRE/桥接/渲染器改放应用内部 files/engine 目录，解决 Android 链接器拒绝从外置应用目录加载 libjvm 等原生库的问题；运行时组件在实例间共享。",
+    "启动 ABI 判断改用应用实际加载的 ABI（nativeLibraryDir），避免 x86_64 模拟器的 arm64 转译环境误判。",
+    "当前启动测试范围为 Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）会明确提示暂不支持，SDL3 版本（26.3+）、触摸控制以及 Fabric/Forge/NeoForge 启动仍未接入。",
+    "arm64 真机上的实际启动验收仍待完成；包名与签名不变。"
   ]
 }

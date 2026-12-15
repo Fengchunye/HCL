@@ -126,14 +126,21 @@ class GameActivity : Activity() {
 
     private suspend fun launchGame(instanceDir: File, versionId: String, nick: String) {
         try {
-            val layout = GameLayout(instanceDir)
+            // Game files stay in HCM's visible per-instance directory. The
+            // Java machine, its native libraries and renderers must live on
+            // internal storage: Android's linker namespace refuses to dlopen
+            // them from /storage/emulated/0/Android/data.
+            val gameLayout = GameLayout(instanceDir)
+            val engineLayout = GameLayout(File(filesDir, "engine")).also { it.ensure() }
             val downloader = Downloader()
-            val runner = GameRunner(applicationContext, layout)
-            // Use the process ABI, not "an arm64 entry is somewhere in the
-            // supported list": x86_64 images can list arm64-v8a as a secondary
-            // ABI (native bridge), and loading the arm64 JRE into an x86_64
-            // process dies in the linker.
-            val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+            val runner = GameRunner(applicationContext, engineLayout)
+            // The process ABI is what matters. Build.SUPPORTED_ABIS on an
+            // x86_64 image with the ARM native bridge includes arm64-v8a as a
+            // secondary ABI; using arm64 runtime packs there fails in the
+            // linker. nativeLibraryDir names the ABI the package manager
+            // actually loaded for this process.
+            val abi = abiFromNativeLibraryDir(applicationInfo.nativeLibraryDir)
+                ?: Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
             if (abi != "arm64-v8a") {
                 showError(
                     "当前设备架构是 $abi。\n" +
@@ -142,8 +149,8 @@ class GameActivity : Activity() {
                 return
             }
 
-            val resolver = VersionResolver(layout, downloader)
-            val installer = GameInstaller(layout, downloader, resolver)
+            val resolver = VersionResolver(gameLayout, downloader)
+            val installer = GameInstaller(gameLayout, downloader, resolver)
 
             postStatus("读取版本描述…")
             val resolved = withContext(Dispatchers.IO) { resolver.resolve(versionId) }
@@ -155,6 +162,15 @@ class GameActivity : Activity() {
                 )
                 return
             }
+            if (resolved.javaMajor <= 8) {
+                showError(
+                    "Minecraft $versionId 使用 Java 8。\n" +
+                        "HCM 当前接入的是面向 Java 17+ 的简化窗口层；Java 8 旧版" +
+                        "（一般为 1.16.5 及更早）启动所需的 Millida 原生窗口层尚未接入。\n" +
+                        "请先用 Minecraft 1.17–1.21.11 的原版实例测试。",
+                )
+                return
+            }
 
             postStatus("检查游戏文件…")
             withContext(Dispatchers.IO) {
@@ -163,7 +179,7 @@ class GameActivity : Activity() {
 
             val requirement = JavaRequirement.of(resolved.javaMajor, resolved.mainClass)
             postStatus("准备运行时组件（Java ${requirement.minimum}）…")
-            val runtimeInstaller = RuntimeInstaller(layout, downloader, runtimeManifestUrl(abi))
+            val runtimeInstaller = RuntimeInstaller(engineLayout, downloader, runtimeManifestUrl(abi))
             val runtime = runtimeInstaller.install(
                 javaMajor = requirement.minimum,
                 abi = abi,
@@ -180,7 +196,7 @@ class GameActivity : Activity() {
             )
             val windowWidth = surfaceView.width.takeIf { it > 0 } ?: 1280
             val windowHeight = surfaceView.height.takeIf { it > 0 } ?: 720
-            val spec = LaunchSpecBuilder(layout).build(
+            val spec = LaunchSpecBuilder(gameLayout).build(
                 LaunchRequest(
                     version = resolved,
                     session = session,
@@ -199,7 +215,7 @@ class GameActivity : Activity() {
                 surfaceView.requestFocus()
                 GameKeepAliveService.start(applicationContext, "HCM：Minecraft 正在运行")
             }
-            val logFile = File(layout.logs, "hcm-game.log").apply {
+            val logFile = File(gameLayout.logs, "hcm-game.log").apply {
                 parentFile?.mkdirs()
             }
             val ok = runner.start(spec, runtime, heapMb, logFile)
@@ -276,6 +292,14 @@ class GameActivity : Activity() {
     private fun appVersionName(): String = runCatching {
         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
     }.getOrDefault("")
+
+    private fun abiFromNativeLibraryDir(path: String?): String? = when (File(path.orEmpty()).name) {
+        "arm64" -> "arm64-v8a"
+        "arm" -> "armeabi-v7a"
+        "x86_64" -> "x86_64"
+        "x86" -> "x86"
+        else -> null
+    }
 
     private fun hideSystemBars() {
         val controller = WindowCompat.getInsetsController(window, window.decorView)

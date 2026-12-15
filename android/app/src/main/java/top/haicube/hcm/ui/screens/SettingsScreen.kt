@@ -483,7 +483,7 @@ private fun AboutCard(
             }
         }
         Text(
-            text = "Minecraft Java 版启动器：实例管理、离线账号、资源下载与开源启动内核。原版实例可在 arm64 真机上试用启动（实验）；触摸控制与加载器启动仍在接入中。",
+            text = "Minecraft Java 版启动器：实例管理、离线账号、资源下载与开源启动内核。原版 Java 17+ 实例可在 arm64 真机上试用启动（实验，GLFW/1.17–1.21.11）；触摸控制、Java 8 旧版与加载器启动仍在接入中。",
             modifier = Modifier.padding(top = 14.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
