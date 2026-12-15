@@ -13,7 +13,7 @@
 
 ## 当前状态（2.0.0-alpha.6）
 
-项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。当前是第一个可安装的界面/下载阶段，**尚未接入启动内核**，还不是能直接启动游戏的完整启动器。
+项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。当前是界面/下载阶段，开始接入启动内核，但 HCM 界面里还没有启用启动，**还不是能直接启动游戏的完整启动器**。
 
 **已完成**
 
@@ -30,14 +30,15 @@
   - Modrinth 资源可安装到所选实例的对应目录；会按实例的 Minecraft 版本与加载器筛选兼容文件，模组只能安装到 Fabric/Forge/NeoForge 实例，光影需要 Iris/OptiFine，整合包目前仅下载 `.mrpack`。
 - 继续保留原有 APK 更新检查、SHA-256 校验、安装器和后台更新通知。
 - HCM Node 服务端已缩减为**仅发布 Android 更新**：`/`、`/api/health`、`/api/app/android`、`/downloads/*`。
+- 启动内核开始移植：已引入 Millida Launcher 的模块化 `core`（版本、账号、安装、启动参数等纯 Kotlin 逻辑）与 `runtime`（Android 原生宿主、JVM/EGL/输入）源码，作为独立的 Gradle 模块并已编译通过。
 
 **进行中**
 
-- 接入 GPL-3.0 开源启动内核（来源：ZalithLauncher2 / 其启动核心）并改造为 HCM 的界面和实例目录结构。
-- Forge/NeoForge 加载器安装、Android 运行时/渲染组件、让实例目录中的资源随启动生效，以及真正的“启动游戏”。
+- 把已引入的 Millida `core`/`runtime` 接到 HCM 实例、下载 JRE/渲染器等运行时组件，并在 HCM 界面中打开游戏画面；在此之前仍需保留“启动内核接入中”的提示。
+- Forge/NeoForge 加载器安装、让实例目录中的资源随启动生效，以及真正的“启动游戏”。
 - Microsoft OAuth 登录（需要你提供一个注册在 Azure 的公开客户端 Client ID）。
 
-> 项目已切换到 **GPL-3.0** 并保留上游版权声明。当前仓库尚未包含上游启动引擎代码；独立的 mc-launcher-core 抽取版 `LaunchCore.create()` 仍未实现，QuestCraft 的 Pojlib 则深度绑定 Unity/Quest 渲染，不能直接嵌入；后续仍需从 ZalithLauncher2 / PojavLauncher 生态抽取引擎，并保留其版权与许可声明。
+> 项目采用 **GPL-3.0-only** 并保留上游版权声明。启动内核选用 [Millida Launcher](https://github.com/millida/launcher-mobile)（GPL-3.0-only）的模块化 `core`/`runtime`；其 Android 运行时组件（JRE、渲染器、桥接库）从上游 runtime manifest 下载并按 SHA-256 校验。上游声明、组件来源和商标说明见 [docs/upstream/millida/](docs/upstream/millida/)。在当前接入完成前，HCM 仍不能启动游戏。
 
 启动引擎的调研结论与分阶段移植计划见 [docs/engine-port.md](docs/engine-port.md)。
 
@@ -75,7 +76,7 @@
 
 ## 构建 Android
 
-要求：JDK 25（带完整 jmods）、Android SDK platform `android-37.0`、build-tools `37.0.0`。在 `android/local.properties` 配置 SDK：
+要求：JDK 25（带完整 jmods）、Android SDK platform `android-37.0`、build-tools `37.0.0`。构建引擎运行时模块还需要 NDK `27.0.12077973` 和 CMake `3.22.1`。在 `android/local.properties` 配置 SDK：
 
 ```properties
 sdk.dir=C:/path/to/android-sdk
@@ -85,9 +86,12 @@ sdk.dir=C:/path/to/android-sdk
 cd android
 ./gradlew assembleDebug          # Windows: gradlew.bat assembleDebug
 ./gradlew assembleRelease        # 当前使用 debug 签名，用于侧载测试
+./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
 产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.6`（versionCode 12）。正式发布前需要配置固定 release keystore。
+
+注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
 默认更新服务地址是 `https://hcm.fengchunye.top`，换服务端时：
 
@@ -144,6 +148,8 @@ android/                 Android 客户端（Kotlin + Compose）
     data/                更新 API、Mojang/Modrinth API、本地存储
     ui/screens/          InstancesScreen / DownloadsScreen / SettingsScreen
     work/                后台更新检查与通知
+  engine/core/           启动内核纯 Kotlin 逻辑（Millida core，GPL-3.0-only）
+  engine/runtime/        启动内核 Android/NDK 运行时（Millida runtime，GPL-3.0-only）
 server.mjs               更新发布服务端
 src/                     release 清单解析
 public/                  android-release.json 与 downloads/
@@ -155,7 +161,7 @@ tests/                   Node 测试
 
 - 字体：Fusion Pixel（SIL OFL 1.1）。
 - 数据来源：Mojang 版本清单、Modrinth API。
-- 后续启动内核将基于 [ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2)（GPL-3.0）及其上游 [PojavLauncher](https://github.com/PojavLauncherTeam/PojavLauncher) 生态，并保留所有上游版权与许可声明。
+- 启动内核：[Millida Launcher](https://github.com/millida/launcher-mobile) 的 `core`/`runtime`（GPL-3.0-only）；其运行时组件同时包含 [ZalithLauncher2](https://github.com/ZalithLauncher/ZalithLauncher2) 等上游的渲染/JRE 组件，详情见 [docs/upstream/millida/THIRD-PARTY.md](docs/upstream/millida/THIRD-PARTY.md)。
 
 Minecraft 是其各自权利人的商标，本项目为非官方粉丝作品。
 

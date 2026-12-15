@@ -11,14 +11,17 @@ Third-party components and data sources currently used:
 - Resource metadata and files from the Modrinth API.
 - NeoForge version metadata via the official NeoForged Maven repository and
   the BMCLAPI mirror.
+- Millida Launcher for Android, copyright (C) Millida Launcher contributors,
+  GPL-3.0-only. We vendor its modular launch core and Android runtime
+  (`net.millida.launcher.core` / `net.millida.launcher.runtime`).
+  https://github.com/millida/launcher-mobile
+  Upstream notices, runtime component sources and trademark notes are copied
+  under docs/upstream/millida/.
 
-Planned upstream projects for the launcher engine (not all code is vendored yet):
+Further upstream projects referenced by the launcher engine:
 - ZalithLauncher2, Copyright (C) 2025-2026 MovTery and contributors, GPL-3.0.
   https://github.com/ZalithLauncher/ZalithLauncher2
 - PojavLauncher, Copyright (C) PojavLauncherTeam and contributors, LGPL-3.0.
   https://github.com/PojavLauncherTeam/PojavLauncher
 - mc-launcher-core, Copyright (C) its contributors, GPL-3.0.
   https://github.com/wenjinglabs/mc-launcher-core
-
-When engine code is imported, the corresponding upstream notices, source links,
-and license texts will be kept in this repository and in the app.

@@ -28,3 +28,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "HaiCubeMobile"
 include(":app")
+include(":core")
+project(":core").projectDir = file("engine/core")
+include(":runtime")
+project(":runtime").projectDir = file("engine/runtime")
