@@ -1,17 +1,17 @@
 {
   "available": true,
-  "versionCode": 26,
-  "versionName": "2.0.0-alpha.20",
-  "title": "HCL 2.0.0-alpha.20",
-  "apkUrl": "/downloads/HCL-2.0.0-alpha.20-26.apk",
-  "sha256": "381a339c41726b5749c262a7ec309a4a011cb90ad9d5825fbd7983cbf0c79c37",
-  "size": 21646038,
-  "publishedAt": "2026-12-15T10:20:14.623Z",
+  "versionCode": 27,
+  "versionName": "2.0.0-alpha.21",
+  "title": "HCL 2.0.0-alpha.21",
+  "apkUrl": "/downloads/HCL-2.0.0-alpha.21-27.apk",
+  "sha256": "1b538646c66a3a132412df69c4647d996d86297ce498bc87d4698ff813a63ffa",
+  "size": 21646094,
+  "publishedAt": "2026-12-15T10:42:55.269Z",
   "minVersionCode": null,
   "notes": [
-    "服务器状态页的切换改为纯图标按钮，在单列与双列显示之间切换；双列模式自动使用紧凑卡片，主地址复制保留，切回单列查看完整信息。",
-    "实例列表图标去掉额外圆形底色，直接显示草方块或对应加载器图标。",
-    "服务端状态列表热更新保持不变；线上数据文件与 /api/status 已验证可热加载。",
-    "已知问题：Android 17 真机在游戏 HUD 出现约 1 秒后仍可能静默退出；引擎的退出钩子直接结束游戏进程，所以没有应用内报错。请用新版复现后从设置页导出诊断日志（含 hcl-game.log / native-crash.txt）并发送。"
+    "修复 Android 11–17 真机上游戏出现 HUD 约 1 秒后静默退出：真机日志末尾为 Pointer tag for ... was truncated。嵌入式 JVM 会改写 native 指针高位，Android 的 tagged heap/MTE 随后直接终止进程。",
+    "按 Millida/Zalith 上游配置，在 AndroidManifest 关闭 allowNativeHeapPointerTagging 并设置 memtagMode=off。",
+    "沿用 alpha.20：状态页图标切换单列/双列、实例图标去底、PCL 草方块图标、服务端状态热更新。",
+    "该修复针对真机特有的 tagged pointer 检查，模拟器无法复现；请在 Android 17 真机更新后重新启动游戏验证。"
   ]
 }

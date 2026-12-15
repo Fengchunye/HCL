@@ -9,11 +9,21 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <!--
+      The bundled desktop JVM packs pointers into the top byte of native pointers.
+      Android's tagged native heap then rejects the truncated tag on free and kills
+      the process ("Pointer tag ... was truncated"). Disable tagged heap pointers
+      and hardware memory tagging for this app's processes, matching the runtime
+      upstream. Without these two attributes the game exits shortly after the HUD
+      appears, on Android 11 through 17.
+    -->
     <application
         android:name=".HclApplication"
         android:allowBackup="true"
+        android:allowNativeHeapPointerTagging="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:memtagMode="off"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.HCL"

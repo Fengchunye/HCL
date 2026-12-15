@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.20-android.apk](releases/HCL-2.0.0-alpha.20-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.20`（versionCode `26`）
+- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.21-android.apk](releases/HCL-2.0.0-alpha.21-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.21`（versionCode `27`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.20）
+## 当前状态（2.0.0-alpha.21）
 
 HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-alpha.16 完成了完整的身份迁移：Android 包名与 namespace 改为 `top.haicube.hcl`，应用源码包、类名、偏好设置、资源与 HUD 组件统一为 HCL；GitHub 仓库改为 `Fengchunye/HCL`，更新服务迁至 `https://hcl.fengchunye.top`，加载器缓存标记改为 `.hcl-loader-profile.txt`，发布产物统一命名为 `HCL-...`。由于包名变化，本版本不能覆盖升级旧 HCM（`top.haicube.hcm`）；旧版设置、实例数据和加载器缓存不会迁移，需要在 HCL 中重新配置。
 
@@ -21,7 +21,9 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 
 2.0.0-alpha.19 将服务器状态页的服务器列表改为服务端热更新：可直接在服务器面板修改 `/opt/hcm/data/status-servers.json`，保存后下一次 `/api/status` 请求就会使用新配置，无需重启 Node 服务或发布新版 App；状态页新增“小卡片 / 大卡片”切换；草方块图标改用 PCL 同款图标；设置页的诊断导出说明补充了游戏出现 HUD 后静默退出的排查方式。
 
-2.0.0-alpha.20 根据使用反馈，把状态页的卡片大小切换改为单列/双列布局切换，按钮改为纯图标；双列显示时自动使用紧凑卡片。实例卡片图标去掉额外的圆形底色，直接显示草方块或加载器图标。Android 17 真机在 HUD 出现后静默退出的问题仍需要实例日志继续定位。
+2.0.0-alpha.20 根据使用反馈，把状态页的卡片大小切换改为单列/双列布局切换，按钮改为纯图标；双列显示时自动使用紧凑卡片。实例卡片图标去掉额外的圆形底色，直接显示草方块或加载器图标。
+
+2.0.0-alpha.21 根据新导出的真机日志定位并修复了 Android 17 上 HUD 出现约 1 秒后静默退出的问题：日志末尾是 `Pointer tag for ... was truncated`。嵌入式桌面 JVM 会改写 native 指针的高位，而 Android 11+ 的 tagged native heap（以及新硬件上的 MTE）会在释放时发现标签丢失并终止进程。应用现在关闭了 `allowNativeHeapPointerTagging` 和 `memtagMode`（与 Millida/Zalith 上游配置一致），不再触发该检查。
 
 上一轮完成了游戏世界内触摸控制验收：Forge 1.18.2 在模拟器测试构建中进入扁平测试世界，游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证；具体玩家数据记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）与 SDL3（26.3+）尚未接入，**arm64 真机验收、世界内跳跃/蹲下/攻击/使用按钮与文本输入（软键盘）仍待完成**。
 
@@ -58,6 +60,7 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
   - 启动游戏时屏幕中心只显示转圈，不再显示左侧状态文字；出错时才显示原因和日志路径，并提供“分享日志”按钮，将实例日志与诊断信息打包为 zip 交给系统分享面板；设置页也提供“导出诊断日志”。退出游戏 Activity 时结束游戏进程，避免同一进程再次创建 JVM；游戏运行中系统返回键发送 Esc，不直接结束游戏；
   - JRE、桥接、渲染器等运行时文件改存应用**内部存储**（`files/engine`）并由实例共享：Android 链接器不允许从 `/storage/emulated/0/Android/data/...` 加载这些原生库；
   - 为兼容 Android 17 的只读动态库加载要求，`PackRuntime` 在调用 `System.load()` 前会将下载的运行时原生库设为只读并确认不可写，避免 `Attempt to load writable file`；
+  - 应用进程在 AndroidManifest 中设置 `android:allowNativeHeapPointerTagging="false"` 和 `android:memtagMode="off"`，与 Millida/Zalith 上游一致；嵌入式 JVM 会改写 native 指针高位，关闭 tagged heap pointer / MTE 后避免 Android 以 `Pointer tag ... was truncated` 直接终止游戏进程；
   - ABI 判断使用应用实际加载的 ABI（`nativeLibraryDir`），而不是 `SUPPORTED_ABIS` 的首项；在带 ARM 转译的 x86_64 模拟器上也能正确识别纯 arm64 包；
   - Java 8 旧版会明确提示暂不支持，需继续验证现成窗口层在 Java 8 下的窗口/JRE 行为；
   - 当前仍为实验功能：首次运行会一次性准备运行时，创建实例会下载对应版本的游戏核心，需占用较多存储和流量；初版触摸控制尚未在真机上验收；
@@ -69,8 +72,8 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 
 **进行中**
 
-- 在 arm64 真机上验收 Java 17+ 原版、Fabric、Forge 与 NeoForge 的启动流程（目前只在 ARM 转译模拟器上用测试补丁到达标题画面）；alpha.17 在 Android 17 上暴露的原生库只读加载错误已在 alpha.18 修复，待真机复测。
-- 继续排查 Android 17 真机上 HUD 出现约 1 秒后游戏静默退出的问题；需要当前实例的 `hcl-game.log` 与可能存在的 `native-crash.txt`，可在 HCL 设置页导出诊断日志。
+- 在 arm64 真机上验收 Java 17+ 原版、Fabric、Forge 与 NeoForge 的完整启动流程；alpha.18 修复原生库只读加载后，Android 17 真机日志已能越过 System.load 并出现 HUD，但后续静默退出改由 alpha.21 的指针标记修复处理，仍需确认能进入标题画面/游戏内。
+- 在 Android 17 真机上复测 HUD 后静默退出的修复（alpha.21）：已根据 `hcl-game.log` 中的 `Pointer tag ... was truncated` 关闭 native heap pointer tagging 与 MTE，待真机确认。
 - 在真实 arm64 上继续验收触摸控制；世界内跳跃/蹲下/攻击/使用按钮、软键盘输入与按键布局/自定义仍待完善。
 - 验证 Forge 的二次启动缓存复用、处理器产物缺失时的重装路径，以及 NeoForge/Forge 在真实 arm64 上的首次安装与处理器执行。
 - SDL3 窗口层（Minecraft 26.3+）与 Java 8 旧版的原生窗口/JRE 验证。
@@ -96,7 +99,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.20`（versionCode 26）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.21`（versionCode 27）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -170,8 +173,8 @@ curl http://127.0.0.1:8787/api/status
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.20-android.apk \
-  --version-code 26 --version-name 2.0.0-alpha.20 \
+  --apk releases/HCL-2.0.0-alpha.21-android.apk \
+  --version-code 27 --version-name 2.0.0-alpha.21 \
   --notes "更新内容"
 ```
 
