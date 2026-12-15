@@ -1,17 +1,16 @@
 {
   "available": true,
-  "versionCode": 41,
-  "versionName": "2.0.7",
-  "title": "HCL 2.0.7",
-  "apkUrl": "/downloads/HCL-2.0.7-41.apk",
-  "sha256": "8e7a554bc9a6ae366970b2955a6f508d5f6df3504ae5c53411f1478d77b8cfe9",
-  "size": 21888826,
-  "publishedAt": "2026-12-15T18:23:46.569Z",
+  "versionCode": 42,
+  "versionName": "2.0.8",
+  "title": "HCL 2.0.8",
+  "apkUrl": "/downloads/HCL-2.0.8-42.apk",
+  "sha256": "01bff92b4e0003e777cb9aa89d1fd3c0baea475112a9013ec8ca1f64f18a701e",
+  "size": 21894534,
+  "publishedAt": "2026-12-15T19:05:47.780Z",
   "minVersionCode": null,
   "notes": [
-    "触控：F3/Tab 只在世界内显示，背包/暂停菜单隐藏；Shift/Ctrl 改为与左右鼠标键一样大；自由光标改为 Windows 风格箭头；右侧动作键按住可拖动视角；短按使用/放置、长按破坏。",
-    "消息：操作提示移到页面底部，首页位于启动胶囊上方，改为纯黑背景白字。",
-    "旧版本：开启 Java 8 旧版本支持，首次准备下载 JRE 8；启用旧 Forge 安装路径。旧版窗口/JRE 兼容性仍需真机验证。"
+    "触控：视角模式下所有 HUD 控件（顶部栏、方向键、动作十字键、物品栏键、Tab/F3、左右功能面板键）按住时都可用同一根手指拖动视角；按钮点击和按住手势保持不变。",
+    "1.8.9 原版：内置准星目标读取器，不装模组也能短按实体攻击，同时保留短按方块放置/使用。其它 Java 8 旧版仍需目标模组才能区分实体。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.7/HCL-2.0.7-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.8/HCL-2.0.8-android.apk"
 }

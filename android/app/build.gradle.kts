@@ -2,6 +2,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
@@ -25,8 +27,8 @@ android {
         applicationId = "top.haicube.hcl"
         minSdk = 26
         targetSdk = 37
-        versionCode = 41
-        versionName = "2.0.7"
+        versionCode = 42
+        versionName = "2.0.8"
         buildConfigField(
             "String",
             "DEFAULT_SERVER_URL",
@@ -68,10 +70,13 @@ kotlin {
     }
 }
 
-/** The Forge/NeoForge patch-step driver that runs inside the game's Java machine. */
-abstract class CopyProcessorsJar : DefaultTask() {
+/** A game-side JAR (Forge processor driver, vanilla target reader) packaged as an asset. */
+abstract class CopyJarAsset : DefaultTask() {
     @get:InputFile
     abstract val jarFile: RegularFileProperty
+
+    @get:Input
+    abstract val assetName: Property<String>
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -80,17 +85,24 @@ abstract class CopyProcessorsJar : DefaultTask() {
     fun copy() {
         val directory = outputDir.get().asFile
         directory.mkdirs()
-        jarFile.get().asFile.copyTo(directory.resolve("millida-processors.jar"), overwrite = true)
+        jarFile.get().asFile.copyTo(directory.resolve(assetName.get()), overwrite = true)
     }
 }
 
-val copyProcessorsJar = tasks.register<CopyProcessorsJar>("copyProcessorsJar") {
+val copyProcessorsJar = tasks.register<CopyJarAsset>("copyProcessorsJar") {
     jarFile.set(project(":processors").tasks.named<Jar>("jar").flatMap { it.archiveFile })
+    assetName.set("millida-processors.jar")
+}
+
+val copyTouchAgentJar = tasks.register<CopyJarAsset>("copyTouchAgentJar") {
+    jarFile.set(project(":touchagent").tasks.named<Jar>("jar").flatMap { it.archiveFile })
+    assetName.set("hcl-touch-agent.jar")
 }
 
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(copyProcessorsJar, CopyProcessorsJar::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(copyProcessorsJar, CopyJarAsset::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(copyTouchAgentJar, CopyJarAsset::outputDir)
     }
 }
 

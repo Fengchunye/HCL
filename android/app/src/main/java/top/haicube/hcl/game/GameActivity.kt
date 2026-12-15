@@ -458,6 +458,11 @@ class GameActivity : ComponentActivity() {
             if (surface == null || windowWidth <= 0 || windowHeight <= 0) {
                 throw IllegalStateException("游戏画面没有准备好，请重试")
             }
+            // Vanilla 1.8.9 has no mod API for reporting what the crosshair is
+            // on. Its JVM agent writes the same 16-byte target file HCL's touch
+            // layer already reads, so a short tap can strike entities without
+            // giving up tap-to-use on blocks.
+            val touchAgent = touchTargetAgent(loader, versionId)
             val launchRequest = LaunchRequest(
                 version = resolved,
                 session = session,
@@ -467,6 +472,7 @@ class GameActivity : ComponentActivity() {
                 windowHeight = windowHeight,
                 launcherName = "HCL",
                 launcherVersion = appVersionName(),
+                extraJvmArgs = touchAgent?.let { listOf("-javaagent:${it.absolutePath}") } ?: emptyList(),
             )
             val builtSpec = if (loader == "Forge" || loader == "NeoForge") {
                 ForgeLaunch.build(gameLayout, launchRequest)
@@ -813,6 +819,21 @@ class GameActivity : ComponentActivity() {
     private fun appVersionName(): String = runCatching {
         packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
     }.getOrDefault("")
+
+    private fun touchTargetAgent(loader: String, versionId: String): File? {
+        if (loader != "Vanilla" || versionId != "1.8.9") return null
+        return runCatching {
+            val target = File(filesDir, "touch-agent/hcl-touch-agent.jar")
+            target.parentFile?.mkdirs()
+            assets.open("hcl-touch-agent.jar").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            Log.i(TAG, "1.8.9 触控目标读取器已准备：${target.absolutePath}")
+            target
+        }.onFailure {
+            Log.w(TAG, "无法准备 1.8.9 触控目标读取器", it)
+        }.getOrNull()
+    }
 
     private fun abiFromNativeLibraryDir(path: String?): String? = when (File(path.orEmpty()).name) {
         "arm64" -> "arm64-v8a"

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -74,15 +75,17 @@ import net.millida.launcher.ui.MouseMoveMode
  *  - While the free cursor is active (lookMode == false, driven by the game's
  *    pointer grab), MBE's "游戏外" controls are shown: Shift and Ctrl stacked
  *    vertically along the left edge as square keys the same size as the mouse
- *    buttons, the mouse touchpad square (a real relative touchpad that moves the same cursor) and the left/right mouse
- *    buttons. Tab and F3 are small square keys shown during normal gameplay
+ *    buttons, the mouse touchpad square (a real relative touchpad that moves
+ *    the same cursor) and the left/right mouse buttons. Tab and F3 are small
+ *    square keys shown during normal gameplay
  *    (and in the gameplay layout editor), hidden behind the cursor layer when
  *    an inventory or pause menu is open. The cursor is drawn by GameTouchArea
  *    as a Windows-style arrow in both absolute (CLICK) and relative (SLIDE)
- *    mouse modes. Holding any right-hand action-cross button also forwards
- *    finger drags to the camera, so it can be held while looking around. A screen
- *    tap uses/places (tap on an entity attacks) and a long press attacks/breaks,
- *    matching the Bedrock touch scheme.
+ *    mouse modes. Every gameplay HUD control (top bar, D-pad, action cross,
+ *    inventory strip, Tab/F3 and function-panel keys) also forwards finger
+ *    drags to the camera while it is pressed, so it can be held while looking
+ *    around. A screen tap uses/places (tap on an entity attacks) and a long
+ *    press attacks/breaks, matching the Bedrock touch scheme.
  *  - The "布局" editor drags every control (top bar included) and persists the
  *    normalized positions in [TouchLayoutStore].
  *  - The left/right function panels are non-modal overlays like MBE's: there is
@@ -117,7 +120,7 @@ internal fun HclTouchControls(
     // instead of staying stuck while the panel is up. New touches work as usual.
     var holdEpoch by remember { mutableStateOf(0) }
     val cursorPadHooks = remember { CursorTouchpadHooks() }
-    val actionLookDrag: (Float, Float) -> Unit = remember(sink) {
+    val lookDragCallback: (Float, Float) -> Unit = remember(sink) {
         { dx, dy -> sink.cursorDelta(dx, dy) }
     }
 
@@ -200,719 +203,719 @@ internal fun HclTouchControls(
     // and usable underneath them. Only the layout editor blocks the game.
     val showGameplay = if (editMode) !editCursorLayer else lookMode
     val showCursor = if (editMode) editCursorLayer else !lookMode
+    val lookDrag = if (lookMode && !editMode) lookDragCallback else null
 
-    Box(Modifier.fillMaxSize()) {
-        if (!editMode) {
-            GameTouchArea(
-                sink = sink,
-                lookMode = lookMode,
-                mouseMode = mouseMode,
-                sensitivity = 1f,
-                lookTap = HudKeys.MOUSE_RIGHT,
-                holdDelay = 250,
-                guiScale = 0,
-                forceUnicode = false,
-                haptics = true,
-                resolution = 1f,
-                acceleration = false,
-                invertY = false,
-                cursorSensitivity = 1f,
-                cursorPad = cursorPadHooks,
-                onFirstTouch = {
-                    if (!firstTouchSeen) {
-                        firstTouchSeen = true
-                        onFocusInput()
-                    }
-                },
-                onMouseLook = {},
-                onMouse = {},
-                onFinger = {},
-            )
-        } else {
-            // Only the layout editor blocks the game; its backdrop swallows every
-            // touch that misses the controls.
-            EditBackdrop()
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                // The soft keyboard is an overlay for the game, not part of the HUD's
-                // safe area: typing must not squeeze the touch controls upwards.
-                .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime)),
-        ) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                // MBE sizes, in per-mille of the safe height (FCL percentageHeight
-                // with reference SCREEN_HEIGHT).
-                val topSize = maxHeight * 0.083f
-                val mouseWidth = topSize * 2.2f
-                val layoutWidth = topSize * 1.5f
-                val actionSize = maxHeight * 0.145f
-                val dpadSize = maxHeight * 0.5f
-                val itemSize = maxHeight * 0.073f
-                val cursorButtonSize = maxHeight * 0.160f
-                // Shift/Ctrl use the same square footprint as the left/right mouse keys.
-                val cursorKeyWidth = cursorButtonSize
-                val cursorKeyHeight = cursorButtonSize
-                val cursorPadSize = maxHeight * 0.250f
-                val panelKeySize = (maxHeight * 0.105f).coerceIn(40.dp, 56.dp)
-                val barActive = !editMode
-
-                // The four top-centre keys (⌨ ⇆ 💬 ≡) are packed into one centred row
-                // with a fixed small gap, so they stay compact and never overlap from
-                // 4:3 to 21:9 (MBE's ~43‰ spacing on a 20:9 screen). A custom override
-                // pins a key where the player dragged it; otherwise it follows the row.
-                val centerRow = listOf(
-                    TouchItem.KEYBOARD,
-                    TouchItem.PERSPECTIVE,
-                    TouchItem.CHAT,
-                    TouchItem.PAUSE,
+    CompositionLocalProvider(LocalTouchLookDrag provides lookDrag) {
+        Box(Modifier.fillMaxSize()) {
+            if (!editMode) {
+                GameTouchArea(
+                    sink = sink,
+                    lookMode = lookMode,
+                    mouseMode = mouseMode,
+                    sensitivity = 1f,
+                    lookTap = HudKeys.MOUSE_RIGHT,
+                    holdDelay = 250,
+                    guiScale = 0,
+                    forceUnicode = false,
+                    haptics = true,
+                    resolution = 1f,
+                    acceleration = false,
+                    invertY = false,
+                    cursorSensitivity = 1f,
+                    cursorPad = cursorPadHooks,
+                    onFirstTouch = {
+                        if (!firstTouchSeen) {
+                            firstTouchSeen = true
+                            onFocusInput()
+                        }
+                    },
+                    onMouseLook = {},
+                    onMouse = {},
+                    onFinger = {},
                 )
-                val centerGap = 3.dp
-                val centerSpan = (maxWidth - topSize).value
-                val centerStep = if (centerSpan > 0f) (topSize + centerGap).value / centerSpan else 0f
+            } else {
+                // Only the layout editor blocks the game; its backdrop swallows every
+                // touch that misses the controls.
+                EditBackdrop()
+            }
 
-                fun pointOf(item: TouchItem): TouchPoint {
-                    custom[item]?.let { return it }
-                    val index = centerRow.indexOf(item)
-                    if (index >= 0) {
-                        val x = (0.5f - 1.5f * centerStep + index * centerStep).coerceIn(0f, 1f)
-                        return TouchPoint(x, item.defaultY)
-                    }
-                    return TouchPoint(item.defaultX, item.defaultY)
-                }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // The soft keyboard is an overlay for the game, not part of the HUD's
+                    // safe area: typing must not squeeze the touch controls upwards.
+                    .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime)),
+            ) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // MBE sizes, in per-mille of the safe height (FCL percentageHeight
+                    // with reference SCREEN_HEIGHT).
+                    val topSize = maxHeight * 0.083f
+                    val mouseWidth = topSize * 2.2f
+                    val layoutWidth = topSize * 1.5f
+                    val actionSize = maxHeight * 0.145f
+                    val dpadSize = maxHeight * 0.5f
+                    val itemSize = maxHeight * 0.073f
+                    val cursorButtonSize = maxHeight * 0.160f
+                    // Shift/Ctrl use the same square footprint as the left/right mouse keys.
+                    val cursorKeyWidth = cursorButtonSize
+                    val cursorKeyHeight = cursorButtonSize
+                    val cursorPadSize = maxHeight * 0.250f
+                    val panelKeySize = (maxHeight * 0.105f).coerceIn(40.dp, 56.dp)
+                    val barActive = !editMode
 
-                val onDragBy: (TouchItem, Float, Float) -> Unit = { item, dx, dy ->
-                    // A first drag starts from where the control is drawn: the centre row
-                    // is auto-packed, so its drawn point is not the static default.
-                    val base = if (custom[item] == null) custom + (item to pointOf(item)) else custom
-                    custom = base.moved(item, dx, dy)
-                }
-                val onDragEnd: () -> Unit = { store.save(custom) }
-
-                // ---- top bar: always visible, in camera and cursor mode ------------
-
-                TopBarButton(
-                    item = TouchItem.ESC,
-                    position = pointOf(TouchItem.ESC),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = "Esc",
-                    description = "暂停/菜单（Esc）",
-                    fontSize = 11.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        openPanel = null
-                        onFocusInput()
-                        tapKey(sink, HudKeys.ESCAPE)
-                    },
-                )
-                TopBarButton(
-                    item = TouchItem.LEFT_MENU,
-                    position = pointOf(TouchItem.LEFT_MENU),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = "▽",
-                    description = if (openPanel == MbePanel.LEFT) {
-                        "关闭左侧快捷键面板"
-                    } else {
-                        "打开左侧快捷键面板（键盘、T、Tab、F1/F3/F4、退格、~、Shift/Ctrl/Alt）"
-                    },
-                    fontSize = 15.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        onFocusInput()
-                        togglePanel(MbePanel.LEFT)
-                    },
-                )
-                TopBarButton(
-                    item = TouchItem.LAYOUT,
-                    position = pointOf(TouchItem.LAYOUT),
-                    width = layoutWidth,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = "布局",
-                    description = "编辑按键布局",
-                    fontSize = 11.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        onFocusInput()
-                        setEditing(true)
-                    },
-                )
-                TopBarButton(
-                    item = TouchItem.KEYBOARD,
-                    position = pointOf(TouchItem.KEYBOARD),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = "⌨",
-                    description = "显示或隐藏软键盘（直接输入）",
-                    fontSize = 15.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        openPanel = null
-                        onFocusInput()
-                        onToggleKeyboard()
-                    },
-                )
-                TopBarButton(
-                    item = TouchItem.PERSPECTIVE,
-                    position = pointOf(TouchItem.PERSPECTIVE),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = "⇆",
-                    description = "切换视角（F5）",
-                    fontSize = 16.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        openPanel = null
-                        onFocusInput()
-                        tapKey(sink, HudKeys.F5)
-                    },
-                )
-                TopBarButton(
-                    item = TouchItem.CHAT,
-                    position = pointOf(TouchItem.CHAT),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = "💬",
-                    description = "打开聊天（T）并显示软键盘",
-                    fontSize = 14.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        openPanel = null
-                        onFocusInput()
-                        tapKey(sink, HudKeys.T)
-                        onShowKeyboard()
-                    },
-                )
-                TopBarButton(
-                    item = TouchItem.PAUSE,
-                    position = pointOf(TouchItem.PAUSE),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = "≡",
-                    description = "暂停菜单（Esc）",
-                    fontSize = 17.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        openPanel = null
-                        onFocusInput()
-                        tapKey(sink, HudKeys.ESCAPE)
-                    },
-                )
-                TopBarButton(
-                    item = TouchItem.RIGHT_MENU,
-                    position = pointOf(TouchItem.RIGHT_MENU),
-                    width = topSize,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = "▼",
-                    description = if (openPanel == MbePanel.RIGHT) {
-                        "关闭右侧功能面板"
-                    } else {
-                        "打开右侧功能面板（键盘、T、Enter、Tab、方向键、Ctrl+A/C/V、F2 截图）"
-                    },
-                    fontSize = 15.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        onFocusInput()
-                        togglePanel(MbePanel.RIGHT)
-                    },
-                )
-                TopBarButton(
-                    item = TouchItem.MOUSE,
-                    position = pointOf(TouchItem.MOUSE),
-                    width = mouseWidth,
-                    height = topSize,
-                    boundsWidth = maxWidth,
-                    boundsHeight = maxHeight,
-                    editMode = editMode,
-                    interactive = barActive,
-                    text = if (mouseMode == MouseMoveMode.SLIDE) "相对鼠标" else "绝对鼠标",
-                    description = if (mouseMode == MouseMoveMode.SLIDE) {
-                        "鼠标移动模式：相对滑动（SLIDE）。光标模式下拖动手指相对移动光标，轻点左键。点击切换为绝对点击（CLICK）"
-                    } else {
-                        "鼠标移动模式：绝对点击（CLICK）。光标模式下点到哪里光标就到哪里并按住左键。点击切换为相对滑动（SLIDE）"
-                    },
-                    fontSize = 11.sp,
-                    onDragBy = onDragBy,
-                    onDragEnd = onDragEnd,
-                    onTap = {
-                        openPanel = null
-                        onFocusInput()
-                        toggleMouseMode()
-                    },
-                )
-
-                // ---- MBE gameplay layer: shown while the game holds the pointer ----
-                if (showGameplay) {
-                    // Tab and F3 belong to normal gameplay; inventory/pause menus take
-                    // the cursor layer and do not show them. They appear in the
-                    // gameplay layout-editor layer as well.
-                    TouchSlot(
-                        item = TouchItem.CURSOR_TAB,
-                        position = pointOf(TouchItem.CURSOR_TAB),
-                        width = topSize,
-                        height = topSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "Tab",
-                            description = "Tab",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            style = MbeTopStyle,
-                            fontSize = 11.sp,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.TAB,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CURSOR_F3,
-                        position = pointOf(TouchItem.CURSOR_F3),
-                        width = topSize,
-                        height = topSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "F3",
-                            description = "F3（调试屏幕）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            style = MbeTopStyle,
-                            fontSize = 11.sp,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.F3,
-                        )
-                    }
-
-                    // MBE "方向键": cross D-pad that replaced the joystick.
-                    TouchSlot(
-                        item = TouchItem.DPAD,
-                        position = pointOf(TouchItem.DPAD),
-                        width = dpadSize,
-                        height = dpadSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeDpad(
-                            movement = movement,
-                            onFocusInput = onFocusInput,
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            releaseKey = holdEpoch,
-                        )
-                    }
-
-                    // MBE "十字格": the 3×3 action cross. Up and the centre diamond are
-                    // jump (space), left is attack (left mouse), right is use (right
-                    // mouse) and down is sneak (left shift).
-                    TouchSlot(
-                        item = TouchItem.CROSS_UP,
-                        position = pointOf(TouchItem.CROSS_UP),
-                        width = actionSize,
-                        height = actionSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "⬆",
-                            description = "跳跃（Space）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            onLookDrag = actionLookDrag,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.SPACE,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CROSS_LEFT,
-                        position = pointOf(TouchItem.CROSS_LEFT),
-                        width = actionSize,
-                        height = actionSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "⚔︎",
-                            description = "攻击（鼠标左键）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            onLookDrag = actionLookDrag,
-                            releaseKey = holdEpoch,
-                            mouseButton = GameSurfaceView.BUTTON_LEFT,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CROSS_CENTER,
-                        position = pointOf(TouchItem.CROSS_CENTER),
-                        width = actionSize,
-                        height = actionSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "◇",
-                            description = "跳跃（中心键，Space）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            onLookDrag = actionLookDrag,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.SPACE,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CROSS_RIGHT,
-                        position = pointOf(TouchItem.CROSS_RIGHT),
-                        width = actionSize,
-                        height = actionSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "✛",
-                            description = "使用（鼠标右键）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            onLookDrag = actionLookDrag,
-                            releaseKey = holdEpoch,
-                            mouseButton = GameSurfaceView.BUTTON_RIGHT,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CROSS_DOWN,
-                        position = pointOf(TouchItem.CROSS_DOWN),
-                        width = actionSize,
-                        height = actionSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "⬇",
-                            description = "潜行（左 Shift）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            onLookDrag = actionLookDrag,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.LEFT_SHIFT,
-                        )
-                    }
-
-                    // MBE's inventory strip above the hotbar: inventory, swap hands, drop.
-                    TouchSlot(
-                        item = TouchItem.INV_E,
-                        position = pointOf(TouchItem.INV_E),
-                        width = itemSize,
-                        height = itemSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeTapButton(
-                            text = "…",
-                            description = "打开背包",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            style = MbeItemStyle,
-                            fontSize = 14.sp,
-                            onTap = {
-                                onFocusInput()
-                                tapKey(sink, HudKeys.E)
-                            },
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.INV_F,
-                        position = pointOf(TouchItem.INV_F),
-                        width = itemSize,
-                        height = itemSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeTapButton(
-                            text = "⇆",
-                            description = "切换副手",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            style = MbeItemStyle,
-                            fontSize = 14.sp,
-                            onTap = {
-                                onFocusInput()
-                                tapKey(sink, HudKeys.F)
-                            },
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.INV_Q,
-                        position = pointOf(TouchItem.INV_Q),
-                        width = itemSize,
-                        height = itemSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeTapButton(
-                            text = "♻",
-                            description = "丢弃物品",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            style = MbeItemStyle,
-                            fontSize = 14.sp,
-                            onTap = {
-                                onFocusInput()
-                                tapKey(sink, HudKeys.Q)
-                            },
-                        )
-                    }
-                }
-
-                // ---- MBE "游戏外": cursor-mode left keys, touchpad and mouse buttons ---
-                if (showCursor) {
-                    // A real relative touchpad: dragging moves GameTouchArea's cursor via
-                    // cursorPadHooks; a quick tap is a left click. It is not a dead square.
-                    TouchSlot(
-                        item = TouchItem.CURSOR_PAD,
-                        position = pointOf(TouchItem.CURSOR_PAD),
-                        width = cursorPadSize,
-                        height = cursorPadSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeCursorPad(
-                            hooks = cursorPadHooks,
-                            onFocusInput = onFocusInput,
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CURSOR_SHIFT,
-                        position = pointOf(TouchItem.CURSOR_SHIFT),
-                        width = cursorKeyWidth,
-                        height = cursorKeyHeight,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "Shift",
-                            description = "左 Shift（按住）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            style = MbeCursorKeyStyle,
-                            fontSize = 12.sp,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.LEFT_SHIFT,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CURSOR_CTRL,
-                        position = pointOf(TouchItem.CURSOR_CTRL),
-                        width = cursorKeyWidth,
-                        height = cursorKeyHeight,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "Ctrl",
-                            description = "左 Ctrl（按住）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            style = MbeCursorKeyStyle,
-                            fontSize = 12.sp,
-                            releaseKey = holdEpoch,
-                            keyCode = HudKeys.LEFT_CONTROL,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CURSOR_LEFT,
-                        position = pointOf(TouchItem.CURSOR_LEFT),
-                        width = cursorButtonSize,
-                        height = cursorButtonSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "左键",
-                            description = "鼠标左键（按住）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            style = MbeActionStyle,
-                            fontSize = 15.sp,
-                            releaseKey = holdEpoch,
-                            mouseButton = GameSurfaceView.BUTTON_LEFT,
-                        )
-                    }
-                    TouchSlot(
-                        item = TouchItem.CURSOR_RIGHT,
-                        position = pointOf(TouchItem.CURSOR_RIGHT),
-                        width = cursorButtonSize,
-                        height = cursorButtonSize,
-                        boundsWidth = maxWidth,
-                        boundsHeight = maxHeight,
-                        editMode = editMode,
-                        onDragBy = onDragBy,
-                        onDragEnd = onDragEnd,
-                    ) {
-                        MbeHoldButton(
-                            text = "右键",
-                            description = "鼠标右键（按住）",
-                            modifier = Modifier.fillMaxSize(),
-                            interactive = !editMode,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            style = MbeActionStyle,
-                            fontSize = 15.sp,
-                            releaseKey = holdEpoch,
-                            mouseButton = GameSurfaceView.BUTTON_RIGHT,
-                        )
-                    }
-                }
-
-                // ---- MBE side panels (fixed UI, opened by ▽ / ▼) --------------------
-                if (!editMode) {
-                    val panelTop = topSize + 8.dp
-                    when (openPanel) {
-                        MbePanel.LEFT -> MbeLeftPanel(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(start = 8.dp, top = panelTop),
-                            keySize = panelKeySize,
-                            sprintOn = sprintOn,
-                            onToggleSprint = { toggleSprint() },
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            onToggleKeyboard = onToggleKeyboard,
-                            onClose = { openPanel = null },
-                        )
-                        MbePanel.RIGHT -> MbeRightPanel(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(end = 8.dp, top = panelTop),
-                            keySize = panelKeySize,
-                            sink = sink,
-                            onFocusInput = onFocusInput,
-                            onToggleKeyboard = onToggleKeyboard,
-                            onClose = { openPanel = null },
-                        )
-                        null -> Unit
-                    }
-                }
-
-                // ---- layout editor bar (below the top bar so every top button is reachable)
-                if (editMode) {
-                    EditPanel(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = topSize + 4.dp),
-                        editingCursorLayer = editCursorLayer,
-                        onToggleLayer = { editCursorLayer = !editCursorLayer },
-                        onReset = { resetLayout() },
-                        onDone = { setEditing(false) },
+                    // The four top-centre keys (⌨ ⇆ 💬 ≡) are packed into one centred row
+                    // with a fixed small gap, so they stay compact and never overlap from
+                    // 4:3 to 21:9 (MBE's ~43‰ spacing on a 20:9 screen). A custom override
+                    // pins a key where the player dragged it; otherwise it follows the row.
+                    val centerRow = listOf(
+                        TouchItem.KEYBOARD,
+                        TouchItem.PERSPECTIVE,
+                        TouchItem.CHAT,
+                        TouchItem.PAUSE,
                     )
+                    val centerGap = 3.dp
+                    val centerSpan = (maxWidth - topSize).value
+                    val centerStep = if (centerSpan > 0f) (topSize + centerGap).value / centerSpan else 0f
+
+                    fun pointOf(item: TouchItem): TouchPoint {
+                        custom[item]?.let { return it }
+                        val index = centerRow.indexOf(item)
+                        if (index >= 0) {
+                            val x = (0.5f - 1.5f * centerStep + index * centerStep).coerceIn(0f, 1f)
+                            return TouchPoint(x, item.defaultY)
+                        }
+                        return TouchPoint(item.defaultX, item.defaultY)
+                    }
+
+                    val onDragBy: (TouchItem, Float, Float) -> Unit = { item, dx, dy ->
+                        // A first drag starts from where the control is drawn: the centre row
+                        // is auto-packed, so its drawn point is not the static default.
+                        val base = if (custom[item] == null) custom + (item to pointOf(item)) else custom
+                        custom = base.moved(item, dx, dy)
+                    }
+                    val onDragEnd: () -> Unit = { store.save(custom) }
+
+                    // ---- top bar: always visible, in camera and cursor mode ------------
+
+                    TopBarButton(
+                        item = TouchItem.ESC,
+                        position = pointOf(TouchItem.ESC),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = "Esc",
+                        description = "暂停/菜单（Esc）",
+                        fontSize = 11.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            openPanel = null
+                            onFocusInput()
+                            tapKey(sink, HudKeys.ESCAPE)
+                        },
+                    )
+                    TopBarButton(
+                        item = TouchItem.LEFT_MENU,
+                        position = pointOf(TouchItem.LEFT_MENU),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = "▽",
+                        description = if (openPanel == MbePanel.LEFT) {
+                            "关闭左侧快捷键面板"
+                        } else {
+                            "打开左侧快捷键面板（键盘、T、Tab、F1/F3/F4、退格、~、Shift/Ctrl/Alt）"
+                        },
+                        fontSize = 15.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            onFocusInput()
+                            togglePanel(MbePanel.LEFT)
+                        },
+                    )
+                    TopBarButton(
+                        item = TouchItem.LAYOUT,
+                        position = pointOf(TouchItem.LAYOUT),
+                        width = layoutWidth,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = "布局",
+                        description = "编辑按键布局",
+                        fontSize = 11.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            onFocusInput()
+                            setEditing(true)
+                        },
+                    )
+                    TopBarButton(
+                        item = TouchItem.KEYBOARD,
+                        position = pointOf(TouchItem.KEYBOARD),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = "⌨",
+                        description = "显示或隐藏软键盘（直接输入）",
+                        fontSize = 15.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            openPanel = null
+                            onFocusInput()
+                            onToggleKeyboard()
+                        },
+                    )
+                    TopBarButton(
+                        item = TouchItem.PERSPECTIVE,
+                        position = pointOf(TouchItem.PERSPECTIVE),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = "⇆",
+                        description = "切换视角（F5）",
+                        fontSize = 16.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            openPanel = null
+                            onFocusInput()
+                            tapKey(sink, HudKeys.F5)
+                        },
+                    )
+                    TopBarButton(
+                        item = TouchItem.CHAT,
+                        position = pointOf(TouchItem.CHAT),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = "💬",
+                        description = "打开聊天（T）并显示软键盘",
+                        fontSize = 14.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            openPanel = null
+                            onFocusInput()
+                            tapKey(sink, HudKeys.T)
+                            onShowKeyboard()
+                        },
+                    )
+                    TopBarButton(
+                        item = TouchItem.PAUSE,
+                        position = pointOf(TouchItem.PAUSE),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = "≡",
+                        description = "暂停菜单（Esc）",
+                        fontSize = 17.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            openPanel = null
+                            onFocusInput()
+                            tapKey(sink, HudKeys.ESCAPE)
+                        },
+                    )
+                    TopBarButton(
+                        item = TouchItem.RIGHT_MENU,
+                        position = pointOf(TouchItem.RIGHT_MENU),
+                        width = topSize,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = "▼",
+                        description = if (openPanel == MbePanel.RIGHT) {
+                            "关闭右侧功能面板"
+                        } else {
+                            "打开右侧功能面板（键盘、T、Enter、Tab、方向键、Ctrl+A/C/V、F2 截图）"
+                        },
+                        fontSize = 15.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            onFocusInput()
+                            togglePanel(MbePanel.RIGHT)
+                        },
+                    )
+                    TopBarButton(
+                        item = TouchItem.MOUSE,
+                        position = pointOf(TouchItem.MOUSE),
+                        width = mouseWidth,
+                        height = topSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        interactive = barActive,
+                        text = if (mouseMode == MouseMoveMode.SLIDE) "相对鼠标" else "绝对鼠标",
+                        description = if (mouseMode == MouseMoveMode.SLIDE) {
+                            "鼠标移动模式：相对滑动（SLIDE）。光标模式下拖动手指相对移动光标，轻点左键。点击切换为绝对点击（CLICK）"
+                        } else {
+                            "鼠标移动模式：绝对点击（CLICK）。光标模式下点到哪里光标就到哪里并按住左键。点击切换为相对滑动（SLIDE）"
+                        },
+                        fontSize = 11.sp,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                        onTap = {
+                            openPanel = null
+                            onFocusInput()
+                            toggleMouseMode()
+                        },
+                    )
+
+                    // ---- MBE gameplay layer: shown while the game holds the pointer ----
+                    if (showGameplay) {
+                        // Tab and F3 belong to normal gameplay; inventory/pause menus take
+                        // the cursor layer and do not show them. They appear in the
+                        // gameplay layout-editor layer as well.
+                        TouchSlot(
+                            item = TouchItem.CURSOR_TAB,
+                            position = pointOf(TouchItem.CURSOR_TAB),
+                            width = topSize,
+                            height = topSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "Tab",
+                                description = "Tab",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                style = MbeTopStyle,
+                                fontSize = 11.sp,
+                                releaseKey = holdEpoch,
+                                keyCode = HudKeys.TAB,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CURSOR_F3,
+                            position = pointOf(TouchItem.CURSOR_F3),
+                            width = topSize,
+                            height = topSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "F3",
+                                description = "F3（调试屏幕）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                style = MbeTopStyle,
+                                fontSize = 11.sp,
+                                releaseKey = holdEpoch,
+                                keyCode = HudKeys.F3,
+                            )
+                        }
+
+                        // MBE "方向键": cross D-pad that replaced the joystick.
+                        TouchSlot(
+                            item = TouchItem.DPAD,
+                            position = pointOf(TouchItem.DPAD),
+                            width = dpadSize,
+                            height = dpadSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeDpad(
+                                movement = movement,
+                                onFocusInput = onFocusInput,
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                releaseKey = holdEpoch,
+                            )
+                        }
+
+                        // MBE "十字格": the 3×3 action cross. Up and the centre diamond are
+                        // jump (space), left is attack (left mouse), right is use (right
+                        // mouse) and down is sneak (left shift).
+                        TouchSlot(
+                            item = TouchItem.CROSS_UP,
+                            position = pointOf(TouchItem.CROSS_UP),
+                            width = actionSize,
+                            height = actionSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "⬆",
+                                description = "跳跃（Space）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                releaseKey = holdEpoch,
+                                keyCode = HudKeys.SPACE,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CROSS_LEFT,
+                            position = pointOf(TouchItem.CROSS_LEFT),
+                            width = actionSize,
+                            height = actionSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "⚔︎",
+                                description = "攻击（鼠标左键）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                releaseKey = holdEpoch,
+                                mouseButton = GameSurfaceView.BUTTON_LEFT,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CROSS_CENTER,
+                            position = pointOf(TouchItem.CROSS_CENTER),
+                            width = actionSize,
+                            height = actionSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "◇",
+                                description = "跳跃（中心键，Space）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                releaseKey = holdEpoch,
+                                keyCode = HudKeys.SPACE,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CROSS_RIGHT,
+                            position = pointOf(TouchItem.CROSS_RIGHT),
+                            width = actionSize,
+                            height = actionSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "✛",
+                                description = "使用（鼠标右键）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                releaseKey = holdEpoch,
+                                mouseButton = GameSurfaceView.BUTTON_RIGHT,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CROSS_DOWN,
+                            position = pointOf(TouchItem.CROSS_DOWN),
+                            width = actionSize,
+                            height = actionSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "⬇",
+                                description = "潜行（左 Shift）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                releaseKey = holdEpoch,
+                                keyCode = HudKeys.LEFT_SHIFT,
+                            )
+                        }
+
+                        // MBE's inventory strip above the hotbar: inventory, swap hands, drop.
+                        TouchSlot(
+                            item = TouchItem.INV_E,
+                            position = pointOf(TouchItem.INV_E),
+                            width = itemSize,
+                            height = itemSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeTapButton(
+                                text = "…",
+                                description = "打开背包",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                style = MbeItemStyle,
+                                fontSize = 14.sp,
+                                onTap = {
+                                    onFocusInput()
+                                    tapKey(sink, HudKeys.E)
+                                },
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.INV_F,
+                            position = pointOf(TouchItem.INV_F),
+                            width = itemSize,
+                            height = itemSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeTapButton(
+                                text = "⇆",
+                                description = "切换副手",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                style = MbeItemStyle,
+                                fontSize = 14.sp,
+                                onTap = {
+                                    onFocusInput()
+                                    tapKey(sink, HudKeys.F)
+                                },
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.INV_Q,
+                            position = pointOf(TouchItem.INV_Q),
+                            width = itemSize,
+                            height = itemSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeTapButton(
+                                text = "♻",
+                                description = "丢弃物品",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                style = MbeItemStyle,
+                                fontSize = 14.sp,
+                                onTap = {
+                                    onFocusInput()
+                                    tapKey(sink, HudKeys.Q)
+                                },
+                            )
+                        }
+                    }
+
+                    // ---- MBE "游戏外": cursor-mode left keys, touchpad and mouse buttons ---
+                    if (showCursor) {
+                        // A real relative touchpad: dragging moves GameTouchArea's cursor via
+                        // cursorPadHooks; a quick tap is a left click. It is not a dead square.
+                        TouchSlot(
+                            item = TouchItem.CURSOR_PAD,
+                            position = pointOf(TouchItem.CURSOR_PAD),
+                            width = cursorPadSize,
+                            height = cursorPadSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeCursorPad(
+                                hooks = cursorPadHooks,
+                                onFocusInput = onFocusInput,
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CURSOR_SHIFT,
+                            position = pointOf(TouchItem.CURSOR_SHIFT),
+                            width = cursorKeyWidth,
+                            height = cursorKeyHeight,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "Shift",
+                                description = "左 Shift（按住）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                style = MbeCursorKeyStyle,
+                                fontSize = 12.sp,
+                                releaseKey = holdEpoch,
+                                keyCode = HudKeys.LEFT_SHIFT,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CURSOR_CTRL,
+                            position = pointOf(TouchItem.CURSOR_CTRL),
+                            width = cursorKeyWidth,
+                            height = cursorKeyHeight,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "Ctrl",
+                                description = "左 Ctrl（按住）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                style = MbeCursorKeyStyle,
+                                fontSize = 12.sp,
+                                releaseKey = holdEpoch,
+                                keyCode = HudKeys.LEFT_CONTROL,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CURSOR_LEFT,
+                            position = pointOf(TouchItem.CURSOR_LEFT),
+                            width = cursorButtonSize,
+                            height = cursorButtonSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "左键",
+                                description = "鼠标左键（按住）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                style = MbeActionStyle,
+                                fontSize = 15.sp,
+                                releaseKey = holdEpoch,
+                                mouseButton = GameSurfaceView.BUTTON_LEFT,
+                            )
+                        }
+                        TouchSlot(
+                            item = TouchItem.CURSOR_RIGHT,
+                            position = pointOf(TouchItem.CURSOR_RIGHT),
+                            width = cursorButtonSize,
+                            height = cursorButtonSize,
+                            boundsWidth = maxWidth,
+                            boundsHeight = maxHeight,
+                            editMode = editMode,
+                            onDragBy = onDragBy,
+                            onDragEnd = onDragEnd,
+                        ) {
+                            MbeHoldButton(
+                                text = "右键",
+                                description = "鼠标右键（按住）",
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !editMode,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                style = MbeActionStyle,
+                                fontSize = 15.sp,
+                                releaseKey = holdEpoch,
+                                mouseButton = GameSurfaceView.BUTTON_RIGHT,
+                            )
+                        }
+                    }
+
+                    // ---- MBE side panels (fixed UI, opened by ▽ / ▼) --------------------
+                    if (!editMode) {
+                        val panelTop = topSize + 8.dp
+                        when (openPanel) {
+                            MbePanel.LEFT -> MbeLeftPanel(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 8.dp, top = panelTop)
+                                    .lookDragObserver(),
+                                keySize = panelKeySize,
+                                sprintOn = sprintOn,
+                                onToggleSprint = { toggleSprint() },
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                onToggleKeyboard = onToggleKeyboard,
+                                onClose = { openPanel = null },
+                            )
+                            MbePanel.RIGHT -> MbeRightPanel(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(end = 8.dp, top = panelTop)
+                                    .lookDragObserver(),
+                                keySize = panelKeySize,
+                                sink = sink,
+                                onFocusInput = onFocusInput,
+                                onToggleKeyboard = onToggleKeyboard,
+                                onClose = { openPanel = null },
+                            )
+                            null -> Unit
+                        }
+                    }
+
+                    // ---- layout editor bar (below the top bar so every top button is reachable)
+                    if (editMode) {
+                        EditPanel(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = topSize + 4.dp),
+                            editingCursorLayer = editCursorLayer,
+                            onToggleLayer = { editCursorLayer = !editCursorLayer },
+                            onReset = { resetLayout() },
+                            onDone = { setEditing(false) },
+                        )
+                    }
                 }
             }
         }
@@ -963,7 +966,9 @@ private fun TopBarButton(
 /**
  * Places one control at `(safeArea - size) * normalized` and, in edit mode,
  * turns the whole control into a drag handle (the control itself stops taking
- * input while editing). A white outline marks what can be dragged.
+ * input while editing). A white outline marks what can be dragged. Outside
+ * edit mode the slot carries the shared drag-to-camera observer while the game
+ * holds the pointer.
  */
 @Composable
 private fun TouchSlot(
@@ -1007,12 +1012,12 @@ private fun TouchSlot(
     } else {
         Modifier
     }
-
     Box(
         modifier = Modifier
             .offset(x = offsetX, y = offsetY)
             .size(width, height)
-            .then(editorModifier),
+            .then(editorModifier)
+            .lookDragObserver(),
         contentAlignment = Alignment.Center,
     ) {
         content()
@@ -1230,7 +1235,6 @@ private fun MbeHoldButton(
     modifier: Modifier,
     sink: GameInputSink,
     onFocusInput: () -> Unit,
-    onLookDrag: ((Float, Float) -> Unit)? = null,
     interactive: Boolean = true,
     style: MbeButtonStyle = MbeActionStyle,
     fontSize: TextUnit = 25.sp,
@@ -1239,7 +1243,6 @@ private fun MbeHoldButton(
     mouseButton: Int? = null,
 ) {
     var pressed by remember { mutableStateOf(false) }
-    val currentLookDrag by rememberUpdatedState(onLookDrag)
     val gesture = if (interactive) {
         // releaseKey is part of the key on purpose: bumping it (opening a function
         // panel) cancels a hold in progress, so its finally block sends the key-up.
@@ -1254,23 +1257,12 @@ private fun MbeHoldButton(
                 } else {
                     sink.mouseButton(mouseButton ?: GameSurfaceView.BUTTON_LEFT, true)
                 }
-                val slop = viewConfiguration.touchSlop
-                var draggingLook = false
                 try {
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         change.consume()
                         if (!change.pressed) break
-                        if (currentLookDrag != null) {
-                            if (!draggingLook && (change.position - down.position).getDistance() > slop) {
-                                draggingLook = true
-                            }
-                            if (draggingLook) {
-                                val delta = change.position - change.previousPosition
-                                if (delta != Offset.Zero) currentLookDrag?.invoke(delta.x, delta.y)
-                            }
-                        }
                     }
                 } finally {
                     pressed = false
