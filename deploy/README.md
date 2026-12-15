@@ -8,11 +8,11 @@ Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCL Node :8787
 
 ## 当前 VPS 的实际部署
 
-- 域名：`hcm.fengchunye.top`，DNS 指向 `103.97.178.176`。
-- Nginx（宝塔）vhost：`/www/server/panel/vhost/nginx/hcm.fengchunye.top.conf`，配置已收录在 [nginx-hcm.fengchunye.top.conf](nginx-hcm.fengchunye.top.conf)。
-- 证书：certbot webroot（`/www/wwwroot/acme`），证书位于 `/etc/letsencrypt/live/hcm.fengchunye.top/`，续期后 reload 宝塔 Nginx。
+- 域名：`hcl.fengchunye.top`，DNS 指向 `103.97.178.176`。
+- Nginx（宝塔）vhost：`/www/server/panel/vhost/nginx/hcl.fengchunye.top.conf`，配置已收录在 [nginx-hcl.fengchunye.top.conf](nginx-hcl.fengchunye.top.conf)。
+- 证书：certbot webroot（`/www/wwwroot/acme`），证书位于 `/etc/letsencrypt/live/hcl.fengchunye.top/`，续期后 reload 宝塔 Nginx。
 - Node 服务：systemd 单元 `hcm`，代码在 `/opt/hcm`，只监听 `127.0.0.1:8787`。
-- 对外地址：`https://hcm.fengchunye.top`（根路径返回 API 信息 JSON，不是网页）。
+- 对外地址：`https://hcl.fengchunye.top`（根路径返回 API 信息 JSON，不是网页）。
 - 防火墙：UFW 不开放 8787 和旧的 3214。
 
 ## 接口
@@ -54,7 +54,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now hcm
 ```
 
-反向代理可以使用仓库里的 [Caddyfile](Caddyfile) 或 [nginx-hcm.fengchunye.top.conf](nginx-hcm.fengchunye.top.conf)。使用 Caddy 时把域名替换为真实域名；使用现有 Nginx 时申请证书并 reload。
+反向代理可以使用仓库里的 [Caddyfile](Caddyfile) 或 [nginx-hcl.fengchunye.top.conf](nginx-hcl.fengchunye.top.conf)。使用 Caddy 时把域名替换为真实域名；使用现有 Nginx 时申请证书并 reload。
 
 本机冒烟检查：
 
@@ -71,8 +71,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.15-android.apk \
-  --version-code 21 --version-name 2.0.0-alpha.15 \
+  --apk releases/HCL-2.0.0-alpha.16-android.apk \
+  --version-code 22 --version-name 2.0.0-alpha.16 \
   --notes "更新说明"
 ```
 
@@ -85,8 +85,8 @@ npm run publish:android -- \
 重启服务后验证：
 
 ```bash
-curl -fsS https://hcm.fengchunye.top/api/app/android
-curl -sI https://hcm.fengchunye.top/downloads/HCL-2.0.0-alpha.15-21.apk
+curl -fsS https://hcl.fengchunye.top/api/app/android
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.16-22.apk
 ```
 
 注意：
@@ -104,7 +104,7 @@ curl -sI https://hcm.fengchunye.top/downloads/HCL-2.0.0-alpha.15-21.apk
 ```bash
 sudo systemctl status hcm --no-pager
 sudo journalctl -u hcm -n 100 --no-pager
-curl -fsS https://hcm.fengchunye.top/api/health
+curl -fsS https://hcl.fengchunye.top/api/health
 ```
 
 - 更新接口返回 404 时，先检查 `/opt/hcm/public/android-release.json` 是否存在且 JSON 合法。

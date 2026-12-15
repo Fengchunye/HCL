@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="hcm_background">#07101C</color>
-    <color name="hcm_teal">#4FB6FF</color>
+    <color name="hcl_background">#07101C</color>
+    <color name="hcl_teal">#4FB6FF</color>
     <color name="ic_launcher_background">#F5FAFF</color>
 </resources>

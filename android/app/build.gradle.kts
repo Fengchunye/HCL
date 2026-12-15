@@ -12,21 +12,21 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val defaultServerUrl = providers.gradleProperty("hcmDefaultServerUrl")
-    .orElse("https://hcm.fengchunye.top")
+val defaultServerUrl = providers.gradleProperty("hclDefaultServerUrl")
+    .orElse("https://hcl.fengchunye.top")
     .get()
 
 android {
-    namespace = "top.haicube.hcm"
+    namespace = "top.haicube.hcl"
     compileSdk = 37
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "top.haicube.hcm"
+        applicationId = "top.haicube.hcl"
         minSdk = 26
         targetSdk = 37
-        versionCode = 21
-        versionName = "2.0.0-alpha.15"
+        versionCode = 22
+        versionName = "2.0.0-alpha.16"
         buildConfigField(
             "String",
             "DEFAULT_SERVER_URL",

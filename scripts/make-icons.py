@@ -123,7 +123,7 @@ def main() -> None:
     )
 
     # In-app header/splash/about mark.
-    save_png(emblem(512), ANDROID_RES / "drawable-nodpi" / "hcm_logo.png")
+    save_png(emblem(512), ANDROID_RES / "drawable-nodpi" / "hcl_logo.png")
 
     # Notification small icon: a white silhouette of the emblem.
     save_png(

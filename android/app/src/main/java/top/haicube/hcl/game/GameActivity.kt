@@ -1,0 +1,655 @@
+package top.haicube.hcl.game
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.os.Process
+import android.util.Log
+import android.view.Gravity
+import android.view.Surface
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import net.millida.launcher.AndroidProcessorRunner
+import net.millida.launcher.PackInputSink
+import net.millida.launcher.PackRuntime
+import net.millida.launcher.core.GameLayout
+import net.millida.launcher.core.account.GameSession
+import net.millida.launcher.core.account.OfflineAuth
+import net.millida.launcher.core.http.Downloader
+import net.millida.launcher.core.http.TransferProgress
+import net.millida.launcher.core.hud.HudKeys
+import net.millida.launcher.core.install.GameInstaller
+import net.millida.launcher.core.install.InstallStage
+import net.millida.launcher.core.launch.LaunchRequest
+import net.millida.launcher.core.launch.LaunchSpecBuilder
+import net.millida.launcher.core.loader.MetaLoaderInstaller
+import net.millida.launcher.core.loader.ForgeFamilyInstaller
+import net.millida.launcher.core.loader.ForgeInstallStep
+import net.millida.launcher.core.loader.ForgeLaunch
+import net.millida.launcher.core.mojang.ResolvedVersion
+import net.millida.launcher.core.mojang.VersionResolver
+import net.millida.launcher.core.runtime.InstalledRuntime
+import net.millida.launcher.core.runtime.JavaRequirement
+import net.millida.launcher.core.runtime.PhoneJvmArgs
+import net.millida.launcher.core.runtime.RuntimeInstaller
+import net.millida.launcher.core.runtime.runtimeManifestUrl
+import net.millida.launcher.runtime.GameKeepAliveService
+import net.millida.launcher.runtime.GameSurfaceView
+import org.lwjgl.glfw.CallbackBridge
+
+/**
+ * First-stage game host. The real JVM and GL surface live in a separate
+ * process (see the manifest): the Java VM can be created only once per
+ * process, and its signal handlers must not share a process with the launcher.
+ *
+ * The UI is a game surface, a status overlay and an initial touch HUD. HCL's
+ * instance files are used as a Millida [GameLayout] root, so the existing
+ * per-instance downloads stay valid.
+ */
+class GameActivity : ComponentActivity() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private lateinit var surfaceView: GameSurfaceView
+    private lateinit var overlay: LinearLayout
+    private lateinit var statusView: TextView
+    private lateinit var backButton: Button
+    private lateinit var controlsView: ComposeView
+    private val surfaceReady = CompletableDeferred<Unit>()
+    private val grabbed = MutableStateFlow(false)
+    private var runtimeSurface: Surface? = null
+    private var runtimeWidth = 0
+    private var runtimeHeight = 0
+    private var packRuntime: PackRuntime? = null
+    private var packPrepared = false
+    @Volatile
+    private var gameRunning = false
+    private var inputSyncJob: Job? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        hideSystemBars()
+
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        surfaceView = GameSurfaceView(this)
+        surfaceView.sink = PackInputSink
+        surfaceView.onSurfaceReady = { surface, width, height ->
+            runtimeSurface = surface
+            runtimeWidth = width
+            runtimeHeight = height
+            if (!surfaceReady.isCompleted) surfaceReady.complete(Unit)
+            packRuntime?.let { pack ->
+                if (packPrepared) {
+                    runCatching { pack.attachSurface(surface, width, height) }
+                        .onFailure { Log.w(TAG, "surface re-attach failed", it) }
+                }
+            }
+        }
+        surfaceView.onSurfaceGone = {
+            runtimeSurface = null
+            packRuntime?.detachSurface()
+        }
+        root.addView(
+            surfaceView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        controlsView = ComposeView(this).apply {
+            visibility = View.GONE
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        }
+        root.addView(
+            controlsView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        controlsView.setContent {
+            HclTouchControls(
+                sink = PackInputSink,
+                grabbed = grabbed,
+                onFocusInput = ::focusGameInput,
+            )
+        }
+        CallbackBridge.setGrabListener { grabbing -> grabbed.value = grabbing }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (gameRunning) {
+                    focusGameInput()
+                    tapKey(HudKeys.ESCAPE)
+                } else {
+                    finish()
+                }
+            }
+        })
+
+        val density = resources.displayMetrics.density
+        val padding = (24f * density).toInt()
+        overlay = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.argb(235, 0, 0, 0))
+            setPadding(padding, padding, padding, padding)
+        }
+        statusView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+        }
+        backButton = Button(this).apply {
+            text = "返回"
+            visibility = View.GONE
+            setOnClickListener { finish() }
+        }
+        overlay.addView(statusView)
+        overlay.addView(backButton)
+        root.addView(
+            overlay,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        setContentView(root)
+
+        val instanceDir = intent.getStringExtra(EXTRA_INSTANCE_DIR).orEmpty()
+        val versionId = intent.getStringExtra(EXTRA_VERSION_ID).orEmpty()
+        val instanceName = intent.getStringExtra(EXTRA_INSTANCE_NAME).orEmpty()
+        val nick = intent.getStringExtra(EXTRA_NICK).orEmpty()
+        val loader = intent.getStringExtra(EXTRA_LOADER).orEmpty().ifBlank { "Vanilla" }
+        val loaderVersion = intent.getStringExtra(EXTRA_LOADER_VERSION).orEmpty()
+        if (instanceDir.isBlank() || versionId.isBlank() || nick.isBlank()) {
+            showError("启动参数不完整。")
+            return
+        }
+
+        statusView.text = "准备启动 ${instanceName.ifBlank { versionId }}"
+        scope.launch {
+            launchGame(
+                instanceDir = File(instanceDir),
+                versionId = versionId,
+                nick = nick,
+                loader = loader,
+                loaderVersion = loaderVersion,
+            )
+        }
+    }
+
+    private suspend fun launchGame(
+        instanceDir: File,
+        versionId: String,
+        nick: String,
+        loader: String,
+        loaderVersion: String,
+    ) {
+        try {
+            // Game files stay in HCL's visible per-instance directory. The
+            // Java machine, its native libraries and renderers must live on
+            // internal storage: Android's linker namespace refuses to dlopen
+            // them from /storage/emulated/0/Android/data.
+            val gameLayout = GameLayout(instanceDir)
+            val engineLayout = GameLayout(File(filesDir, "engine")).also { it.ensure() }
+            val downloader = Downloader()
+            // The process ABI is what matters. Build.SUPPORTED_ABIS on an
+            // x86_64 image with the ARM native bridge includes arm64-v8a as a
+            // secondary ABI; using arm64 runtime packs there fails in the
+            // linker. nativeLibraryDir names the ABI the package manager
+            // actually loaded for this process.
+            val abi = abiFromNativeLibraryDir(applicationInfo.nativeLibraryDir)
+                ?: Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+            if (abi != "arm64-v8a") {
+                showError(
+                    "当前设备架构是 $abi。\n" +
+                        "首个引擎接入版本只支持 arm64-v8a 真机；x86_64 模拟器无法运行 Minecraft 的 Android 运行时。",
+                )
+                return
+            }
+
+            val resolver = VersionResolver(gameLayout, downloader)
+            val installer = GameInstaller(gameLayout, downloader, resolver)
+
+            val runtimeInstaller = RuntimeInstaller(engineLayout, downloader, runtimeManifestUrl(abi))
+            var runtime: InstalledRuntime? = null
+            var actualVersionId = versionId
+
+            when (loader) {
+                "Vanilla" -> Unit
+                "Fabric" -> {
+                    if (loaderVersion.isBlank()) {
+                        showError("Fabric 实例缺少加载器版本。")
+                        return
+                    }
+                    postStatus("获取 Fabric 加载器配置…")
+                    actualVersionId = withContext(Dispatchers.IO) {
+                        MetaLoaderInstaller.fabric(gameLayout, downloader)
+                            .install(versionId, loaderVersion)
+                    }
+                }
+                "Forge", "NeoForge" -> {
+                    if (loaderVersion.isBlank()) {
+                        showError("$loader 实例缺少加载器版本。")
+                        return
+                    }
+                    postStatus("读取版本描述…")
+                    val base = withContext(Dispatchers.IO) { resolver.resolve(versionId) }
+                    if (!versionSupported(base, versionId)) return
+                    val cached = cachedLoaderProfile(instanceDir, loader, versionId, loaderVersion)
+                    val cachedReady = if (cached == null) {
+                        false
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            try {
+                                val cachedVersion = resolver.resolve(cached)
+                                cachedVersion.libraries.filter { it.produced }.all { library ->
+                                    gameLayout.library(library.path).let { file ->
+                                        file.isFile && file.length() > 0
+                                    }
+                                }
+                            } catch (error: Exception) {
+                                false
+                            }
+                        }
+                    }
+                    if (cached != null && cachedReady) {
+                        actualVersionId = cached
+                        postStatus("复用已安装的 $loader 加载器…")
+                    } else {
+                        val baseRequirement = JavaRequirement.of(base.javaMajor, base.mainClass)
+                        postStatus("准备运行时组件（Java ${baseRequirement.minimum}）…")
+                        val installed = runtimeInstaller.install(
+                            javaMajor = baseRequirement.minimum,
+                            abi = abi,
+                            rendererId = null,
+                            javaMaximum = baseRequirement.maximum,
+                        ) { transfer -> reportTransfer("下载运行时组件", transfer) }
+                        runtime = installed
+                        postStatus("安装 $loader 加载器…")
+                        val processors = AndroidProcessorRunner(
+                            context = applicationContext,
+                            layout = gameLayout,
+                            runtime = { installed },
+                            heapMb = { heapSizeMb() },
+                        )
+                        actualVersionId = withContext(Dispatchers.IO) {
+                            val factory = if (loader == "Forge") {
+                                ForgeFamilyInstaller.forge(
+                                    layout = gameLayout,
+                                    downloader = downloader,
+                                    processors = processors,
+                                    game = installer,
+                                )
+                            } else {
+                                ForgeFamilyInstaller.neoforge(
+                                    layout = gameLayout,
+                                    downloader = downloader,
+                                    processors = processors,
+                                    game = installer,
+                                )
+                            }
+                            val profileId = factory.install(versionId, loaderVersion) { step ->
+                                reportLoaderStep(step)
+                            }
+                            writeLoaderProfile(instanceDir, loader, versionId, loaderVersion, profileId)
+                            profileId
+                        }
+                    }
+                }
+                else -> {
+                    showError("${loader} 实例的启动尚未接入；当前支持原版、Fabric、Forge 与 NeoForge。")
+                    return
+                }
+            }
+
+            postStatus("读取版本描述…")
+            val resolved = withContext(Dispatchers.IO) { resolver.resolve(actualVersionId) }
+            if (!versionSupported(resolved, actualVersionId)) return
+
+            postStatus("检查游戏文件…")
+            withContext(Dispatchers.IO) {
+                installer.install(actualVersionId) { stage -> reportInstallStage(stage) }
+            }
+
+            val requirement = JavaRequirement.of(resolved.javaMajor, resolved.mainClass)
+            val gameRuntime = runtime?.takeIf { it.javaMajor >= requirement.minimum } ?: run {
+                postStatus("准备运行时组件（Java ${requirement.minimum}）…")
+                runtimeInstaller.install(
+                    javaMajor = requirement.minimum,
+                    abi = abi,
+                    rendererId = null,
+                    javaMaximum = requirement.maximum,
+                ) { transfer -> reportTransfer("下载运行时组件", transfer) }
+            }
+
+            postStatus("生成启动参数…")
+            val heapMb = heapSizeMb()
+            val session = GameSession(
+                nick = nick,
+                uuid = OfflineAuth.offlineUuid(nick),
+                accessToken = "",
+            )
+
+            if (!surfaceReady.isCompleted) postStatus("等待游戏画面…")
+            if (!surfaceReady.isCompleted) {
+                withTimeoutOrNull(15_000) { surfaceReady.await() }
+            }
+            val surface = runtimeSurface
+            val windowWidth = runtimeWidth
+            val windowHeight = runtimeHeight
+            if (surface == null || windowWidth <= 0 || windowHeight <= 0) {
+                throw IllegalStateException("游戏画面没有准备好，请重试")
+            }
+            val launchRequest = LaunchRequest(
+                version = resolved,
+                session = session,
+                gameDir = instanceDir,
+                memoryMb = heapMb,
+                windowWidth = windowWidth,
+                windowHeight = windowHeight,
+                launcherName = "HCL",
+                launcherVersion = appVersionName(),
+            )
+            val builtSpec = if (loader == "Forge" || loader == "NeoForge") {
+                ForgeLaunch.build(gameLayout, launchRequest)
+            } else {
+                LaunchSpecBuilder(gameLayout).build(launchRequest)
+            }
+            val spec = builtSpec.copy(jvmArgs = PhoneJvmArgs.filter(builtSpec.jvmArgs, gameRuntime.javaMajor))
+
+            val logFile = File(gameLayout.logs, "hcl-game.log").apply {
+                parentFile?.mkdirs()
+            }
+
+            // The ready-made window layer from the runtime pack. The runtime
+            // module's simpler GameRunner path cannot load the pack's GLFW
+            // classes: it uses the launcher's own Java-17 GLFW bridge, whose
+            // data classes do not match the version the game was compiled
+            // against (NoSuchMethodError in GLFWVidMode.Buffer).
+            val pack = PackRuntime(applicationContext, gameRuntime, logFile)
+            packRuntime = pack
+            postStatus("准备窗口层…")
+            pack.prepare(instanceDir, windowWidth, windowHeight)
+            packPrepared = true
+            pack.attachSurface(surface, windowWidth, windowHeight)
+            surfaceView.sink.screenSize(windowWidth, windowHeight)
+            surfaceView.sink.focus(true)
+
+            val bridgeJars = gameRuntime.bridgeClasspath.filterNot {
+                it.name.startsWith("millida-glfw")
+            }
+            withContext(Dispatchers.Main.immediate) {
+                postStatus("启动游戏…")
+                surfaceView.requestFocus()
+                controlsView.visibility = View.VISIBLE
+                overlay.visibility = View.GONE
+                GameKeepAliveService.start(applicationContext, "HCL：Minecraft 正在运行")
+            }
+            gameRunning = true
+            startInputSync()
+            val exitCode = try {
+                withContext(Dispatchers.IO) {
+                    pack.start(
+                        spec = spec,
+                        heapMb = heapMb,
+                        windowWidth = windowWidth,
+                        windowHeight = windowHeight,
+                        bridgeJars = bridgeJars,
+                    )
+                }
+            } finally {
+                gameRunning = false
+                inputSyncJob?.cancel()
+                inputSyncJob = null
+            }
+            GameKeepAliveService.stop(applicationContext)
+            if (exitCode == 0) {
+                showResult("游戏已退出。")
+            } else {
+                showResult("游戏异常退出（代码 $exitCode）。\n日志：${logFile.absolutePath}")
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Log.e(TAG, "Minecraft launch failed", error)
+            showError("启动失败：${error.message ?: error.javaClass.simpleName}\n日志目录：${File(instanceDir, "logs").absolutePath}")
+        }
+    }
+
+    private fun cachedLoaderProfile(
+        instanceDir: File,
+        loader: String,
+        minecraftVersion: String,
+        loaderVersion: String,
+    ): String? {
+        val lines = runCatching { File(instanceDir, LOADER_PROFILE_FILE).readLines() }.getOrNull()
+            ?: return null
+        if (lines.size != 5 || lines[0] != LOADER_PROFILE_HEADER) return null
+        if (lines[1] != loader || lines[2] != minecraftVersion || lines[3] != loaderVersion) return null
+        return lines[4].takeIf { it.isNotBlank() }
+    }
+
+    private fun writeLoaderProfile(
+        instanceDir: File,
+        loader: String,
+        minecraftVersion: String,
+        loaderVersion: String,
+        profileId: String,
+    ) {
+        val target = File(instanceDir, LOADER_PROFILE_FILE)
+        val temp = File(instanceDir, "$LOADER_PROFILE_FILE.part")
+        temp.writeText(
+            listOf(LOADER_PROFILE_HEADER, loader, minecraftVersion, loaderVersion, profileId)
+                .joinToString("\n"),
+        )
+        if (!temp.renameTo(target)) {
+            target.writeText(temp.readText())
+            temp.delete()
+        }
+    }
+
+    private fun versionSupported(version: ResolvedVersion, versionId: String): Boolean {
+        if (version.sdlWindow) {
+            showError(
+                "Minecraft $versionId 需要 SDL3 窗口层。\n" +
+                    "当前接入的是 GLFW 路径，SDL3 版本（Minecraft 26.3 及以后）暂不能启动；" +
+                    "请先用 1.21.11 或更早的版本测试。",
+            )
+            return false
+        }
+        if (version.javaMajor <= 8) {
+            showError(
+                "Minecraft $versionId 需要 Java 8。\n" +
+                    "HCL 当前只先放行 Java 17+ 的实例（原版、Fabric、Forge 与 NeoForge）；Java 8 旧版" +
+                    "（一般为 1.16.5 及更早）在现成窗口层上的兼容性还未验证。\n" +
+                    "请先用 Minecraft 1.17–1.21.11 的实例测试。",
+            )
+            return false
+        }
+        return true
+    }
+
+    private fun reportLoaderStep(step: ForgeInstallStep) {
+        val text = when (step) {
+            ForgeInstallStep.Installer -> "下载加载器安装包…"
+            is ForgeInstallStep.Libraries -> "下载加载器依赖库（${step.done}/${step.total}）…"
+            ForgeInstallStep.Client -> "构建加载器客户端…"
+            is ForgeInstallStep.Processors -> "运行加载器处理器（${step.done}/${step.total}）…"
+        }
+        postStatus(text)
+    }
+
+    private fun reportInstallStage(stage: InstallStage) {
+        when (stage) {
+            is InstallStage.Meta -> postStatus("读取版本描述…")
+            is InstallStage.Client -> reportTransfer("下载客户端", stage.progress)
+            is InstallStage.Libraries -> reportTransfer("下载依赖库", stage.progress)
+            is InstallStage.Assets -> reportTransfer("下载游戏资源", stage.progress)
+            InstallStage.Done -> postStatus("游戏文件就绪…")
+        }
+    }
+
+    /**
+     * The game only starts reading the queued input after its window exists. The
+     * ready-made layer's own sync loop arms the queue and repeats the window size
+     * around the first frame, because the exact moment differs per version.
+     */
+    private fun startInputSync() {
+        inputSyncJob?.cancel()
+        inputSyncJob = scope.launch(Dispatchers.Default) {
+            for (step in SIZE_SYNC_STEPS) {
+                delay(step)
+                if (!gameRunning) return@launch
+                focusGameInput()
+                if (frameDrawn()) {
+                    delay(700L)
+                    if (!gameRunning) return@launch
+                    focusGameInput()
+                    return@launch
+                }
+            }
+        }
+    }
+
+    private fun frameDrawn(): Boolean =
+        runCatching { CallbackBridge.getCurrentFps() }.getOrDefault(0) > 0
+
+    private fun focusGameInput() {
+        if (!packPrepared || runtimeWidth <= 0 || runtimeHeight <= 0) return
+        runCatching { PackInputSink.arm() }
+        PackInputSink.windowSize(runtimeWidth, runtimeHeight) { error ->
+            Log.w(TAG, "window size not delivered: ${error.message}")
+        }
+        surfaceView.sink.focus(true)
+    }
+
+    private fun tapKey(code: Int) {
+        PackInputSink.key(code, code, true)
+        PackInputSink.key(code, code, false)
+    }
+
+    private fun reportTransfer(label: String, progress: TransferProgress) {
+        val percent = if (progress.totalBytes > 0) {
+            ((progress.doneBytes * 100) / progress.totalBytes).toInt().coerceIn(0, 100)
+        } else {
+            null
+        }
+        postStatus(if (percent != null) "$label… $percent%" else "$label…")
+    }
+
+    private fun postStatus(message: String) {
+        runOnUiThread {
+            if (!isDestroyed) statusView.text = message
+        }
+    }
+
+    private fun showError(message: String) {
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            GameKeepAliveService.stop(applicationContext)
+            controlsView.visibility = View.GONE
+            overlay.visibility = View.VISIBLE
+            statusView.text = message
+            backButton.visibility = View.VISIBLE
+        }
+    }
+
+    private fun showResult(message: String) {
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            controlsView.visibility = View.GONE
+            overlay.visibility = View.VISIBLE
+            statusView.text = message
+            backButton.visibility = View.VISIBLE
+        }
+    }
+
+    private fun heapSizeMb(): Int {
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        val totalMb = (info.totalMem / (1024L * 1024L)).toInt()
+        return when {
+            totalMb >= 8192 -> 2048
+            totalMb >= 6144 -> 1536
+            else -> 1024
+        }
+    }
+
+    private fun appVersionName(): String = runCatching {
+        packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+    }.getOrDefault("")
+
+    private fun abiFromNativeLibraryDir(path: String?): String? = when (File(path.orEmpty()).name) {
+        "arm64" -> "arm64-v8a"
+        "arm" -> "armeabi-v7a"
+        "x86_64" -> "x86_64"
+        "x86" -> "x86"
+        else -> null
+    }
+
+    private fun hideSystemBars() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        runCatching { CallbackBridge.setGrabListener(null) }
+        val leaving = isFinishing
+        if (leaving) {
+            GameKeepAliveService.stop(applicationContext)
+        }
+        super.onDestroy()
+        if (leaving) {
+            // The JVM cannot be created twice in one process. End the game
+            // process with its screen so the next launch starts cleanly.
+            Process.killProcess(Process.myPid())
+        }
+    }
+
+    companion object {
+        private const val TAG = "HCL-Game"
+        private val SIZE_SYNC_STEPS = listOf(
+            1_200L, 1_800L, 3_000L, 4_000L, 6_000L,
+            8_000L, 12_000L, 15_000L, 20_000L, 30_000L, 40_000L,
+        )
+        const val EXTRA_INSTANCE_DIR = "hcl.instance.dir"
+        const val EXTRA_VERSION_ID = "hcl.version.id"
+        const val EXTRA_INSTANCE_NAME = "hcl.instance.name"
+        const val EXTRA_NICK = "hcl.account.nick"
+        const val EXTRA_LOADER = "hcl.loader"
+        const val EXTRA_LOADER_VERSION = "hcl.loader.version"
+        private const val LOADER_PROFILE_FILE = ".hcl-loader-profile.txt"
+        private const val LOADER_PROFILE_HEADER = "hcl-loader-profile-v1"
+    }
+}

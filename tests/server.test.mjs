@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { createHcmServer } from "../server.mjs";
+import { createHclServer } from "../server.mjs";
 
 const quietLogger = { info() {}, warn() {}, error() {} };
 
@@ -29,9 +29,9 @@ const androidRelease = {
 };
 
 test("update API exposes health and Android release, chat/status are gone", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "hcm-server-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "hcl-server-"));
   try {
-    const instance = createHcmServer({
+    const instance = createHclServer({
       env: {},
       publicDir: directory,
       releaseService: { getAndroid: () => androidRelease },
@@ -82,7 +82,7 @@ test("update API exposes health and Android release, chat/status are gone", asyn
 });
 
 test("downloads path serves APKs and blocks traversal", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "hcm-server-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "hcl-server-"));
   try {
     const downloads = path.join(directory, "downloads");
     await mkdir(downloads, { recursive: true });
@@ -98,7 +98,7 @@ test("downloads path serves APKs and blocks traversal", async () => {
       }),
     );
 
-    const instance = createHcmServer({ env: {}, publicDir: directory, logger: quietLogger });
+    const instance = createHclServer({ env: {}, publicDir: directory, logger: quietLogger });
     const base = await listen(instance);
     try {
       const response = await fetch(`${base}/downloads/HCL-test.apk`);

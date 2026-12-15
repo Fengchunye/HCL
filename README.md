@@ -4,16 +4,16 @@
 
 <img src="branding/emblem.png" width="96" alt="HCL">
 
-- **GitHub**：[Fengchunye/HaiCubeMobile](https://github.com/Fengchunye/HaiCubeMobile)
-- **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeMobile/releases)
-- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.15-android.apk](releases/HCL-2.0.0-alpha.15-android.apk)
-- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.15`（versionCode `21`）
+- **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
+- **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
+- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.16-android.apk](releases/HCL-2.0.0-alpha.16-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.16`（versionCode `22`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.15）
+## 当前状态（2.0.0-alpha.16）
 
-HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。本轮将品牌从 HaiCubeMobile / HCM 更名为 **HCL**：应用显示名、界面标题与文案、系统下载目录、更新通知、更新服务标识、APK 命名和文档均已同步更新。为延续现有安装的自动更新与缓存兼容性，Android 包名 `top.haicube.hcm`、GitHub 仓库地址 `Fengchunye/HaiCubeMobile`、更新域名 `hcm.fengchunye.top` 以及内部加载器缓存文件 `.hcm-loader-profile.txt` 保持不变。
+HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。本轮完成了完整的身份迁移：Android 包名与 namespace 改为 `top.haicube.hcl`，应用源码包、类名、偏好设置、资源与 HUD 组件统一为 HCL；GitHub 仓库改为 `Fengchunye/HCL`，更新服务迁至 `https://hcl.fengchunye.top`，加载器缓存标记改为 `.hcl-loader-profile.txt`，发布产物统一命名为 `HCL-...`。由于包名变化，本版本不能覆盖升级旧 HCM（`top.haicube.hcm`）；旧版设置、实例数据和加载器缓存不会迁移，需要在 HCL 中重新配置。
 
 上一轮完成了游戏世界内触摸控制验收：Forge 1.18.2 在模拟器测试构建中进入扁平测试世界，游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证；具体玩家数据记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）与 SDL3（26.3+）尚未接入，**arm64 真机验收、世界内跳跃/蹲下/攻击/使用按钮与文本输入（软键盘）仍待完成**。
 
@@ -41,7 +41,7 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。本轮
   - 游玩时可通过游戏真正的鼠标抓取状态自动切换光标/视角模式；也可用左上角按钮手动切换。游戏世界内摇杆/按键的完整验收尚未完成；
   - Fabric 实例启动时通过 Millida `MetaLoaderInstaller` 安装 Fabric profile（版本 ID 形如 `1.18.2-fabric-0.20.1`）和加载器依赖，再走同一套启动流程；
   - Forge/NeoForge 实例启动时使用 `ForgeFamilyInstaller` 下载加载器安装包、依赖库并运行处理器；处理器驱动（`:processors` Gradle 模块）作为 APK 资源打包，由独立的 `:installer` 前台服务进程执行，完成后 `GameActivity` 安装 Forge profile 并用 `ForgeLaunch` 启动。该路径要求 Java 17+，且继续拒绝 SDL3 版本；Forge 1.16.5 及更早的旧加载器暂不支持；
-  - Forge/NeoForge 成功安装后把 profile 版本写入实例目录的 `.hcm-loader-profile.txt`；下次启动若 profile 可解析且所有处理器生成的依赖文件仍在，则跳过加载器安装并直接启动游戏，否则重新安装加载器；
+  - Forge/NeoForge 成功安装后把 profile 版本写入实例目录的 `.hcl-loader-profile.txt`；下次启动若 profile 可解析且所有处理器生成的依赖文件仍在，则跳过加载器安装并直接启动游戏，否则重新安装加载器；
   - 启动时显示下载/准备阶段；错误时显示原因和日志路径；退出游戏 Activity 时结束游戏进程，避免同一进程再次创建 JVM；游戏运行中系统返回键发送 Esc，不直接结束游戏；
   - JRE、桥接、渲染器等运行时文件改存应用**内部存储**（`files/engine`）并由实例共享：Android 链接器不允许从 `/storage/emulated/0/Android/data/...` 加载这些原生库；
   - ABI 判断使用应用实际加载的 ABI（`nativeLibraryDir`），而不是 `SUPPORTED_ABIS` 的首项；在带 ARM 转译的 x86_64 模拟器上也能正确识别纯 arm64 包；
@@ -51,7 +51,7 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。本轮
   - 触摸控制验收记录（同一测试构建）：在标题画面通过触摸光标点击 Singleplayer 进入 Create New World；左上角按钮可在光标/视角模式间切换，视角模式下显示虚拟摇杆和动作键；HUD 的 Esc 与系统返回键可返回标题画面；点击世界创建后已启动“Preparing for world creation”，但受 ARM 转译环境速度限制，本轮未等待世界完整生成/进入。
   - 世界内触摸验收记录（同一测试构建，alpha.14 工作）：为缩短测试时间，使用宿主 Minecraft 1.18.2 服务器预先生成的扁平测试世界，并在 Forge 1.18.2 实例上预置已安装的加载器 profile 标记后用测试构建启动。进入世界后，游戏抓取鼠标，HUD 左上方按钮自动变为“光标”（即当前为视角模式），虚拟摇杆和动作键出现；未手动切换模式。长按摇杆前进并横滑屏幕改变视角后，玩家数据保存为 `Pos=[-5.5,-60,13.968270118330127]`、`Rotation=[19.35000228881836,0]`，相对世界出生点 `[0,-60,0]` 移动约 15 格；按 HUD Esc 后游戏暂停，HUD 自动切回光标模式并显示鼠标指针。世界内跳跃/蹲下/攻击/使用按钮、软键盘输入和真机手感尚未逐项验收。
   - Forge 验收记录（同一测试构建）：在 1.18.2 实例中启动 Forge 40.2.0，加载器依赖下载到 70 项后运行 5 个处理器步骤；`install-1.18.2-forge-40.2.0.log` 以 `[millida] session end: ... returned normally` 结束，随后日志出现 `Launching target 'forgeclient'`、`Forge mod loading, version 40.2.0`、`MinecraftForge v40.2.0 Initialized`，最终进入带 `2 mods loaded` 的 Forge 标题画面。处理器进程同样需要仅用于模拟器的 JVM 参数。
-  - NeoForge 冷启动与缓存验收记录（同一测试构建，alpha.13 工作）：在全新实例目录中启动 Minecraft 1.20.1 + NeoForge 47.1.106，首次启动下载基础游戏文件、NeoForge 安装包和依赖库，执行处理器；日志出现 NeoForge 初始化信息，加载屏幕底部显示 `1.20.1-47.1.106`，随后进入游戏引导/标题画面，HCL 触摸 HUD 正常显示。`install-neoforge-1.20.1-47.1.106.log` 以处理器正常返回结束；实例目录随后出现 `.hcm-loader-profile.txt`，内容为 `NeoForge / 1.20.1 / 1.20.1-47.1.106 / neoforge-1.20.1-47.1.106`。第二次启动未出现 `:installer` 进程、缓存文件 mtime 不变，约半分钟后游戏日志出现 `Launching target 'forgeclient'`（`--version neoforge-1.20.1-47.1.106`）与 `NeoForge v47.1.106 Initialized`。该次模拟器测试在测试构建中强制让加载器下载走 Millida 镜像（宿主网络直连 `maven.neoforged.net` 不稳定），正式代码仍保持“直连优先、失败后回退镜像”的策略；
+  - NeoForge 冷启动与缓存验收记录（同一测试构建，alpha.13 工作）：在全新实例目录中启动 Minecraft 1.20.1 + NeoForge 47.1.106，首次启动下载基础游戏文件、NeoForge 安装包和依赖库，执行处理器；日志出现 NeoForge 初始化信息，加载屏幕底部显示 `1.20.1-47.1.106`，随后进入游戏引导/标题画面，HCL 触摸 HUD 正常显示。`install-neoforge-1.20.1-47.1.106.log` 以处理器正常返回结束；实例目录随后出现 `.hcl-loader-profile.txt`，内容为 `NeoForge / 1.20.1 / 1.20.1-47.1.106 / neoforge-1.20.1-47.1.106`。第二次启动未出现 `:installer` 进程、缓存文件 mtime 不变，约半分钟后游戏日志出现 `Launching target 'forgeclient'`（`--version neoforge-1.20.1-47.1.106`）与 `NeoForge v47.1.106 Initialized`。该次模拟器测试在测试构建中强制让加载器下载走 Millida 镜像（宿主网络直连 `maven.neoforged.net` 不稳定），正式代码仍保持“直连优先、失败后回退镜像”的策略；
 
 **进行中**
 
@@ -81,14 +81,14 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.15`（versionCode 21）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.16`（versionCode 22）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
-默认更新服务地址是 `https://hcm.fengchunye.top`，换服务端时：
+默认更新服务地址是 `https://hcl.fengchunye.top`，换服务端时：
 
 ```bash
-./gradlew assembleRelease -PhcmDefaultServerUrl=https://hcm.example.com
+./gradlew assembleRelease -PhclDefaultServerUrl=https://hcl.example.com
 ```
 
 ## HCL 服务端（仅更新发布）
@@ -118,14 +118,14 @@ curl http://127.0.0.1:8787/api/app/android
 | `GET`/`HEAD` | `/downloads/<file>` | APK 下载 |
 | 其他 | `/api/meta`、`/api/status`、`/api/chat/*` 等 | 已删除，返回 JSON 404 |
 
-部署到 VPS 的说明见 [deploy/README.md](deploy/README.md)。当前线上地址：`https://hcm.fengchunye.top`。
+部署到 VPS 的说明见 [deploy/README.md](deploy/README.md)。当前线上地址：`https://hcl.fengchunye.top`。
 
 ### 发布 Android 更新
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.15-android.apk \
-  --version-code 21 --version-name 2.0.0-alpha.15 \
+  --apk releases/HCL-2.0.0-alpha.16-android.apk \
+  --version-code 22 --version-name 2.0.0-alpha.16 \
   --notes "更新内容"
 ```
 
@@ -135,8 +135,8 @@ npm run publish:android -- \
 
 ```
 android/                 Android 客户端（Kotlin + Compose）
-  app/src/main/java/top/haicube/hcm/
-    HcmViewModel.kt      账号、实例、下载、更新状态
+  app/src/main/java/top/haicube/hcl/
+    HclViewModel.kt      账号、实例、下载、更新状态
     data/                更新 API、Mojang/Modrinth API、本地存储
     ui/screens/          InstancesScreen / DownloadsScreen / SettingsScreen
     work/                后台更新检查与通知

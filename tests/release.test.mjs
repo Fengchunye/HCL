@@ -14,7 +14,7 @@ test("normalizeAndroidRelease validates the update manifest", () => {
   const valid = normalizeAndroidRelease({
     versionCode: 7,
     versionName: "1.2.3",
-    apkUrl: "/downloads/hcm.apk",
+    apkUrl: "/downloads/hcl.apk",
     sha256: "A".repeat(64),
     size: 12345.6,
     minVersionCode: 5,
@@ -24,7 +24,7 @@ test("normalizeAndroidRelease validates the update manifest", () => {
   assert.equal(valid.available, true);
   assert.equal(valid.versionCode, 7);
   assert.equal(valid.versionName, "1.2.3");
-  assert.equal(valid.apkUrl, "/downloads/hcm.apk");
+  assert.equal(valid.apkUrl, "/downloads/hcl.apk");
   assert.equal(valid.sha256, "a".repeat(64));
   assert.equal(valid.size, 12346);
   assert.equal(valid.minVersionCode, 5);
@@ -40,7 +40,7 @@ test("normalizeAndroidRelease validates the update manifest", () => {
 });
 
 test("ReleaseService reads android-release.json when present", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "hcm-release-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "hcl-release-"));
   try {
     const service = new ReleaseService({
       publicDir: directory,

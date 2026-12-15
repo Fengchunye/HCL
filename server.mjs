@@ -130,7 +130,7 @@ async function serveDownload(req, res, url, publicDir) {
   stream.pipe(res);
 }
 
-export function createHcmServer({
+export function createHclServer({
   env = process.env,
   publicDir = DEFAULT_PUBLIC_DIR,
   releaseService = null,
@@ -246,14 +246,14 @@ async function start() {
     try {
       process.loadEnvFile(envFile);
     } catch (error) {
-      console.warn(`[hcm] Could not load .env: ${error.message}`);
+      console.warn(`[hcl] Could not load .env: ${error.message}`);
     }
   }
   let instance;
   try {
-    instance = createHcmServer();
+    instance = createHclServer();
   } catch (error) {
-    console.error(`[hcm] ${error.message}`);
+    console.error(`[hcl] ${error.message}`);
     process.exitCode = 1;
     return;
   }
@@ -261,7 +261,7 @@ async function start() {
 
   server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') {
-      console.error(`[hcm] Port ${config.port} is already in use. Set PORT in .env to another port.`);
+      console.error(`[hcl] Port ${config.port} is already in use. Set PORT in .env to another port.`);
     } else {
     console.error('[hcl] Server error:', error.message);
     }
@@ -284,7 +284,7 @@ async function start() {
   const shutdown = async (signal) => {
     if (stopping) return;
     stopping = true;
-    console.log(`\n[hcm] ${signal} received, shutting down...`);
+    console.log(`\n[hcl] ${signal} received, shutting down...`);
     const force = setTimeout(() => process.exit(0), 2500);
     force.unref?.();
     try {

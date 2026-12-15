@@ -1,0 +1,369 @@
+package top.haicube.hcl.data
+
+import android.util.Log
+import java.io.File
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONObject
+import top.haicube.hcl.BuildConfig
+
+class ApiException(
+    val status: Int,
+    val code: String,
+    message: String,
+) : Exception(message)
+
+class HclApi {
+    private val userAgent = "HCL/${BuildConfig.VERSION_NAME} (https://github.com/Fengchunye/HCL)"
+
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    private val downloadClient: OkHttpClient = client.newBuilder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
+    fun buildUrl(baseUrl: String, path: String): String {
+        if (path.startsWith("http://") || path.startsWith("https://")) return path
+        return baseUrl.trimEnd('/') + "/" + path.trimStart('/')
+    }
+
+    fun resolveUrl(baseUrl: String, path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        return buildUrl(baseUrl, path)
+    }
+
+    private fun parseError(response: Response): ApiException {
+        val text = response.body?.string().orEmpty()
+        val parsed = runCatching { JSONObject(text) }.getOrNull()
+        val error = parsed?.optJSONObject("error")
+        val message = error?.optString("message")?.takeIf { it.isNotBlank() }
+            ?: "请求失败（HTTP ${response.code}）"
+        val code = error?.optString("code")?.takeIf { it.isNotBlank() } ?: "HTTP_ERROR"
+        return ApiException(response.code, code, message)
+    }
+
+    private suspend fun fetchText(url: String, accept: String = "application/json"): String =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", accept)
+                .header("User-Agent", userAgent)
+                .build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw parseError(response)
+                    response.body?.string().orEmpty()
+                }
+            } catch (error: ApiException) {
+                throw error
+            } catch (error: IOException) {
+                Log.w("HclApi", "GET $url failed: ${error.javaClass.simpleName}: ${error.message}")
+                throw ApiException(
+                    0,
+                    "NETWORK",
+                    if (error.message?.contains("timeout", ignoreCase = true) == true) {
+                        "请求超时，请稍后再试"
+                    } else {
+                        "无法连接服务，请检查网络"
+                    },
+                )
+            }
+        }
+
+    suspend fun getText(url: String, accept: String = "application/json"): String {
+        return fetchText(url, accept)
+    }
+
+    suspend fun getAndroidRelease(baseUrl: String): AndroidRelease? {
+        val url = buildUrl(baseUrl, "/api/app/android")
+        return try {
+            val text = fetchText(url)
+            if (text.isBlank()) null else HclJson.parseAndroidRelease(JSONObject(text))
+        } catch (error: ApiException) {
+            if (error.status == 404) null else throw error
+        } catch (error: Exception) {
+            throw ApiException(0, "INVALID_RESPONSE", "服务返回了异常响应")
+        }
+    }
+
+    suspend fun getMinecraftVersions(): List<MinecraftVersion> {
+        val text = fetchText("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+        return runCatching {
+            HclJson.parseMinecraftVersions(JSONObject(text))
+        }.getOrElse {
+            throw ApiException(0, "INVALID_RESPONSE", "Minecraft 版本列表解析失败")
+        }
+    }
+
+    suspend fun searchModrinth(projectType: String, query: String): List<ModrinthProject> {
+        val facets = URLEncoder.encode("[[\"project_type:$projectType\"]]", "UTF-8")
+        val encodedQuery = URLEncoder.encode(query.trim(), "UTF-8")
+        val text = fetchText(
+            "https://api.modrinth.com/v2/search?limit=20&index=relevance&query=$encodedQuery&facets=$facets",
+        )
+        return runCatching {
+            val hits = JSONObject(text).optJSONArray("hits") ?: return@runCatching emptyList()
+            val result = ArrayList<ModrinthProject>(hits.length())
+            for (index in 0 until hits.length()) {
+                val hit = hits.optJSONObject(index) ?: continue
+                val id = hit.optString("project_id")
+                val title = hit.optString("title")
+                if (id.isBlank() || title.isBlank()) continue
+                val icon = if (hit.isNull("icon_url")) {
+                    null
+                } else {
+                    hit.optString("icon_url").takeIf { it.isNotBlank() }
+                }
+                result.add(
+                    ModrinthProject(
+                        id = id,
+                        slug = hit.optString("slug"),
+                        title = title,
+                        description = hit.optString("description"),
+                        projectType = hit.optString("project_type").ifBlank { projectType },
+                        author = hit.optString("author"),
+                        downloads = hit.optLong("downloads"),
+                        iconUrl = icon,
+                    ),
+                )
+            }
+            result
+        }.getOrElse {
+            throw ApiException(0, "INVALID_RESPONSE", "Modrinth 搜索结果解析失败")
+        }
+    }
+
+    suspend fun latestModrinthFile(
+        projectId: String,
+        gameVersion: String? = null,
+        loader: String? = null,
+        projectType: String? = null,
+    ): ModrinthFile? {
+        val text = fetchText(
+            "https://api.modrinth.com/v2/project/${URLEncoder.encode(projectId, "UTF-8")}/version",
+        )
+        return runCatching {
+            val versions = JSONArray(text)
+            for (index in 0 until versions.length()) {
+                val version = versions.optJSONObject(index) ?: continue
+                if (gameVersion != null && !jsonArrayContains(version.optJSONArray("game_versions"), gameVersion)) {
+                    continue
+                }
+                if (projectType == "mod" && loader != null) {
+                    if (!jsonArrayContains(version.optJSONArray("loaders"), loader, ignoreCase = true)) {
+                        continue
+                    }
+                }
+                val files = version.optJSONArray("files") ?: continue
+                if (files.length() == 0) continue
+                var chosen: JSONObject? = null
+                for (fileIndex in 0 until files.length()) {
+                    val file = files.optJSONObject(fileIndex) ?: continue
+                    if (file.optBoolean("primary", false)) {
+                        chosen = file
+                        break
+                    }
+                }
+                val file = chosen ?: files.optJSONObject(0) ?: continue
+                val url = file.optString("url")
+                val filename = file.optString("filename").ifBlank { "download.bin" }
+                if (url.isBlank()) continue
+                return@runCatching ModrinthFile(
+                    filename = filename,
+                    url = url,
+                    size = file.optLong("size"),
+                )
+            }
+            null
+        }.getOrElse {
+            throw ApiException(0, "INVALID_RESPONSE", "Modrinth 文件信息解析失败")
+        }
+    }
+
+    private fun jsonArrayContains(
+        array: JSONArray?,
+        value: String,
+        ignoreCase: Boolean = false,
+    ): Boolean {
+        if (array == null) return false
+        for (index in 0 until array.length()) {
+            val item = array.optString(index)
+            if (if (ignoreCase) item.equals(value, ignoreCase = true) else item == value) {
+                return true
+            }
+        }
+        return false
+    }
+
+    suspend fun getLoaderVersions(loader: String, gameVersion: String): List<LoaderVersion> {
+        return when (loader) {
+            "Fabric" -> getFabricLoaderVersions(gameVersion)
+            "Forge" -> getForgeLoaderVersions(gameVersion)
+            "NeoForge" -> getNeoForgeLoaderVersions(gameVersion)
+            else -> emptyList()
+        }
+    }
+
+    private suspend fun getFabricLoaderVersions(gameVersion: String): List<LoaderVersion> {
+        val url = "https://meta.fabricmc.net/v2/versions/loader/" +
+            URLEncoder.encode(gameVersion, "UTF-8")
+        val text = try {
+            fetchText(url)
+        } catch (error: ApiException) {
+            if (error.status == 400 || error.status == 404) return emptyList()
+            throw error
+        }
+        return runCatching {
+            val array = JSONArray(text)
+            val result = ArrayList<LoaderVersion>(array.length())
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val loader = item.optJSONObject("loader") ?: continue
+                val version = loader.optString("version")
+                if (version.isBlank()) continue
+                result.add(
+                    LoaderVersion(
+                        loader = "Fabric",
+                        gameVersion = gameVersion,
+                        version = version,
+                        stable = loader.optBoolean("stable", true),
+                    ),
+                )
+            }
+            result.sortedByDescending { versionSortKey(it.version) }.take(20)
+        }.getOrElse {
+            throw ApiException(0, "INVALID_RESPONSE", "Fabric 加载器版本解析失败")
+        }
+    }
+
+    private suspend fun getForgeLoaderVersions(gameVersion: String): List<LoaderVersion> {
+        val prefix = "$gameVersion-"
+        return getMavenVersions("https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml")
+            .filter { it.startsWith(prefix) }
+            .map { LoaderVersion("Forge", gameVersion, it.removePrefix(prefix), true) }
+            .sortedByDescending { versionSortKey(it.version) }
+            .take(20)
+    }
+
+    private suspend fun getNeoForgeLoaderVersions(gameVersion: String): List<LoaderVersion> {
+        val prefix = neoforgePrefix(gameVersion)
+        if (prefix.isEmpty()) return emptyList()
+        val metadataUrls = listOf(
+            "https://bmclapi2.bangbang93.com/maven/net/neoforged/neoforge/maven-metadata.xml",
+            "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml",
+        )
+        var versions: List<String>? = null
+        var lastError: Exception? = null
+        for (url in metadataUrls) {
+            try {
+                versions = getMavenVersions(url)
+                break
+            } catch (error: Exception) {
+                lastError = error
+            }
+        }
+        val rawVersions = versions ?: throw lastError
+            ?: ApiException(0, "NETWORK", "NeoForge 版本列表加载失败")
+        return rawVersions
+            .filter { it.startsWith("$prefix.") }
+            .map { version ->
+                LoaderVersion(
+                    loader = "NeoForge",
+                    gameVersion = gameVersion,
+                    version = version,
+                    stable = !Regex("(?i)(alpha|beta|snapshot|pre)").containsMatchIn(version),
+                )
+            }
+            .sortedByDescending { versionSortKey(it.version) }
+            .take(20)
+    }
+
+    private suspend fun getMavenVersions(url: String): List<String> {
+        val text = fetchText(url, "application/xml")
+        return Regex("<version>([^<]+)</version>")
+            .findAll(text)
+            .map { it.groupValues[1].trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+    }
+
+    private fun neoforgePrefix(gameVersion: String): String {
+        val parts = gameVersion.split(".")
+        if (parts.firstOrNull() == "1") {
+            val rest = parts.drop(1).take(2)
+            return when (rest.size) {
+                0 -> ""
+                1 -> "${rest[0]}.0"
+                else -> rest.joinToString(".")
+            }
+        }
+        return parts.take(2).joinToString(".")
+    }
+
+    private fun versionSortKey(value: String): String {
+        return Regex("\\d+").findAll(value).joinToString(".") { match ->
+            (match.value.toLongOrNull() ?: 0L).toString().padStart(10, '0')
+        }
+    }
+
+    suspend fun downloadFile(
+        url: String,
+        destination: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/octet-stream")
+            .header("User-Agent", userAgent)
+            .build()
+        try {
+            downloadClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw parseError(response)
+                val body = response.body ?: throw ApiException(
+                    0,
+                    "DOWNLOAD_FAILED",
+                    "下载响应为空",
+                )
+                val total = body.contentLength().takeIf { it > 0 }
+                destination.parentFile?.mkdirs()
+                var downloaded = 0L
+                body.byteStream().use { input ->
+                    destination.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            onProgress(downloaded, total)
+                        }
+                    }
+                }
+            }
+        } catch (error: ApiException) {
+            throw error
+        } catch (error: IOException) {
+            throw ApiException(0, "NETWORK", "下载失败，请检查网络后重试")
+        }
+    }
+
+    suspend fun downloadApk(
+        url: String,
+        destination: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ) = downloadFile(url, destination, onProgress)
+}

@@ -1,16 +1,17 @@
 {
   "available": true,
-  "versionCode": 21,
-  "versionName": "2.0.0-alpha.15",
-  "title": "HCL 2.0.0-alpha.15",
-  "apkUrl": "/downloads/HCL-2.0.0-alpha.15-21.apk",
-  "sha256": "bb3c81dd5234e0788a73e3b1ade1e3e55c5d8c62ed86a8b5f3097289233f2844",
-  "size": 21232686,
-  "publishedAt": "2026-12-15T07:38:05.899Z",
+  "versionCode": 22,
+  "versionName": "2.0.0-alpha.16",
+  "title": "HCL 2.0.0-alpha.16",
+  "apkUrl": "/downloads/HCL-2.0.0-alpha.16-22.apk",
+  "sha256": "4dc2af3cfc34f9ed290a2ed0f6927b4ef0b8709d7bd733f0dd2289500a269590",
+  "size": 21232550,
+  "publishedAt": "2026-12-15T07:52:25.196Z",
   "minVersionCode": null,
   "notes": [
-    "应用品牌由 HaiCubeMobile / HCM 更名为 HCL：应用显示名、三大页面标题与文案、系统下载目录、更新通知、更新服务标识、APK 命名和文档同步更新。",
-    "为保持已有安装的升级路径与加载器缓存兼容性，Android 包名 top.haicube.hcm、GitHub 仓库地址、更新域名 hcm.fengchunye.top 以及内部缓存文件 .hcm-loader-profile.txt 保持不变。",
-    "本版本除更名外未修改引擎功能；Node 测试 4 项通过，Android release 构建成功。APK 显示名已验证为 HCL，versionCode 21 / versionName 2.0.0-alpha.15，签名证书与此前版本一致。"
+    "完整身份迁移：Android 包名/namespace 改为 top.haicube.hcl，源码包、类名、偏好设置、资源、HUD 和更新临时文件统一为 HCL；应用显示名为 HCL。",
+    "更新服务迁移到 https://hcl.fengchunye.top，GitHub 仓库改为 Fengchunye/HCL，加载器缓存文件改为 .hcl-loader-profile.txt，APK 继续以 HCL-* 命名。",
+    "这是新的 Android 包，无法覆盖升级旧 HCM（top.haicube.hcm）；旧设置、实例数据和缓存不会迁移，需要在新应用中重新配置。",
+    "Node 测试 4 项通过；Android release 构建成功，versionCode 22 / versionName 2.0.0-alpha.16。aapt2 验证包名为 top.haicube.hcl、启动 Activity 为 top.haicube.hcl.MainActivity、应用显示名为 HCL，默认更新地址已编译为 https://hcl.fengchunye.top；签名证书与此前版本一致。"
   ]
 }
