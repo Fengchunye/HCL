@@ -483,7 +483,7 @@ private fun AboutCard(
             }
         }
         Text(
-            text = "正在从移动端社区助手改造成 Minecraft Java 版启动器：实例管理、账号与资源下载正在接入，启动内核会按阶段移植开源方案。",
+            text = "Minecraft Java 版启动器：实例管理、离线账号、资源下载与开源启动内核。原版实例可在 arm64 真机上试用启动（实验）；触摸控制与加载器启动仍在接入中。",
             modifier = Modifier.padding(top = 14.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -531,7 +531,7 @@ private fun AboutCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "第三方组件：Fusion Pixel Font（SIL OFL 1.1）。项目代码以 GPL-3.0 发布，详见仓库 LICENSE 与 NOTICE。Minecraft 是其各自权利人的商标，本应用为非官方粉丝作品。",
+            text = "第三方组件：Fusion Pixel Font（SIL OFL 1.1）；启动内核采用 Millida Launcher 的 core/runtime（GPL-3.0-only，含 ZalithLauncher2/PojavLauncher 生态运行时组件，详见仓库 docs/upstream/millida）。项目代码以 GPL-3.0 发布，详见仓库 LICENSE 与 NOTICE。Minecraft 是其各自权利人的商标，本应用为非官方粉丝作品。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -369,7 +369,7 @@ class Downloader(
          * it. The version sits behind "android-": whatever reads a desktop version out of this
          * header must not take a phone for a computer.
          */
-        const val USER_AGENT = "MillidaLauncher/android-$LAUNCHER_VERSION (+https://millida.net)"
+        const val USER_AGENT = "HCMLauncher/android-$LAUNCHER_VERSION (+https://hcm.fengchunye.top)"
 
         @Volatile
         private var sharedClient: OkHttpClient? = null

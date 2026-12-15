@@ -6,14 +6,14 @@
 
 - **GitHub**：[Fengchunye/HaiCubeMobile](https://github.com/Fengchunye/HaiCubeMobile)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeMobile/releases)
-- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.6-android.apk](releases/HaiCubeMobile-2.0.0-alpha.6-android.apk)
-- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.6`（versionCode `12`）
+- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.7-android.apk](releases/HaiCubeMobile-2.0.0-alpha.7-android.apk)
+- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.7`（versionCode `13`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.6）
+## 当前状态（2.0.0-alpha.7）
 
-项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。当前是界面/下载阶段，开始接入启动内核，但 HCM 界面里还没有启用启动，**还不是能直接启动游戏的完整启动器**。
+项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。本轮开始把 Millida 启动引擎接到 HCM：原版实例的“启动”已接通到引擎并在独立进程打开游戏画面，但这是首个实验版本，**仅支持 arm64-v8a 真机、GLFW 窗口版本（约 1.21.11 及以前）**；触摸控制、SDL3（26.3+）与加载器启动尚未接入，且 arm64 真机验收仍待完成。
 
 **已完成**
 
@@ -30,15 +30,20 @@
   - Modrinth 资源可安装到所选实例的对应目录；会按实例的 Minecraft 版本与加载器筛选兼容文件，模组只能安装到 Fabric/Forge/NeoForge 实例，光影需要 Iris/OptiFine，整合包目前仅下载 `.mrpack`。
 - 继续保留原有 APK 更新检查、SHA-256 校验、安装器和后台更新通知。
 - HCM Node 服务端已缩减为**仅发布 Android 更新**：`/`、`/api/health`、`/api/app/android`、`/downloads/*`。
-- 启动内核开始移植：已引入 Millida Launcher 的模块化 `core`（版本、账号、安装、启动参数等纯 Kotlin 逻辑）与 `runtime`（Android 原生宿主、JVM/EGL/输入）源码，作为独立的 Gradle 模块并已编译通过。
+- 启动内核已接入 HCM：
+  - 引入 Millida Launcher 的模块化 `core`（版本、离线账号、安装、运行时清单与启动参数）与 `runtime`（Android 原生宿主、JVM/EGL/输入），作为独立 Gradle 模块；
+  - 新增 `:game` 进程的 `GameActivity`，原版实例点击“启动”后会补齐游戏文件、下载 JRE/桥接/渲染器运行时组件、生成离线启动参数并打开游戏画面；
+  - 启动界面显示下载/准备阶段；错误时显示原因和日志路径；返回时结束游戏进程，避免同一进程再次创建 JVM；
+  - 当前仍为实验功能：仅 arm64-v8a、GLFW 窗口版本；运行时会按需占用较多存储和流量，触摸控制尚未接入，真机验收尚未完成。
 
 **进行中**
 
-- 把已引入的 Millida `core`/`runtime` 接到 HCM 实例、下载 JRE/渲染器等运行时组件，并在 HCM 界面中打开游戏画面；在此之前仍需保留“启动内核接入中”的提示。
-- Forge/NeoForge 加载器安装、让实例目录中的资源随启动生效，以及真正的“启动游戏”。
+- 在 arm64 真机上验收启动流程（当前 x86_64 模拟器已走到尝试加载 libjvm，并因架构不符退出）。
+- 触摸控制/按键布局、SDL3 窗口层（Minecraft 26.3+）、Fabric/Forge/NeoForge 启动与加载器安装。
+- 把运行时组件下载源从 Millida 上游清单改为 HCM 自建/明确授权的镜像。
 - Microsoft OAuth 登录（需要你提供一个注册在 Azure 的公开客户端 Client ID）。
 
-> 项目采用 **GPL-3.0-only** 并保留上游版权声明。启动内核选用 [Millida Launcher](https://github.com/millida/launcher-mobile)（GPL-3.0-only）的模块化 `core`/`runtime`；其 Android 运行时组件（JRE、渲染器、桥接库）从上游 runtime manifest 下载并按 SHA-256 校验。上游声明、组件来源和商标说明见 [docs/upstream/millida/](docs/upstream/millida/)。在当前接入完成前，HCM 仍不能启动游戏。
+> 项目采用 **GPL-3.0-only** 并保留上游版权声明。启动内核使用 [Millida Launcher](https://github.com/millida/launcher-mobile)（GPL-3.0-only）的模块化 `core`/`runtime`；其 Android 运行时组件（JRE、渲染器、桥接库）目前从上游 runtime manifest 下载并按 SHA-256 校验，正式发布前需改为 HCM 自建或明确授权的镜像。上游声明、组件来源和商标说明见 [docs/upstream/millida/](docs/upstream/millida/)。
 
 启动引擎的调研结论与分阶段移植计划见 [docs/engine-port.md](docs/engine-port.md)。
 
@@ -72,7 +77,11 @@
 | --- |
 | ![下载游戏资源](docs/screenshots/android/launcher-assets.png) |
 
-> 截图来自 Android 15 模拟器上的 2.0.0-alpha.6 开发构建。
+| 启动引擎 · 下载运行时组件 |
+| --- |
+| ![下载运行时组件](docs/screenshots/android/launcher-engine-runtime.png) |
+
+> 截图来自 Android 15 模拟器上的 2.0.0-alpha.7 开发构建。模拟器为 x86_64，无法完成 arm64 运行时组件的实际执行。
 
 ## 构建 Android
 
@@ -89,7 +98,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.6`（versionCode 12）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.7`（versionCode 13）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -132,8 +141,8 @@ curl http://127.0.0.1:8787/api/app/android
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HaiCubeMobile-2.0.0-alpha.6-android.apk \
-  --version-code 12 --version-name 2.0.0-alpha.6 \
+  --apk releases/HaiCubeMobile-2.0.0-alpha.7-android.apk \
+  --version-code 13 --version-name 2.0.0-alpha.7 \
   --notes "更新内容"
 ```
 

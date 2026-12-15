@@ -21,15 +21,27 @@
 - `:core` 以 Kotlin 2.4.21 编译通过。
 - `:runtime` 的 Kotlin 与 NDK C++（arm64-v8a）编译通过，生成 AAR。
 - 保留上游许可证、THIRD-PARTY、TRADEMARK 和 runtime_sources.json 到 `docs/upstream/millida/`，并更新 `NOTICE`。
+- app 已依赖 `:runtime`，并新增独立 `:game` 进程的 `GameActivity`：
+  - 直接使用 HCM 现有实例目录作为 `GameLayout`（因此无需迁移实例文件布局）；
+  - 启动时用 `GameInstaller` 补齐版本/客户端/依赖库/资源，用 `RuntimeInstaller` 下载 JRE、bridge 和渲染器；
+  - 用 `OfflineAuth` 构造离线 session，`LaunchSpecBuilder` 生成参数，在 `GameSurfaceView` 上调用 `GameRunner.start`；
+  - 目前只允许原版（Vanilla）实例，且拒绝需要 SDL3 窗口层的版本；加载器实例暂时提示未接入；
+  - 按 ABI 限制为 arm64-v8a，并在错误时显示原因；返回/结束后结束 `:game` 进程，避免重复创建 JVM；
+  - 启动器的保活前台服务已通过 manifest 覆盖到 `:game` 进程（否则 Android 15 会因服务未及时确认前台而杀死启动器进程）。
+- JDK 25 下 app 依赖 runtime 的 debug APK 已构建成功。
+
+验证进展：在 x86_64 Android 15 模拟器上点击原版实例“启动”后，`GameActivity`、游戏文件安装、运行时组件下载（JRE/bridge/renderer）、Surface 绑定与 `GameRunner` 启动链路均已执行，最终在加载 arm64 `libjvm.so` 时因 x86_64 进程无法 dlopen arm64 库而失败（符合架构限制）。**arm64 真机上的实际游戏启动仍待验证。**
 
 构建验证环境：NDK `27.0.12077973`、CMake `3.22.1`、JDK 25、SDK platform 37。当前 Windows 工作区路径含中文时 CMake 会在 C++ 编译器检测阶段崩溃，因此引擎模块需在纯 ASCII 路径下构建；这是 Windows/CMake 的路径限制，不是源码问题。
 
 ## 下一步
 
-1. 在 HCM 中接入引擎：让 app 依赖 `:runtime`，增加启动页/游戏画面宿主与必要的前台服务，并处理现有场景（离线账号、实例目录、资源目录）。
-2. 处理目录模型差异：当前 HCM 实例目录里包含 `versions/libraries/assets`，Millida 使用统一的 `GameLayout`（含 `profiles`）。需要决定是迁移到共享游戏根目录，还是先让单个实例目录作为独立 `GameLayout`；同时处理运行时组件（JRE/渲染器）的共享。
-3. 运行时组件下载与镜像：把 runtime manifest 改为 HCM 可控制且可校验的来源，下载 JRE、bridge、renderer 等组件；需要真实 arm64 设备验收（当前 x86_64 模拟器无法运行 arm64 runtime pack）。
-4. 离线启动（原版）跑通后，再接 Fabric/Forge/NeoForge 安装（复用 `core` 的加载器与 `processors`）、游戏画面/输入，以及 Microsoft 登录。
+1. 在 arm64 真机上验收原版离线启动并收集日志；修复真机上的渲染/JVM/窗口问题。
+2. 添加游戏内触摸控制与按键布局。当前 `GameSurfaceView` 只有键盘、鼠标和手柄输入，手机触摸还不能控制游戏。
+3. 支持 SDL3 窗口层（Minecraft 26.3+ 必需）并让新版实例可启动。
+4. 接入 Fabric/Forge/NeoForge 启动与加载器安装（复用 `core` 的加载器和 `processors`），并处理运行时组件在多个实例之间的共享（当前每个实例目录各自下载运行库）。
+5. 把 runtime manifest 改为 HCM 自建或明确授权的组件源，保持 SHA-256 校验和上游声明。
+6. Microsoft 正版登录（等待 Azure Client ID）。
 
 ## 此前评估过的候选（仅供参考）
 
@@ -63,8 +75,9 @@
 
 ## 当前风险
 
-- 引擎模块已编译，但尚未接入 HCM 应用；当前 APK 仍不能启动游戏，不能对用户宣称“可启动”。
-- 运行时组件只有 arm64（JRE/渲染器），当前 x86_64 模拟器不能做真实启动验收；需要 arm64 真机。
+- 当前 APK 已接通原版启动链路，但尚未在 arm64 真机上验收；对外只能标注为实验功能。
+- 运行时组件只有 arm64（JRE/渲染器），当前 x86_64 模拟器只验证了流程走到 libjvm 加载；需要 arm64 真机做最终验收。
 - 运行时组件来自上游存储，正式发布前需要解决自建镜像、下载校验和许可证合规。
-- 现有 HCM 实例目录模型与 Millida `GameLayout` 有差异，接入时需要明确迁移或共存策略。
+- 每个实例目录各自保存运行库与缓存，会占用较多存储；后续应改为共享运行时目录。
+- 触摸控制、SDL3 版本和加载器启动尚未接入。
 - 在本工作区（非 ASCII 路径）构建引擎原生模块会触发 Windows/CMake 崩溃；需要 ASCII 路径构建或在 CI/真机环境验证。

@@ -18,8 +18,8 @@ android {
         applicationId = "top.haicube.hcm"
         minSdk = 26
         targetSdk = 37
-        versionCode = 12
-        versionName = "2.0.0-alpha.6"
+        versionCode = 13
+        versionName = "2.0.0-alpha.7"
         buildConfigField(
             "String",
             "DEFAULT_SERVER_URL",
@@ -47,6 +47,8 @@ android {
     }
 
     packaging {
+        // The JVM loads the game bridge by file name from java.library.path.
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -77,6 +79,7 @@ dependencies {
 
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation(project(":runtime"))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

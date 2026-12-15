@@ -24,6 +24,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".game.GameActivity"
+            android:exported="false"
+            android:process=":game"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|smallestScreenSize"
+            android:launchMode="singleTask"
+            android:screenOrientation="userLandscape"
+            android:theme="@style/Theme.HCM" />
+        <!-- The runtime library declares the keep-alive service for the app
+             process; the game and its JVM live in :game, so the service must
+             live there too (otherwise Android 15 kills it for not confirming
+             in time while the game process holds the foreground). -->
+        <service
+            android:name="net.millida.launcher.runtime.GameKeepAliveService"
+            android:process=":game" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

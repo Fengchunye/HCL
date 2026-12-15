@@ -187,13 +187,13 @@ fun InstancesScreen(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Text(
-                    text = "启动内核移植中",
+                    text = "启动内核接入中",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "原版“下载游戏核心”与 Fabric“下载游戏与Fabric”会写入版本描述、客户端、依赖库与资源文件（Fabric 另含加载器配置与库）；Forge/NeoForge 安装与启动内核仍在后续阶段接入。",
+                    text = "原版实例的“启动”已接入引擎首个测试路径：仅支持 arm64 真机、GLFW 窗口版本；触摸控制尚未接入。SDL3 版本（Minecraft 26.3+）、Fabric/Forge/NeoForge 启动与加载器安装仍在后续阶段接入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -396,7 +396,11 @@ private fun InstanceCard(
             }
         }
         Text(
-            text = "启动内核移植中，点击启动会提示当前进度。",
+            text = if (instance.loader == "Vanilla") {
+                "点击“启动”打开游戏（实验：仅原版、arm64 真机，触摸控制暂未接入）。"
+            } else {
+                "当前仅原版实例可启动；${instance.loader} 启动尚未接入。"
+            },
             modifier = Modifier.padding(top = 8.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
