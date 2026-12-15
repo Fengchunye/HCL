@@ -84,6 +84,10 @@ class HcmApi {
             }
         }
 
+    suspend fun getText(url: String, accept: String = "application/json"): String {
+        return fetchText(url, accept)
+    }
+
     suspend fun getAndroidRelease(baseUrl: String): AndroidRelease? {
         val url = buildUrl(baseUrl, "/api/app/android")
         return try {
@@ -324,6 +328,7 @@ class HcmApi {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/octet-stream")
+            .header("User-Agent", userAgent)
             .build()
         try {
             downloadClient.newCall(request).execute().use { response ->

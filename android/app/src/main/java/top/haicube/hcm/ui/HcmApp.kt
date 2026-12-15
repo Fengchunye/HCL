@@ -81,6 +81,7 @@ private fun HcmAppContent(viewModel: HcmViewModel) {
     val instances by viewModel.instances.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
+    val install by viewModel.install.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(HcmTab.INSTANCES) }
 
@@ -109,6 +110,7 @@ private fun HcmAppContent(viewModel: HcmViewModel) {
                             viewModel = viewModel,
                             account = account,
                             instances = instances,
+                            install = install,
                             onOpenDownloads = { currentTab = HcmTab.DOWNLOADS },
                         )
                         HcmTab.DOWNLOADS -> DownloadsScreen(

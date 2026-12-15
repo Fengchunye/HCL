@@ -43,3 +43,11 @@ data class DownloadsUiState(
     val loadingLoaders: Boolean = false,
     val loaderError: String? = null,
 )
+
+data class GameInstallState(
+    val instanceId: String,
+    val instanceName: String,
+    val stage: String,
+    val current: Int = 0,
+    val total: Int = 0,
+)

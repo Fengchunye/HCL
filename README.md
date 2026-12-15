@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HaiCubeMobile](https://github.com/Fengchunye/HaiCubeMobile)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeMobile/releases)
-- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.3-android.apk](releases/HaiCubeMobile-2.0.0-alpha.3-android.apk)
-- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.3`（versionCode `9`）
+- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.4-android.apk](releases/HaiCubeMobile-2.0.0-alpha.4-android.apk)
+- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.4`（versionCode `10`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.3）
+## 当前状态（2.0.0-alpha.4）
 
 项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。当前是第一个可安装的界面/下载阶段，**尚未接入启动内核**，还不是能直接启动游戏的完整启动器。
 
@@ -21,6 +21,7 @@
 - Android 改为三页：**首页（实例管理 + 顶部账号信息）**、**下载**、**设置**。
 - 离线账号：本机保存玩家名和离线 UUID，首页顶部展示账号；微软正版登录入口已预留，等待配置 Azure OAuth Client ID。
 - 本地实例管理：从 Mojang 版本列表选择版本创建实例，实例信息持久化到本机；每个实例会在应用外部文件目录建立 `instances/<id>/`，包含 `mods`、`resourcepacks`、`shaderpacks`、`saves`、`config`。
+- 原版实例支持“下载游戏核心”：按 Linux 规则筛选并下载版本 JSON、客户端 JAR 和 Mojang 依赖库到实例目录，下载过程中显示阶段与依赖库进度。
 - 下载页已接入真实数据：
   - Mojang 版本清单（正式版 / 快照）；
   - Fabric、Forge、NeoForge 加载器版本列表（Fabric Meta、Forge/NeoForge Maven 元数据，支持更换 Minecraft 版本），可创建带加载器信息的实例；
@@ -32,7 +33,7 @@
 **进行中**
 
 - 接入 GPL-3.0 开源启动内核（来源：ZalithLauncher2 / 其启动核心）并改造为 HCM 的界面和实例目录结构。
-- 游戏文件与依赖安装、Fabric/Forge/NeoForge 加载器文件安装、让实例目录中的资源随启动生效，以及真正的“启动游戏”。
+- 游戏资源（assets）文件下载、Fabric/Forge/NeoForge 加载器文件安装、让实例目录中的资源随启动生效，以及真正的“启动游戏”。
 - Microsoft OAuth 登录（需要你提供一个注册在 Azure 的公开客户端 Client ID）。
 
 > 项目已切换到 **GPL-3.0** 并保留上游版权声明。当前仓库尚未包含上游启动引擎代码；独立的 mc-launcher-core 抽取版 `LaunchCore.create()` 仍未实现，QuestCraft 的 Pojlib 则深度绑定 Unity/Quest 渲染，不能直接嵌入；后续仍需从 ZalithLauncher2 / PojavLauncher 生态抽取引擎，并保留其版权与许可声明。
@@ -57,7 +58,11 @@
 | --- |
 | ![安装到实例](docs/screenshots/android/launcher-install-target.png) |
 
-> 截图来自 Android 15 模拟器上的 2.0.0-alpha.3 开发构建。
+| 首页 · 下载游戏核心 |
+| --- |
+| ![下载游戏核心](docs/screenshots/android/launcher-core-install.png) |
+
+> 截图来自 Android 15 模拟器上的 2.0.0-alpha.4 开发构建。
 
 ## 构建 Android
 
@@ -73,7 +78,7 @@ cd android
 ./gradlew assembleRelease        # 当前使用 debug 签名，用于侧载测试
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.3`（versionCode 9）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.4`（versionCode 10）。正式发布前需要配置固定 release keystore。
 
 默认更新服务地址是 `https://hcm.fengchunye.top`，换服务端时：
 
@@ -114,8 +119,8 @@ curl http://127.0.0.1:8787/api/app/android
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HaiCubeMobile-2.0.0-alpha.3-android.apk \
-  --version-code 9 --version-name 2.0.0-alpha.3 \
+  --apk releases/HaiCubeMobile-2.0.0-alpha.4-android.apk \
+  --version-code 10 --version-name 2.0.0-alpha.4 \
   --notes "更新内容"
 ```
 

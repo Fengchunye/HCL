@@ -1,17 +1,16 @@
 {
   "available": true,
-  "versionCode": 9,
-  "versionName": "2.0.0-alpha.3",
-  "title": "HaiCubeMobile 2.0.0-alpha.3",
-  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.3-9.apk",
-  "sha256": "91734dc3b1e1e021790f5f89ab6bdb6480cad9d8a281830b7c33b89529f9477b",
-  "size": 15809930,
-  "publishedAt": "2026-12-15T00:27:06.009Z",
+  "versionCode": 10,
+  "versionName": "2.0.0-alpha.4",
+  "title": "HaiCubeMobile 2.0.0-alpha.4",
+  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.4-10.apk",
+  "sha256": "398cfa0e27f4bcc4a308ba41892c789b7b009aeac8cd9e07d6e82ec94ac144ef",
+  "size": 15826314,
+  "publishedAt": "2026-12-15T00:37:49.112Z",
   "minVersionCode": null,
   "notes": [
-    "Modrinth 模组、材质、光影现在可以选择目标实例安装到对应目录，整合包仍仅下载。",
-    "安装会按实例的 Minecraft 版本和加载器筛选 Modrinth 兼容文件；模组只允许已选加载器的实例，兼容性不满足时不会落盘。",
-    "新建实例会创建 instances/<id>/ 目录（mods、resourcepacks、shaderpacks 等）；删除实例时会清理其目录。",
-    "启动内核、加载器文件安装与游戏文件下载仍未完成；当前版本仍需后续版本才能启动游戏。"
+    "原版实例新增“下载游戏核心”：下载版本描述、客户端 JAR 并按 Linux 规则下载 Mojang 依赖库到实例目录。",
+    "下载过程中显示阶段与依赖库进度；已存在的同大小文件会跳过。",
+    "资源（assets）文件、加载器文件安装和启动内核仍未接入；当前版本仍无法启动游戏。"
   ]
 }

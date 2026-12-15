@@ -11,6 +11,8 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import top.haicube.hcm.data.AppSettings
 import top.haicube.hcm.data.GameInstance
@@ -25,6 +28,7 @@ import top.haicube.hcm.data.HcmApi
 import top.haicube.hcm.data.InstancePaths
 import top.haicube.hcm.data.LauncherStore
 import top.haicube.hcm.data.MinecraftVersion
+import top.haicube.hcm.data.MinecraftCoreInstaller
 import top.haicube.hcm.data.ModrinthInstallRules
 import top.haicube.hcm.data.ModrinthProject
 import top.haicube.hcm.data.OfflineAccount
@@ -32,6 +36,7 @@ import top.haicube.hcm.data.SettingsRepository
 import top.haicube.hcm.data.isValidServerUrl
 import top.haicube.hcm.data.normalizeServerUrl
 import top.haicube.hcm.ui.DownloadsUiState
+import top.haicube.hcm.ui.GameInstallState
 import top.haicube.hcm.ui.UpdateUiState
 import top.haicube.hcm.util.ApkInstaller
 import top.haicube.hcm.util.InstallOutcome
@@ -53,6 +58,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
     val instances = MutableStateFlow(store.loadInstances())
     val downloads = MutableStateFlow(DownloadsUiState())
     val update = MutableStateFlow(UpdateUiState())
+    val install = MutableStateFlow<GameInstallState?>(null)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
     private val api = HcmApi()
@@ -61,6 +67,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
     private var initialUpdateCheckStarted = false
     private var modrinthSearchGeneration = 0
     private var loaderGeneration = 0
+    private var installJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -186,6 +193,49 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
 
     fun launchInstance(instance: GameInstance) {
         notifyUser("实例“${instance.name}”已就绪，启动引擎将在下一阶段接入")
+    }
+
+    fun installGameCore(instance: GameInstance) {
+        if (instance.loader != "Vanilla") {
+            notifyUser("加载器实例的游戏文件安装将在加载器阶段接入")
+            return
+        }
+        if (installJob?.isActive == true) {
+            notifyUser("已有下载任务正在进行，请等待完成")
+            return
+        }
+        install.value = GameInstallState(
+            instanceId = instance.id,
+            instanceName = instance.name,
+            stage = "准备中",
+        )
+        installJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val result = MinecraftCoreInstaller(app, api).installCore(instance) { progress ->
+                    install.update { state ->
+                        if (state?.instanceId == instance.id) {
+                            state.copy(
+                                stage = progress.stage,
+                                current = progress.current,
+                                total = progress.total,
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
+                install.value = null
+                notifyUser(
+                    "已下载游戏核心文件 Minecraft ${result.versionId}：客户端 + ${result.libraryCount} 个依赖库；资源文件待后续接入",
+                )
+            } catch (error: CancellationException) {
+                install.value = null
+                throw error
+            } catch (error: Exception) {
+                install.value = null
+                notifyUser(error.message ?: "下载游戏文件失败")
+            }
+        }
     }
 
     /* ---------- downloads ---------- */

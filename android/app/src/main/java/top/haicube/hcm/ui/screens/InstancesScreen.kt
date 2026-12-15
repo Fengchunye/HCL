@@ -24,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +46,7 @@ import top.haicube.hcm.HcmViewModel
 import top.haicube.hcm.data.GameInstance
 import top.haicube.hcm.data.LauncherStore
 import top.haicube.hcm.data.OfflineAccount
+import top.haicube.hcm.ui.GameInstallState
 import top.haicube.hcm.ui.components.HcmCard
 import top.haicube.hcm.ui.components.ScreenHeading
 import top.haicube.hcm.ui.components.TagChip
@@ -54,6 +56,7 @@ fun InstancesScreen(
     viewModel: HcmViewModel,
     account: OfflineAccount?,
     instances: List<GameInstance>,
+    install: GameInstallState?,
     onOpenDownloads: () -> Unit,
 ) {
     var showAccountDialog by remember { mutableStateOf(false) }
@@ -168,7 +171,10 @@ fun InstancesScreen(
             items(instances, key = { it.id }) { instance ->
                 InstanceCard(
                     instance = instance,
+                    installState = install?.takeIf { it.instanceId == instance.id },
+                    installBusy = install != null,
                     onLaunch = { viewModel.launchInstance(instance) },
+                    onInstall = { viewModel.installGameCore(instance) },
                     onDelete = { pendingDelete = instance },
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
@@ -187,7 +193,7 @@ fun InstancesScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "当前阶段先完成实例、账号与下载页面。后续将接入 GPL-3.0 开源启动内核，届时这里的实例会真正启动 Minecraft Java 版。",
+                    text = "“下载游戏核心”会写入版本描述、客户端和依赖库；资源文件、加载器安装与启动内核仍在后续阶段接入。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -296,7 +302,10 @@ private fun AccountCard(
 @Composable
 private fun InstanceCard(
     instance: GameInstance,
+    installState: GameInstallState?,
+    installBusy: Boolean,
     onLaunch: () -> Unit,
+    onInstall: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -354,7 +363,22 @@ private fun InstanceCard(
             TagChip(versionTypeLabel(instance.versionType))
             Spacer(Modifier.width(8.dp))
             TagChip(loaderLabel)
-            Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (instance.loader == "Vanilla") {
+                TextButton(
+                    onClick = onInstall,
+                    enabled = !installBusy,
+                ) {
+                    Text(if (installState != null) "下载中…" else "下载游戏核心")
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             OutlinedButton(onClick = onLaunch) {
                 Icon(
                     imageVector = Icons.Filled.PlayArrow,
@@ -371,6 +395,35 @@ private fun InstanceCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (installState != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = buildString {
+                    append(installState.stage)
+                    if (installState.total > 0) {
+                        append(" ${installState.current}/${installState.total}")
+                    }
+                    append("…")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(4.dp))
+            if (installState.total > 0) {
+                LinearProgressIndicator(
+                    progress = {
+                        if (installState.total == 0) {
+                            0f
+                        } else {
+                            installState.current.toFloat() / installState.total
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 
