@@ -25,9 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Inventory2
@@ -36,8 +36,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +66,6 @@ import top.haicube.hcl.R
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.LoaderVersion
 import top.haicube.hcl.data.MinecraftVersion
-import top.haicube.hcl.data.ModrinthInstallRules
 import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.ui.DownloadsUiState
 import top.haicube.hcl.ui.components.HclCard
@@ -126,12 +123,18 @@ fun DownloadsScreen(
     val versions = remember(downloads.versions, showSnapshots) {
         if (showSnapshots) downloads.versions else downloads.versions.filter { it.type == "release" }
     }
-    val installTargets = if (modrinthType != null && category != DownloadCategory.MODPACK) {
-        instances.filter { ModrinthInstallRules.canInstall(modrinthType, it) }
-    } else {
-        emptyList()
+    val detailProject = downloads.detailProject
+    if (detailProject != null) {
+        ModrinthProjectDetailPage(
+            viewModel = viewModel,
+            downloads = downloads,
+            project = detailProject,
+            instances = instances,
+            onBack = viewModel::closeModrinthProject,
+            onOpenInstances = onOpenInstances,
+        )
+        return
     }
-    val installTarget = installTargets.firstOrNull { it.id == downloads.installTargetInstanceId }
 
     LazyColumn(
         modifier = Modifier
@@ -229,15 +232,6 @@ fun DownloadsScreen(
                     item {
                         ImportModpackCard(onImport = onImportModpack)
                     }
-                } else {
-                    item {
-                        InstallTargetCard(
-                            instances = installTargets,
-                            selected = installTarget,
-                            onSelect = viewModel::selectInstallTarget,
-                            onOpenInstances = onOpenInstances,
-                        )
-                    }
                 }
                 item {
                     Row(
@@ -270,14 +264,9 @@ fun DownloadsScreen(
                 item {
                     Text(
                         text = if (category == DownloadCategory.MODPACK) {
-                            "内容来自 Modrinth · 整合包会下载为 .mrpack，可用上方“导入整合包”创建实例；目前支持 Modrinth 格式"
+                            "内容来自 Modrinth · 点击项目进入详情页，选择版本后会自动下载并导入整合包；也支持从上方按钮选择本地 .mrpack 文件"
                         } else {
-                            "内容来自 Modrinth · 在“安装目标”中选择实例后点击下载会直接安装；选择“仅下载”则保存到系统 Download/HCL" +
-                                if (category == DownloadCategory.SHADER) {
-                                    "；光影需要实例安装 Iris 或 OptiFine 后才会生效"
-                                } else {
-                                    ""
-                                }
+                            "内容来自 Modrinth · 点击项目进入详情页查看版本列表；点击下载后再选择要安装到的实例"
                         },
                         modifier = Modifier.padding(horizontal = 20.dp),
                         style = MaterialTheme.typography.bodySmall,
@@ -305,16 +294,7 @@ fun DownloadsScreen(
                         items(downloads.searchResults, key = { it.id }) { project ->
                             ModrinthProjectCard(
                                 project = project,
-                                downloading = downloads.downloadingProjectId == project.id,
-                                progress = downloads.downloadProgress,
-                                actionLabel = when {
-                                    installTarget != null -> "安装到所选实例"
-                                    category == DownloadCategory.MODPACK -> "下载整合包文件"
-                                    else -> "下载最新文件"
-                                },
-                                onDownload = {
-                                    viewModel.downloadModrinthProject(project, installTarget)
-                                },
+                                onOpen = { viewModel.openModrinthProject(project) },
                             )
                         }
                     }
@@ -530,132 +510,6 @@ private fun ImportModpackCard(onImport: () -> Unit) {
             Text("选择整合包文件")
         }
     }
-}
-
-@Composable
-private fun InstallTargetCard(
-    instances: List<GameInstance>,
-    selected: GameInstance?,
-    onSelect: (String?) -> Unit,
-    onOpenInstances: () -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    HclCard(
-        modifier = Modifier.padding(horizontal = 20.dp),
-    ) {
-        Text(
-            text = "安装目标",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        Spacer(Modifier.height(8.dp))
-        Box {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = true },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = selected?.name ?: "仅下载到系统 Download/HCL",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (selected == null) {
-                                "不写入任何实例"
-                            } else {
-                                instanceSummary(selected)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.ArrowDropDown,
-                        contentDescription = "选择安装目标",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text("仅下载到系统 Download/HCL")
-                            Text(
-                                text = "不写入任何实例",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    onClick = {
-                        onSelect(null)
-                        expanded = false
-                    },
-                )
-                instances.forEach { instance ->
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(instance.name)
-                                Text(
-                                    text = instanceSummary(instance),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                        onClick = {
-                            onSelect(instance.id)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-        if (instances.isEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "没有可安装此资源的实例。",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(onClick = onOpenInstances) {
-                    Text("去创建")
-                }
-            }
-        }
-    }
-}
-
-private fun instanceSummary(instance: GameInstance): String {
-    return "Minecraft ${instance.minecraftVersion} · " +
-        if (instance.loaderVersion.isBlank()) {
-            instance.loader
-        } else {
-            "${instance.loader} ${instance.loaderVersion}"
-        }
 }
 
 @Composable
@@ -885,13 +739,12 @@ private fun LoaderVersionCard(
 @Composable
 private fun ModrinthProjectCard(
     project: ModrinthProject,
-    downloading: Boolean,
-    progress: Float?,
-    actionLabel: String,
-    onDownload: () -> Unit,
+    onOpen: () -> Unit,
 ) {
     HclCard(
-        modifier = Modifier.padding(horizontal = 20.dp),
+        modifier = Modifier
+            .padding(horizontal = 20.dp)
+            .clickable(onClick = onOpen),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -948,30 +801,24 @@ private fun ModrinthProjectCard(
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Button(
-            onClick = onDownload,
-            enabled = !downloading,
+        Spacer(Modifier.height(8.dp))
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (downloading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (progress != null && progress > 0f) {
-                        "下载中… ${(progress * 100).toInt()}%"
-                    } else {
-                        "正在下载…"
-                    },
-                )
-            } else {
-                Text(actionLabel)
-            }
+            Text(
+                text = "查看版本",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+            )
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

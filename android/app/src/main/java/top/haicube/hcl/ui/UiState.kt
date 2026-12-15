@@ -4,6 +4,7 @@ import top.haicube.hcl.data.AndroidRelease
 import top.haicube.hcl.data.LoaderVersion
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.ModrinthProject
+import top.haicube.hcl.data.ModrinthVersion
 import top.haicube.hcl.data.StatusSnapshot
 
 enum class HclTab(
@@ -37,14 +38,17 @@ data class DownloadsUiState(
     val searchError: String? = null,
     val searchedType: String = "",
     val searchedQuery: String = "",
-    val downloadingProjectId: String? = null,
+    val detailProject: ModrinthProject? = null,
+    val detailVersions: List<ModrinthVersion> = emptyList(),
+    val detailLoading: Boolean = false,
+    val detailError: String? = null,
+    val downloadingVersionId: String? = null,
     val downloadProgress: Float? = null,
     val loaderType: String = "Fabric",
     val loaderGameVersion: String = "",
     val loaderVersions: List<LoaderVersion> = emptyList(),
     val loadingLoaders: Boolean = false,
     val loaderError: String? = null,
-    val installTargetInstanceId: String? = null,
 )
 
 data class ModpackImportState(
@@ -52,6 +56,7 @@ data class ModpackImportState(
     val stage: String,
     val current: Int = 0,
     val total: Int = 0,
+    val progress: Float? = null,
 )
 
 data class GameInstallState(

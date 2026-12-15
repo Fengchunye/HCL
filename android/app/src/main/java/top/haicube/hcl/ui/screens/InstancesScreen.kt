@@ -1,6 +1,8 @@
 package top.haicube.hcl.ui.screens
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,20 +16,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,9 +41,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.LauncherStore
@@ -68,14 +77,31 @@ fun InstancesScreen(
 ) {
     var showAccountDialog by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<GameInstance?>(null) }
+    var detailInstanceId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedInstanceId by viewModel.selectedInstanceId.collectAsStateWithLifecycle()
+    val detailInstance = detailInstanceId?.let { id -> instances.firstOrNull { it.id == id } }
+    LaunchedEffect(detailInstanceId, instances) {
+        if (detailInstanceId != null && detailInstance == null) detailInstanceId = null
+    }
+    if (detailInstance != null) {
+        InstanceDetailScreen(
+            viewModel = viewModel,
+            instance = detailInstance,
+            install = install,
+            onBack = { detailInstanceId = null },
+        )
+        return
+    }
+    val selectedInstance = instances.firstOrNull { it.id == selectedInstanceId } ?: instances.firstOrNull()
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(bottom = 26.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentPadding = PaddingValues(bottom = if (instances.isEmpty()) 26.dp else 114.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         item {
             ScreenHeading(
                 eyebrow = "HCL",
@@ -132,7 +158,7 @@ fun InstancesScreen(
                     Text("导入整合包")
                 }
                 TextButton(onClick = onOpenDownloads) {
-                    Text("选择版本")
+                    Text("新建实例")
                 }
             }
         }
@@ -188,35 +214,28 @@ fun InstancesScreen(
             }
         } else {
             items(instances, key = { it.id }) { instance ->
-                InstanceCard(
+                InstanceRow(
                     instance = instance,
-                    installState = install?.takeIf { it.instanceId == instance.id },
-                    installBusy = install != null,
-                    onLaunch = { viewModel.launchInstance(instance) },
-                    onInstall = { viewModel.installGameCore(instance) },
+                    onOpen = { detailInstanceId = instance.id },
                     onDelete = { pendingDelete = instance },
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
         }
+    }
 
-        item {
-            HclCard(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Text(
-                    text = "启动内核接入中",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "原版、Fabric、Forge 与 NeoForge 实例的“启动”已接入引擎：支持 arm64 环境、Java 17+ 的 GLFW 版本与 SDL3 版本（Minecraft 26.3+，实验）；Forge/NeoForge 首次启动会安装加载器并运行处理器，之后复用已安装的加载器配置。触摸控制已换成 MBE 风格布局（摇杆、动作键、背包/副手/丢弃与视角切换），仍需在真实设备上继续验证。下载页可按安装目标直接安装模组、材质与光影；支持导入 Modrinth .mrpack 整合包。Java 8 旧版（1.16.5 及更早）仍在后续阶段接入。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        if (instances.isNotEmpty()) {
+            LaunchCapsule(
+                instances = instances,
+                selected = selectedInstance,
+                onSelect = viewModel::selectInstance,
+                onLaunch = {
+                    selectedInstance?.let(viewModel::launchInstance)
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 18.dp),
+            )
         }
     }
 
@@ -319,12 +338,9 @@ private fun AccountCard(
 }
 
 @Composable
-private fun InstanceCard(
+private fun InstanceRow(
     instance: GameInstance,
-    installState: GameInstallState?,
-    installBusy: Boolean,
-    onLaunch: () -> Unit,
-    onInstall: () -> Unit,
+    onOpen: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -333,13 +349,15 @@ private fun InstanceCard(
     } else {
         "${instance.loader} ${instance.loaderVersion}"
     }
-    val installed = instance.gameInstalled
-    HclCard(modifier = modifier) {
+    HclCard(
+        modifier = modifier.clickable(onClick = onOpen),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(
                 painter = painterResource(loaderIconRes(instance.loader)),
                 contentDescription = "${instance.loader} 实例",
-                modifier = Modifier.size(46.dp),
+                modifier = Modifier.size(44.dp),
                 contentScale = ContentScale.Fit,
             )
             Column(
@@ -370,78 +388,112 @@ private fun InstanceCard(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TagChip(versionTypeLabel(instance.versionType))
-            Spacer(Modifier.width(8.dp))
-            TagChip(loaderLabel)
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
+    }
+}
+
+@Composable
+private fun LaunchCapsule(
+    instances: List<GameInstance>,
+    selected: GameInstance?,
+    onSelect: (String) -> Unit,
+    onLaunch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = 6.dp,
         ) {
-            OutlinedButton(
-                onClick = if (installed) onLaunch else onInstall,
-                enabled = installed || !installBusy,
-            ) {
-                Icon(
-                    imageVector = if (installed) Icons.Filled.PlayArrow else Icons.Filled.Download,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .clickable(enabled = selected != null, onClick = onLaunch)
+                        .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Column(Modifier.widthIn(max = 164.dp)) {
+                        Text(
+                            text = "启动",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                        Text(
+                            text = selected?.name ?: "选择版本",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(32.dp)
+                        .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.3f)),
                 )
-                Spacer(Modifier.width(4.dp))
-                Text(if (installed) "启动" else "下载游戏核心")
+                Box(
+                    modifier = Modifier
+                        .clickable { expanded = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = "选择版本",
+                    )
+                }
             }
         }
-        Text(
-            text = when {
-                !installed -> if (installBusy) {
-                    "游戏核心正在下载或等待下载，完成后按钮会变为“启动”。"
-                } else {
-                    "游戏核心尚未下载完成，点击“下载游戏核心”可继续下载。"
-                }
-                instance.loader == "Vanilla" -> "点击“启动”打开游戏（实验：仅原版、arm64 环境；Java 8 旧版暂不支持；触摸控制为 MBE 风格初版）。"
-                instance.loader == "Fabric" -> "点击“启动”补齐 Fabric 配置并打开游戏（实验：需 Java 17+、arm64 环境；触摸控制为 MBE 风格初版）。"
-                instance.loader == "Forge" || instance.loader == "NeoForge" ->
-                    "点击“启动”首次自动安装 ${instance.loader} 加载器并打开游戏，之后复用已安装配置（实验：需 Java 17+、arm64 环境；触摸控制为 MBE 风格初版）。"
-                else -> "当前仅原版、Fabric、Forge 与 NeoForge 实例可启动；${instance.loader} 启动尚未接入。"
-            },
-            modifier = Modifier.padding(top = 8.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (installState != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = buildString {
-                    append(installState.stage)
-                    if (installState.total > 0) {
-                        append(" ${installState.current}/${installState.total}")
-                    }
-                    append("…")
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.height(4.dp))
-            if (installState.total > 0) {
-                LinearProgressIndicator(
-                    progress = {
-                        if (installState.total == 0) {
-                            0f
-                        } else {
-                            installState.current.toFloat() / installState.total
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            instances.forEach { instance ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                text = instance.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = instanceSummary(instance),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    leadingIcon = if (instance.id == selected?.id) {
+                        { Icon(Icons.Filled.Check, contentDescription = "当前版本") }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onSelect(instance.id)
+                        expanded = false
+                    },
                 )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
     }
+}
+
+private fun instanceSummary(instance: GameInstance): String {
+    return "Minecraft ${instance.minecraftVersion} · " +
+        if (instance.loaderVersion.isBlank()) {
+            instance.loader
+        } else {
+            "${instance.loader} ${instance.loaderVersion}"
+        }
 }
 
 @Composable

@@ -12,6 +12,24 @@ object ModrinthInstallRules {
         }
     }
 
+    fun canInstallVersion(
+        projectType: String,
+        instance: GameInstance,
+        version: ModrinthVersion,
+    ): Boolean {
+        if (!canInstall(projectType, instance)) return false
+        if (version.gameVersions.isNotEmpty() && instance.minecraftVersion !in version.gameVersions) {
+            return false
+        }
+        if (projectType == "mod") {
+            val loader = loaderTag(instance.loader) ?: return false
+            if (version.loaders.isNotEmpty() && version.loaders.none { it.equals(loader, ignoreCase = true) }) {
+                return false
+            }
+        }
+        return true
+    }
+
     fun loaderTag(loader: String): String? {
         return when (loader) {
             "Fabric" -> "fabric"

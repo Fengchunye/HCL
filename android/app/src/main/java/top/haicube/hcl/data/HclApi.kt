@@ -206,6 +206,72 @@ class HclApi {
         }
     }
 
+    suspend fun getModrinthVersions(projectId: String): List<ModrinthVersion> {
+        val text = fetchText(
+            "https://api.modrinth.com/v2/project/${URLEncoder.encode(projectId, "UTF-8")}/version",
+        )
+        return runCatching {
+            val versions = JSONArray(text)
+            val result = ArrayList<ModrinthVersion>(versions.length())
+            for (index in 0 until versions.length()) {
+                val version = versions.optJSONObject(index) ?: continue
+                val id = version.optString("id")
+                if (id.isBlank()) continue
+                var chosen: JSONObject? = null
+                val files = version.optJSONArray("files")
+                if (files != null) {
+                    for (fileIndex in 0 until files.length()) {
+                        val file = files.optJSONObject(fileIndex) ?: continue
+                        if (file.optBoolean("primary", false)) {
+                            chosen = file
+                            break
+                        }
+                        if (chosen == null) chosen = file
+                    }
+                }
+                val file = chosen?.let { chosenFile ->
+                    val url = chosenFile.optString("url")
+                    if (url.isBlank()) {
+                        null
+                    } else {
+                        ModrinthFile(
+                            filename = chosenFile.optString("filename").ifBlank { "download.bin" },
+                            url = url,
+                            size = chosenFile.optLong("size"),
+                        )
+                    }
+                }
+                result.add(
+                    ModrinthVersion(
+                        id = id,
+                        projectId = projectId,
+                        name = version.optString("name").ifBlank { version.optString("version_number") },
+                        versionNumber = version.optString("version_number"),
+                        versionType = version.optString("version_type").ifBlank { "release" },
+                        gameVersions = jsonStringList(version.optJSONArray("game_versions")),
+                        loaders = jsonStringList(version.optJSONArray("loaders")),
+                        datePublished = version.optString("date_published"),
+                        downloads = version.optLong("downloads"),
+                        file = file,
+                    ),
+                )
+            }
+            result.sortedByDescending { it.datePublished }
+        }.getOrElse {
+            throw ApiException(0, "INVALID_RESPONSE", "Modrinth 版本列表解析失败")
+        }
+    }
+
+    private fun jsonStringList(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        val result = ArrayList<String>(array.length())
+        for (index in 0 until array.length()) {
+            val value = array.optString(index).trim()
+            if (value.isNotEmpty()) result.add(value)
+        }
+        return result
+    }
+
     private fun jsonArrayContains(
         array: JSONArray?,
         value: String,

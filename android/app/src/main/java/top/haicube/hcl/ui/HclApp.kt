@@ -207,6 +207,17 @@ private fun ModpackImportDialog(state: ModpackImportState) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                } else if (state.progress != null) {
+                    Text(
+                        text = "${(state.progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { state.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 } else {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }

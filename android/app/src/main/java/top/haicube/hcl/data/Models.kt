@@ -53,6 +53,19 @@ data class ModrinthFile(
     val size: Long,
 )
 
+data class ModrinthVersion(
+    val id: String,
+    val projectId: String,
+    val name: String,
+    val versionNumber: String,
+    val versionType: String,
+    val gameVersions: List<String>,
+    val loaders: List<String>,
+    val datePublished: String,
+    val downloads: Long,
+    val file: ModrinthFile?,
+)
+
 data class LoaderVersion(
     val loader: String,
     val gameVersion: String,

@@ -1,16 +1,17 @@
 {
   "available": true,
-  "versionCode": 29,
-  "versionName": "2.0.0-alpha.23",
-  "title": "HCL 2.0.0-alpha.23",
-  "apkUrl": "/downloads/HCL-2.0.0-alpha.23-29.apk",
-  "sha256": "7334393b444a15d219f216340b9a7d6e95d2b9802d199cddbbca91abc84a28d2",
-  "size": 21682094,
-  "publishedAt": "2026-12-15T12:19:45.317Z",
+  "versionCode": 30,
+  "versionName": "2.0.0-alpha.24",
+  "title": "HCL 2.0.0-alpha.24",
+  "apkUrl": "/downloads/HCL-2.0.0-alpha.24-30.apk",
+  "sha256": "59dfa0fb1a1dc7a98dda202cb15aafceea5059d05d1d2f194c98c983454c5815",
+  "size": 21733474,
+  "publishedAt": "2026-12-15T13:01:11.350Z",
   "minVersionCode": null,
   "notes": [
-    "下载页新增“安装目标”下拉框：模组、材质、光影可以直接安装到所选实例；也可以选择“仅下载”保存到系统 Download/HCL。",
-    "新增 Modrinth .mrpack 整合包导入：读取依赖、下载并校验文件、解压 overrides/client-overrides 后创建新实例并下载游戏核心；目前不支持 CurseForge 与 Quilt 整合包。",
-    "纯黑主题开启后，页面与卡片背景都改为 OLED 纯黑 #000000；下载“游戏”页的版本卡片移除了草方块图标背后的色块。"
+    "修复 Minecraft 26.4 启动崩溃：26.3+ 的 RenderPearl 改用 MobileGlues 渲染器，避免 Krypton 缺少 GL 3.3 入口点导致 LWJGL 在首次绘制时中止；请更新后在真机复测。",
+    "下载页改为详情页：点击模组/光影/材质/整合包项目进入详情并按版本排列；点击下载后再弹窗选择兼容实例（移除之前的下拉框）；整合包版本下载后自动下载并导入安装。",
+    "首页重做：实例只显示单行，右下角新增悬浮启动胶囊，右侧可切换版本；点击实例打开实例设置，可启用/禁用、删除或添加模组、光影、资源包，并管理存档。",
+    "模拟器已验证版本详情/目标弹窗、首页胶囊与实例设置；26.4 的 MobileGlues 渲染修复仍需真机确认。"
   ]
 }

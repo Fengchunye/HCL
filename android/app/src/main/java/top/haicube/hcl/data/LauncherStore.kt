@@ -74,11 +74,22 @@ class LauncherStore(context: Context) {
         prefs.edit().putString(KEY_INSTANCES, array.toString()).apply()
     }
 
+    fun loadSelectedInstanceId(): String? {
+        return prefs.getString(KEY_SELECTED_INSTANCE, null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun saveSelectedInstanceId(id: String?) {
+        prefs.edit().apply {
+            if (id == null) remove(KEY_SELECTED_INSTANCE) else putString(KEY_SELECTED_INSTANCE, id)
+        }.apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "hcl_launcher"
         private const val KEY_ACCOUNT_NAME = "account_name"
         private const val KEY_ACCOUNT_UUID = "account_uuid"
         private const val KEY_INSTANCES = "instances"
+        private const val KEY_SELECTED_INSTANCE = "selected_instance"
 
         private val ILLEGAL_NAME_CHARS = Regex("[\\u0000-\\u001f\\u007f<>/\\\\:]")
 

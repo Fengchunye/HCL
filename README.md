@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.23-android.apk](releases/HCL-2.0.0-alpha.23-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.23`（versionCode `29`）
+- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.24-android.apk](releases/HCL-2.0.0-alpha.24-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.24`（versionCode `30`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.23）
+## 当前状态（2.0.0-alpha.24）
 
 HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-alpha.16 完成了完整的身份迁移：Android 包名与 namespace 改为 `top.haicube.hcl`，应用源码包、类名、偏好设置、资源与 HUD 组件统一为 HCL；GitHub 仓库改为 `Fengchunye/HCL`，更新服务迁至 `https://hcl.fengchunye.top`，加载器缓存标记改为 `.hcl-loader-profile.txt`，发布产物统一命名为 `HCL-...`。由于包名变化，本版本不能覆盖升级旧 HCM（`top.haicube.hcm`）；旧版设置、实例数据和加载器缓存不会迁移，需要在 HCL 中重新配置。
 
@@ -29,6 +29,8 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 
 2.0.0-alpha.23 根据使用反馈补上下载页的“安装目标”下拉框：模组、材质和光影可以直接安装到所选实例，不再点击后才弹窗选择；“整合包”页新增从设备导入 Modrinth `.mrpack` 的功能，解析依赖、下载文件、解压覆盖文件并创建新实例。开启纯黑主题后，页面和卡片背景也一起改为纯黑 `#000000`；下载“游戏”页的版本卡片移除了草方块图标背后的色块。
 
+2.0.0-alpha.24 根据真机诊断修复 Minecraft 26.4 启动崩溃：26.3+ 的 RenderPearl 在使用 Krypton 渲染器时缺少 GL 3.3 入口点，LWJGL 会在首次绘制时直接终止进程；HCL 之前始终使用运行时清单的第一个渲染器。现在 HCL 按运行时自带规则选择渲染器：26.3+ RenderPearl 与 Sodium 系列使用 MobileGlues，旧版本保持 Krypton。下载页改为点击项目进入详情页并按版本排列，点击下载后再弹窗选择兼容实例（移除了之前的“安装目标”下拉框）；整合包版本下载完成后自动导入安装。首页重做为单行实例列表，右下角新增带版本选择器的悬浮“启动”胶囊，点击实例进入实例设置，可管理模组、光影、资源包与存档。
+
 此前在模拟器测试构建中验证了 Forge 1.18.2 的世界内触摸控制：游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证，具体记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）与 SDL3 版本（Minecraft 26.3+）；Java 8 旧版（1.16.5 及更早）仍待接入，**arm64 真机验收、MBE 布局动作按钮与文本输入（软键盘）仍待完成**。
 
 **已完成**
@@ -38,8 +40,8 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 - 服务器状态：恢复旧的服务器状态页，展示原版服、哈比列车小游戏服和小游戏合集服的在线状态、玩家数、延迟、版本、线路和网页地图入口。数据来自 Node 服务的 `/api/status`，状态页每 30 秒刷新一次。服务器列表默认从服务端 `data/status-servers.json` 读取，支持热更新，详见下方服务端章节。
 - 离线账号：本机保存玩家名和离线 UUID，首页顶部展示账号；微软正版登录入口已预留，等待配置并审批 Azure OAuth Client ID，申请步骤见 [docs/microsoft-login.md](docs/microsoft-login.md)。
 - 个性化：设置页新增“纯黑主题”开关；开启后在深色主题下把页面背景与卡片背景都改为 OLED 纯黑 `#000000`。
-- 本地实例管理：从 Mojang 版本列表选择版本创建实例，实例信息持久化到本机；每个实例会在应用外部文件目录建立 `instances/<id>/`，包含 `mods`、`resourcepacks`、`shaderpacks`、`saves`、`config`。
-- 创建实例后自动开始下载游戏核心：原版下载版本 JSON、客户端 JAR、按 Linux 规则筛选的 Mojang 依赖库、资源索引与资源对象到实例目录；Fabric 额外下载对应的 Fabric loader profile JSON 与加载器依赖库；Forge/NeoForge 先下载原版基础文件，加载器安装包与处理器仍在首次启动时处理。下载过程中显示阶段与进度，实例卡片的按钮在完成前显示“下载游戏核心”，完成后变为“启动”。
+- 本地实例管理：从 Mojang 版本列表选择版本创建实例，实例信息持久化到本机；每个实例会在应用外部文件目录建立 `instances/<id>/`，包含 `mods`、`resourcepacks`、`shaderpacks`、`saves`、`config`。首页实例只展示单行（图标、名称、版本/加载器、删除按钮）；右下角悬浮胶囊左侧启动、右侧下拉选择版本（与 HMCL 的版本选择类似）；点击实例进入“实例设置”，可管理模组、光影、资源包与存档：启用/禁用（`.disabled` 重命名）、删除、从设备添加文件。上次选中的版本保存在本机。
+- 创建实例后自动开始下载游戏核心：原版下载版本 JSON、客户端 JAR、按 Linux 规则筛选的 Mojang 依赖库、资源索引与资源对象到实例目录；Fabric 额外下载对应的 Fabric loader profile JSON 与加载器依赖库；Forge/NeoForge 先下载原版基础文件，加载器安装包与处理器仍在首次启动时处理。下载过程中显示阶段与进度，实例设置中也会显示核心安装进度与“下载游戏核心”按钮。
 - 首次进入且尚未准备运行时，先显示清单式准备页面，逐项下载并显示进度：运行时清单、GLFW 桥接与默认渲染器、Java 21 运行时、Java 25 运行时；游戏客户端、资源文件和加载器仍按实例下载。
 - 下载页与实例页补充了图标：游戏版本与“游戏”分类使用 PCL 同款草方块；Fabric、Forge、NeoForge 使用各自的官方图标；实例卡片和 Modrinth 项目也显示对应图标。应用内社徽统一使用白底。游戏版本卡片的草方块不再带色块底。
 - 实例卡片图标去掉额外的圆形底色，直接显示草方块或各加载器图标。
@@ -48,8 +50,8 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
   - Mojang 版本清单（正式版 / 快照）；
   - Fabric、Forge、NeoForge 加载器版本列表（Fabric Meta、Forge/NeoForge Maven 元数据，支持更换 Minecraft 版本），可创建带加载器信息的实例；
   - Modrinth 的模组、材质包、光影和整合包搜索与文件下载；API 29+ 保存到系统 `Download/HCL/`。
-  - Modrinth 资源可安装到所选实例的对应目录；模组、材质与光影页顶部有“安装目标”下拉框，选择实例后下载按钮会直接安装，也可选择“仅下载”保存到系统 `Download/HCL`。会按实例的 Minecraft 版本与加载器筛选兼容文件，模组只能安装到 Fabric/Forge/NeoForge 实例，光影需要 Iris/OptiFine；
-  - “整合包”页和首页支持从设备导入 Modrinth `.mrpack` 整合包：读取 `modrinth.index.json` 的 Minecraft 版本、Fabric/Forge/NeoForge 版本与文件列表，下载文件并校验 SHA-1/SHA-512，写入 `overrides/`、`client-overrides/`，然后创建新实例并下载游戏核心；目前不支持 Quilt 与 CurseForge 整合包；
+  - 点击 Modrinth 项目进入详情页，版本按发布时间从新到旧排列；每个版本显示版本类型、加载器、Minecraft 版本、发布时间与下载量。点击“下载”后弹窗选择兼容的实例（按 Minecraft 版本与加载器筛选；模组只能安装到 Fabric/Forge/NeoForge 实例，光影需要 Iris 或 OptiFine），也可以选择“仅下载”保存到系统 `Download/HCL`；
+  - 整合包版本的“下载并导入整合包”会自动下载 `.mrpack` 并导入为新实例；“整合包”页和首页仍支持从设备导入 Modrinth `.mrpack`：读取 `modrinth.index.json` 的 Minecraft 版本、Fabric/Forge/NeoForge 版本与文件列表，下载文件并校验 SHA-1/SHA-512，写入 `overrides/`、`client-overrides/`，然后创建新实例并下载游戏核心；目前不支持 Quilt 与 CurseForge 整合包；
 - 继续保留原有 APK 更新检查、SHA-256 校验、安装器和后台更新通知。
 - 增加了全局未捕获异常日志落盘（保存在应用内部的 `crash/`），设置页的诊断导出会一并打包；游戏启动错误画面和设置页都能生成可通过系统分享面板导出的日志压缩包。
 - HCL Node 服务端提供 Android 更新发布与服务器状态：`/`、`/api/health`、`/api/app/android`、`/api/status`、`/downloads/*`。
@@ -63,6 +65,7 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
   - Fabric 实例启动时通过 Millida `MetaLoaderInstaller` 安装 Fabric profile（版本 ID 形如 `1.18.2-fabric-0.20.1`）和加载器依赖，再走同一套启动流程；
   - Forge/NeoForge 实例启动时使用 `ForgeFamilyInstaller` 下载加载器安装包、依赖库并运行处理器；处理器驱动（`:processors` Gradle 模块）作为 APK 资源打包，由独立的 `:installer` 前台服务进程执行，完成后 `GameActivity` 安装 Forge profile 并用 `ForgeLaunch` 启动。该路径要求 Java 17+；Forge 1.16.5 及更早的旧加载器暂不支持；
   - 接入 SDL3 窗口层：当版本要求 SDL 窗口时，`GameActivity` 通过运行时清单下载 SDL3 组件，把 `InstalledSdl` 传给 `PackRuntime`；新增 Millida 的 `SdlHost`/`SdlInputSink` 和 `org.libsdl.app` Java 胶水；HUD、游戏表面和返回键共用一个委托输入层，在 SDL3 与 GLFW 之间切换。SDL 原生库同样在 Android 17 的 `System.load` 前设为只读；Minecraft 26.3+ 实例可尝试启动（实验，待真机验收）；
+  - 按版本自动选择渲染器：使用 Millida `RendererChoice` 规则（当前 GPU 信息取 `UNKNOWN`），Minecraft 26.3+ 的 RenderPearl 以及带 Sodium 系列模组的实例选择 MobileGlues，其余版本保持 Krypton；这修复了 26.4 日志中 Krypton 缺少 `GL33C.glVertexAttribDivisor` 导致的 `No context is current...` 崩溃。26.4 真机复测仍待完成；
   - Forge/NeoForge 成功安装后把 profile 版本写入实例目录的 `.hcl-loader-profile.txt`；下次启动若 profile 可解析且所有处理器生成的依赖文件仍在，则跳过加载器安装并直接启动游戏，否则重新安装加载器；
   - 启动游戏时屏幕中心只显示转圈，不再显示左侧状态文字；出错时才显示原因和日志路径，并提供“分享日志”按钮，将实例日志与诊断信息打包为 zip 交给系统分享面板；设置页也提供“导出诊断日志”。退出游戏 Activity 时结束游戏进程，避免同一进程再次创建 JVM；游戏运行中系统返回键发送 Esc，不直接结束游戏；
   - JRE、桥接、渲染器等运行时文件改存应用**内部存储**（`files/engine`）并由实例共享：Android 链接器不允许从 `/storage/emulated/0/Android/data/...` 加载这些原生库；
@@ -84,6 +87,7 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 - 在真实 arm64 上继续验收 MBE 风格触摸控制；世界内跳跃/蹲下/攻击/使用按钮、软键盘输入与自定义仍待完善。
 - 验证 Forge 的二次启动缓存复用、处理器产物缺失时的重装路径，以及 NeoForge/Forge 在真实 arm64 上的首次安装与处理器执行。
 - 继续支持 CurseForge 整合包和 Quilt：当前整合包导入仅支持 Modrinth `.mrpack`，Quilt 启动尚未接入。
+- 在 Android 17 真机上复测 Minecraft 26.4：alpha.24 为 26.3+ 切换到 MobileGlues 渲染器，需确认能进入标题画面/游戏内；若仍失败请再次导出诊断日志。
 - 在 Android 17 真机上验收新接入的 SDL3 版本（Minecraft 26.3+）以及 Java 8 旧版的原生窗口/JRE 行为；Java 8 暂未放行。
 - 把运行时组件下载源从 Millida 上游清单改为 HCL 自建/明确授权的镜像。
 - Microsoft OAuth 登录（需要先完成 Azure 应用注册与 Minecraft 的 App ID 白名单审批；申请步骤与限制见 [docs/microsoft-login.md](docs/microsoft-login.md)）。
@@ -107,7 +111,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.23`（versionCode 29）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.24`（versionCode 30）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -181,8 +185,8 @@ curl http://127.0.0.1:8787/api/status
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.23-android.apk \
-  --version-code 29 --version-name 2.0.0-alpha.23 \
+  --apk releases/HCL-2.0.0-alpha.24-android.apk \
+  --version-code 30 --version-name 2.0.0-alpha.24 \
   --notes "更新内容"
 ```
 

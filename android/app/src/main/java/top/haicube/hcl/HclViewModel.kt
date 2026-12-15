@@ -39,6 +39,9 @@ import top.haicube.hcl.data.AppSettings
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.HclApi
 import top.haicube.hcl.data.InstancePaths
+import top.haicube.hcl.data.InstanceContentItem
+import top.haicube.hcl.data.InstanceContentKind
+import top.haicube.hcl.data.InstanceContentManager
 import top.haicube.hcl.data.LauncherStore
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.MinecraftCoreInstaller
@@ -46,6 +49,7 @@ import top.haicube.hcl.data.ModpackInstaller
 import top.haicube.hcl.data.ModpackReader
 import top.haicube.hcl.data.ModrinthInstallRules
 import top.haicube.hcl.data.ModrinthProject
+import top.haicube.hcl.data.ModrinthVersion
 import top.haicube.hcl.data.OfflineAccount
 import top.haicube.hcl.data.SettingsRepository
 import top.haicube.hcl.data.isValidServerUrl
@@ -78,19 +82,25 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
 
     val account = MutableStateFlow<OfflineAccount?>(store.loadAccount())
     val instances = MutableStateFlow(store.loadInstances())
+    val selectedInstanceId = MutableStateFlow(
+        store.loadSelectedInstanceId()?.takeIf { id -> instances.value.any { it.id == id } },
+    )
     val downloads = MutableStateFlow(DownloadsUiState())
     val update = MutableStateFlow(UpdateUiState())
     val status = MutableStateFlow(StatusUiState())
     val bootstrap = MutableStateFlow(initialBootstrapUiState())
     val install = MutableStateFlow<GameInstallState?>(null)
     val modpackImport = MutableStateFlow<ModpackImportState?>(null)
+    val contentRevision = MutableStateFlow(0)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
     private val api = HclApi()
+    private val contentManager = InstanceContentManager(app)
     private var updateScheduleApplied: Boolean? = null
     private var serverGeneration = 0
     private var initialUpdateCheckStarted = false
     private var modrinthSearchGeneration = 0
+    private var modrinthDetailGeneration = 0
     private var loaderGeneration = 0
     private var installJob: Job? = null
     private val installQueue = ArrayDeque<GameInstance>()
@@ -101,6 +111,13 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     private var bootstrapStarted = false
 
     init {
+        if (selectedInstanceId.value == null) {
+            val first = instances.value.firstOrNull()?.id
+            if (first != null) {
+                selectedInstanceId.value = first
+                store.saveSelectedInstanceId(first)
+            }
+        }
         viewModelScope.launch {
             settings.collect { value ->
                 if (!value.loaded) return@collect
@@ -406,6 +423,8 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         val next = instances.value + instance
         instances.value = next
         store.saveInstances(next)
+        selectedInstanceId.value = instance.id
+        store.saveSelectedInstanceId(instance.id)
         runCatching { InstancePaths.ensure(app, instance) }
         return instance
     }
@@ -431,8 +450,10 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         val next = instances.value.filterNot { it.id == id }
         instances.value = next
         store.saveInstances(next)
-        if (downloads.value.installTargetInstanceId == id) {
-            downloads.value = downloads.value.copy(installTargetInstanceId = null)
+        if (selectedInstanceId.value == id) {
+            val nextId = next.firstOrNull()?.id
+            selectedInstanceId.value = nextId
+            store.saveSelectedInstanceId(nextId)
         }
         runCatching { InstancePaths.directory(app, target).deleteRecursively() }
         notifyUser("已删除实例：${target.name}")
@@ -445,10 +466,81 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             instances.value = next
             store.saveInstances(next)
         }
-        if (downloads.value.installTargetInstanceId == instance.id) {
-            downloads.value = downloads.value.copy(installTargetInstanceId = null)
+        if (selectedInstanceId.value == instance.id) {
+            val nextId = next.firstOrNull()?.id
+            selectedInstanceId.value = nextId
+            store.saveSelectedInstanceId(nextId)
         }
         runCatching { InstancePaths.directory(app, instance).deleteRecursively() }
+    }
+
+    fun selectInstance(id: String) {
+        if (instances.value.none { it.id == id }) return
+        selectedInstanceId.value = id
+        store.saveSelectedInstanceId(id)
+    }
+
+    suspend fun listInstanceContent(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+    ): List<InstanceContentItem> = withContext(Dispatchers.IO) {
+        contentManager.list(instance, kind)
+    }
+
+    fun importInstanceContent(instance: GameInstance, kind: InstanceContentKind, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val name = withContext(Dispatchers.IO) {
+                    contentManager.import(instance, kind, uri)
+                }
+                notifyUser("已添加到${kind.label}：$name")
+                contentRevision.update { it + 1 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                notifyUser("添加失败：${error.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    fun setInstanceContentEnabled(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+        name: String,
+        enabled: Boolean,
+    ) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    contentManager.setEnabled(instance, kind, name, enabled)
+                }
+                contentRevision.update { it + 1 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                notifyUser("无法改变启用状态：${error.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    fun deleteInstanceContent(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+        name: String,
+    ) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    contentManager.delete(instance, kind, name)
+                }
+                notifyUser("已删除：${name.removeSuffix(InstanceContentManager.DISABLED_SUFFIX)}")
+                contentRevision.update { it + 1 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                notifyUser("删除失败：${error.message ?: "未知错误"}")
+            }
+        }
     }
 
     fun importModpack(uri: Uri) {
@@ -463,7 +555,6 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             var file: File? = null
-            var instance: GameInstance? = null
             try {
                 val packageFile = File(app.cacheDir, "modpack-${UUID.randomUUID()}.mrpack")
                 file = packageFile
@@ -474,41 +565,56 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                         packageFile.outputStream().use { destination -> source.copyTo(destination) }
                     }
                 }
-                val pack = withContext(Dispatchers.IO) { ModpackReader.read(packageFile) }
-                modpackImport.value = modpackImport.value?.copy(stage = "准备导入 ${pack.name}…")
-
-                val version = MinecraftVersion(
-                    id = pack.minecraftVersion,
-                    type = "release",
-                    releaseTime = "",
-                    url = "",
-                )
-                instance = addInstance(
-                    version = version,
-                    loader = pack.loader,
-                    loaderVersion = pack.loaderVersion,
-                    preferredName = pack.name,
-                )
-                val root = InstancePaths.ensure(app, instance)
-                ModpackInstaller(api, packageFile).install(pack, root) { stage, current, total ->
-                    modpackImport.value = modpackImport.value?.copy(
-                        stage = stage,
-                        current = current,
-                        total = total,
-                    )
-                }
-                enqueueInstall(instance, announce = false)
-                notifyUser("已导入整合包：${instance.name}，正在下载游戏核心")
+                performModpackImport(packageFile, fileName)
             } catch (error: CancellationException) {
-                instance?.let { discardInstance(it) }
                 throw error
             } catch (error: Exception) {
-                instance?.let { discardInstance(it) }
                 notifyUser("导入整合包失败：${error.message ?: "未知错误"}")
             } finally {
                 file?.delete()
                 modpackImport.value = null
             }
+        }
+    }
+
+    private suspend fun performModpackImport(packageFile: File, displayName: String) {
+        var instance: GameInstance? = null
+        try {
+            modpackImport.value = ModpackImportState(
+                fileName = displayName,
+                stage = "读取整合包…",
+            )
+            val pack = withContext(Dispatchers.IO) { ModpackReader.read(packageFile) }
+            modpackImport.value = modpackImport.value?.copy(stage = "准备导入 ${pack.name}…")
+
+            val version = MinecraftVersion(
+                id = pack.minecraftVersion,
+                type = "release",
+                releaseTime = "",
+                url = "",
+            )
+            instance = addInstance(
+                version = version,
+                loader = pack.loader,
+                loaderVersion = pack.loaderVersion,
+                preferredName = pack.name,
+            )
+            val root = InstancePaths.ensure(app, instance)
+            ModpackInstaller(api, packageFile).install(pack, root) { stage, current, total ->
+                modpackImport.value = modpackImport.value?.copy(
+                    stage = stage,
+                    current = current,
+                    total = total,
+                )
+            }
+            enqueueInstall(instance, announce = false)
+            notifyUser("已导入整合包：${instance.name}，正在下载游戏核心")
+        } catch (error: CancellationException) {
+            instance?.let { discardInstance(it) }
+            throw error
+        } catch (error: Exception) {
+            instance?.let { discardInstance(it) }
+            notifyUser("导入整合包失败：${error.message ?: "未知错误"}")
         }
     }
 
@@ -544,7 +650,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (!instance.gameInstalled) {
-            notifyUser("游戏核心尚未下载完成，请先点击“下载游戏核心”")
+            notifyUser("游戏核心尚未下载完成，请先点开实例，在实例设置中下载游戏核心")
             return
         }
         val directory = InstancePaths.ensure(app, instance)
@@ -636,11 +742,6 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         }
         instances.value = next
         store.saveInstances(next)
-    }
-
-    fun selectInstallTarget(instanceId: String?) {
-        if (instanceId != null && instances.value.none { it.id == instanceId }) return
-        downloads.value = downloads.value.copy(installTargetInstanceId = instanceId)
     }
 
     /* ---------- downloads ---------- */
@@ -770,53 +871,175 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun downloadModrinthProject(
+    fun openModrinthProject(project: ModrinthProject) {
+        val generation = ++modrinthDetailGeneration
+        downloads.update {
+            it.copy(
+                detailProject = project,
+                detailVersions = emptyList(),
+                detailLoading = true,
+                detailError = null,
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val versions = api.getModrinthVersions(project.id)
+                if (generation != modrinthDetailGeneration) return@launch
+                downloads.update {
+                    it.copy(
+                        detailVersions = versions,
+                        detailLoading = false,
+                        detailError = null,
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation != modrinthDetailGeneration) return@launch
+                downloads.update {
+                    it.copy(
+                        detailLoading = false,
+                        detailError = error.message ?: "加载版本列表失败",
+                    )
+                }
+            }
+        }
+    }
+
+    fun retryModrinthProject() {
+        downloads.value.detailProject?.let(::openModrinthProject)
+    }
+
+    fun closeModrinthProject() {
+        modrinthDetailGeneration++
+        downloads.update {
+            it.copy(
+                detailProject = null,
+                detailVersions = emptyList(),
+                detailLoading = false,
+                detailError = null,
+            )
+        }
+    }
+
+    fun downloadModrinthVersion(
         project: ModrinthProject,
-        targetInstance: GameInstance? = null,
+        version: ModrinthVersion,
+        targetInstance: GameInstance?,
     ) {
-        if (downloads.value.downloadingProjectId != null) {
+        val fileInfo = version.file
+        if (fileInfo == null) {
+            notifyUser("该版本没有可下载的文件")
+            return
+        }
+        if (downloads.value.downloadingVersionId != null) {
             notifyUser("已有资源正在下载，请稍后再试")
             return
         }
-        if (targetInstance != null && !ModrinthInstallRules.canInstall(project.projectType, targetInstance)) {
-            notifyUser("该资源类型不能安装到所选实例")
+        if (targetInstance != null &&
+            !ModrinthInstallRules.canInstallVersion(project.projectType, targetInstance, version)
+        ) {
+            notifyUser("该版本不能安装到所选实例")
             return
         }
-        downloads.value = downloads.value.copy(
-            downloadingProjectId = project.id,
-            downloadProgress = 0f,
-        )
+        val filename = sanitizeFilename(fileInfo.filename)
+        downloads.update {
+            it.copy(downloadingVersionId = version.id, downloadProgress = 0f)
+        }
         viewModelScope.launch {
             var temp: File? = null
             try {
-                val file = if (targetInstance == null) {
-                    api.latestModrinthFile(project.id)
-                } else {
-                    api.latestModrinthFile(
-                        projectId = project.id,
-                        gameVersion = targetInstance.minecraftVersion,
-                        loader = ModrinthInstallRules.loaderTag(targetInstance.loader),
-                        projectType = project.projectType,
-                    )
-                } ?: run {
-                    if (targetInstance == null) {
-                        throw IllegalStateException("该项目没有可用的下载文件")
-                    }
-                    val loaderSuffix = if (project.projectType == "mod") {
-                        " · ${targetInstance.loader}"
-                    } else {
-                        ""
-                    }
-                    throw IllegalStateException(
-                        "没有找到兼容 Minecraft ${targetInstance.minecraftVersion}$loaderSuffix 的文件",
-                    )
-                }
-                val filename = sanitizeFilename(file.filename)
                 val tempDir = File(app.cacheDir, "resource-downloads").also { it.mkdirs() }
-                temp = File(tempDir, "$filename.part")
-                temp.delete()
+                val tempFile = File(tempDir, "version-${version.id}-$filename.part")
+                temp = tempFile
+                tempFile.delete()
                 var lastPercent = -1
-                api.downloadFile(file.url, temp) { downloaded, total ->
+                api.downloadFile(fileInfo.url, tempFile) { downloaded, total ->
+                    val percent = if (total != null && total > 0) {
+                        ((downloaded * 100) / total).toInt()
+                    } else {
+                        -1
+                    }
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        downloads.update {
+                            it.copy(
+                                downloadProgress = if (total != null && total > 0) {
+                                    (downloaded.toFloat() / total).coerceIn(0f, 1f)
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+                }
+                if (targetInstance == null) {
+                    publishDownload(tempFile, filename)
+                } else {
+                    val installDir = InstancePaths.installDirectory(
+                        app,
+                        targetInstance,
+                        project.projectType,
+                    ) ?: throw IllegalStateException("该资源类型不支持安装到实例")
+                    installDir.mkdirs()
+                    tempFile.copyTo(File(installDir, filename), overwrite = true)
+                }
+                if (targetInstance == null) {
+                    notifyUser("已下载到系统下载目录：HCL/$filename")
+                } else {
+                    notifyUser("已安装到 ${targetInstance.name}：$filename")
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                notifyUser(error.message ?: "无法创建下载任务")
+            } finally {
+                temp?.delete()
+                downloads.update {
+                    if (it.downloadingVersionId == version.id) {
+                        it.copy(downloadingVersionId = null, downloadProgress = null)
+                    } else {
+                        it
+                    }
+                }
+            }
+        }
+    }
+
+    fun downloadModpackVersion(project: ModrinthProject, version: ModrinthVersion) {
+        val fileInfo = version.file
+        if (fileInfo == null) {
+            notifyUser("该版本没有可下载的整合包文件")
+            return
+        }
+        if (modpackImport.value != null) {
+            notifyUser("已有整合包正在导入，请稍候")
+            return
+        }
+        if (downloads.value.downloadingVersionId != null) {
+            notifyUser("已有资源正在下载，请稍后再试")
+            return
+        }
+        val displayName = fileInfo.filename.ifBlank {
+            "${project.title}-${version.versionNumber}.mrpack"
+        }.removeSuffix(".part")
+        modpackImport.value = ModpackImportState(
+            fileName = displayName,
+            stage = "下载整合包…",
+            progress = 0f,
+        )
+        downloads.update {
+            it.copy(downloadingVersionId = version.id, downloadProgress = 0f)
+        }
+        viewModelScope.launch {
+            var temp: File? = null
+            try {
+                val tempDir = File(app.cacheDir, "resource-downloads").also { it.mkdirs() }
+                val packageFile = File(tempDir, "modpack-${version.id}.part")
+                temp = packageFile
+                packageFile.delete()
+                var lastPercent = -1
+                api.downloadFile(fileInfo.url, packageFile) { downloaded, total ->
                     val percent = if (total != null && total > 0) {
                         ((downloaded * 100) / total).toInt()
                     } else {
@@ -829,45 +1052,35 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             null
                         }
-                        downloads.value = downloads.value.copy(downloadProgress = progress)
+                        downloads.update { it.copy(downloadProgress = progress) }
+                        modpackImport.value = modpackImport.value?.copy(
+                            stage = if (progress != null) {
+                                "下载整合包… ${(progress * 100).toInt()}%"
+                            } else {
+                                "下载整合包…"
+                            },
+                            progress = progress,
+                        )
                     }
                 }
-                if (targetInstance == null) {
-                    publishDownload(temp, filename)
-                } else {
-                    val installDir = InstancePaths.installDirectory(
-                        app,
-                        targetInstance,
-                        project.projectType,
-                    ) ?: throw IllegalStateException("该资源类型不支持安装到实例")
-                    installDir.mkdirs()
-                    temp.copyTo(File(installDir, filename), overwrite = true)
+                downloads.update {
+                    it.copy(downloadingVersionId = null, downloadProgress = null)
                 }
-                downloads.value = downloads.value.copy(
-                    downloadingProjectId = null,
-                    downloadProgress = null,
-                )
-                if (targetInstance == null) {
-                    notifyUser("已下载到系统下载目录：HCL/$filename")
-                } else {
-                    notifyUser("已安装到 ${targetInstance.name}：$filename")
-                }
+                performModpackImport(packageFile, displayName)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                downloads.value = downloads.value.copy(
-                    downloadingProjectId = null,
-                    downloadProgress = null,
-                )
-                notifyUser(error.message ?: "无法创建下载任务")
+                notifyUser("下载整合包失败：${error.message ?: "未知错误"}")
             } finally {
                 temp?.delete()
-                if (downloads.value.downloadingProjectId == project.id) {
-                    downloads.value = downloads.value.copy(
-                        downloadingProjectId = null,
-                        downloadProgress = null,
-                    )
+                downloads.update {
+                    if (it.downloadingVersionId == version.id) {
+                        it.copy(downloadingVersionId = null, downloadProgress = null)
+                    } else {
+                        it
+                    }
                 }
+                modpackImport.value = null
             }
         }
     }

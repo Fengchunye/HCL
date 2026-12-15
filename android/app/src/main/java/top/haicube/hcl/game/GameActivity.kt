@@ -63,7 +63,10 @@ import net.millida.launcher.core.mojang.VersionResolver
 import net.millida.launcher.core.runtime.InstalledSdl
 import net.millida.launcher.core.runtime.InstalledRuntime
 import net.millida.launcher.core.runtime.JavaRequirement
+import net.millida.launcher.core.runtime.DeviceGraphics
 import net.millida.launcher.core.runtime.PhoneJvmArgs
+import net.millida.launcher.core.runtime.RendererChoice
+import net.millida.launcher.core.runtime.RendererVerdict
 import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
 import net.millida.launcher.runtime.GameInputSink
@@ -344,7 +347,13 @@ class GameActivity : ComponentActivity() {
                         val installed = runtimeInstaller.install(
                             javaMajor = baseRequirement.minimum,
                             abi = abi,
-                            rendererId = null,
+                            rendererId = chooseRendererId(
+                                installer = runtimeInstaller,
+                                gameVersion = versionId,
+                                releaseTime = base.releaseTime,
+                                sdl = base.sdlWindow,
+                                instanceDir = instanceDir,
+                            ),
                             javaMaximum = baseRequirement.maximum,
                         ) { transfer -> reportTransfer("下载运行时组件", transfer) }
                         runtime = installed
@@ -395,12 +404,19 @@ class GameActivity : ComponentActivity() {
             }
 
             val requirement = JavaRequirement.of(resolved.javaMajor, resolved.mainClass)
+            val rendererId = chooseRendererId(
+                installer = runtimeInstaller,
+                gameVersion = versionId,
+                releaseTime = resolved.releaseTime,
+                sdl = resolved.sdlWindow,
+                instanceDir = instanceDir,
+            )
             val gameRuntime = runtime?.takeIf { it.javaMajor >= requirement.minimum } ?: run {
                 postStatus("准备运行时组件（Java ${requirement.minimum}）…")
                 runtimeInstaller.install(
                     javaMajor = requirement.minimum,
                     abi = abi,
-                    rendererId = null,
+                    rendererId = rendererId,
                     javaMaximum = requirement.maximum,
                 ) { transfer -> reportTransfer("下载运行时组件", transfer) }
             }
@@ -558,6 +574,55 @@ class GameActivity : ComponentActivity() {
             return false
         }
         return true
+    }
+
+    /**
+     * HCL used to load the first renderer in the runtime manifest (Krypton).
+     * Minecraft 26.3+ switched to RenderPearl and Krypton aborts on the missing
+     * GL 3.3 core entry points, so use the runtime's own renderer rules: pick
+     * MobileGlues for RenderPearl/Sodium builds while keeping the previous
+     * renderer for older versions.
+     */
+    private suspend fun chooseRendererId(
+        installer: RuntimeInstaller,
+        gameVersion: String,
+        releaseTime: String,
+        sdl: Boolean,
+        instanceDir: File,
+    ): String? {
+        val manifest = runCatching { installer.manifestForLaunch() }.getOrElse {
+            Log.w(TAG, "runtime manifest unavailable for renderer choice", it)
+            return null
+        }
+        val verdict = RendererChoice.choose(
+            gameVersion = gameVersion,
+            releaseTime = releaseTime,
+            graphics = DeviceGraphics.UNKNOWN,
+            offered = manifest.renderers,
+            requested = "",
+            sodium = sodiumFamilyPresent(File(instanceDir, "mods")),
+            sdl = sdl,
+        )
+        return when (verdict) {
+            is RendererVerdict.Use -> {
+                Log.i(TAG, "renderer ${verdict.renderer.id}: ${verdict.reason}")
+                verdict.renderer.id
+            }
+            is RendererVerdict.Refused -> {
+                Log.w(TAG, "no suitable renderer: ${verdict.message}")
+                null
+            }
+        }
+    }
+
+    private fun sodiumFamilyPresent(mods: File): Boolean {
+        val jarName = Regex(
+            "^(?:sodium|embeddium|rubidium|iris|oculus|nvidium)" +
+                "(?:[-_+](?:fabric|forge|neoforge|quilt))*[-_+]?(?:mc)?v?\\d.*\\.jar$",
+        )
+        return mods.listFiles()?.any { file ->
+            !file.isDirectory && jarName.matches(file.name.lowercase())
+        } == true
     }
 
     private fun reportLoaderStep(step: ForgeInstallStep) {
