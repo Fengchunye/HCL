@@ -1,17 +1,17 @@
 {
   "available": true,
-  "versionCode": 8,
-  "versionName": "2.0.0-alpha.2",
-  "title": "HaiCubeMobile 2.0.0-alpha.2",
-  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.2-8.apk",
-  "sha256": "71c9b02ad916392bfe4c2994ba106eda040485acfeb60821c694e86b9e8096bf",
+  "versionCode": 9,
+  "versionName": "2.0.0-alpha.3",
+  "title": "HaiCubeMobile 2.0.0-alpha.3",
+  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.3-9.apk",
+  "sha256": "91734dc3b1e1e021790f5f89ab6bdb6480cad9d8a281830b7c33b89529f9477b",
   "size": 15809930,
-  "publishedAt": "2026-12-15T00:18:23.008Z",
+  "publishedAt": "2026-12-15T00:27:06.009Z",
   "minVersionCode": null,
   "notes": [
-    "下载页新增 Fabric、Forge、NeoForge 加载器版本列表，可切换 Minecraft 版本并创建带加载器信息的实例。",
-    "NeoForge 版本元数据在直连不可用时自动回退到 BMCLAPI 镜像。",
-    "项目许可证切换为 GPL-3.0-only，并补充 NOTICE 与引擎移植计划 docs/engine-port.md。",
-    "启动内核、游戏/加载器文件安装、资源安装到实例和微软登录仍待后续版本。"
+    "Modrinth 模组、材质、光影现在可以选择目标实例安装到对应目录，整合包仍仅下载。",
+    "安装会按实例的 Minecraft 版本和加载器筛选 Modrinth 兼容文件；模组只允许已选加载器的实例，兼容性不满足时不会落盘。",
+    "新建实例会创建 instances/<id>/ 目录（mods、resourcepacks、shaderpacks 等）；删除实例时会清理其目录。",
+    "启动内核、加载器文件安装与游戏文件下载仍未完成；当前版本仍需后续版本才能启动游戏。"
   ]
 }

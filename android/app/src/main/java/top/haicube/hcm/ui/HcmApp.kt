@@ -114,6 +114,7 @@ private fun HcmAppContent(viewModel: HcmViewModel) {
                         HcmTab.DOWNLOADS -> DownloadsScreen(
                             viewModel = viewModel,
                             downloads = downloads,
+                            instances = instances,
                         )
                         HcmTab.SETTINGS -> SettingsScreen(
                             viewModel = viewModel,

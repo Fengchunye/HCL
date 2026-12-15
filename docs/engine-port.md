@@ -28,6 +28,15 @@
 - ZalithLauncher2 的引擎血统来源，提供了 Android 上的 JVM/LWJGL/渲染与原生桥接方案。
 - 后续抽取引擎时需要保留其版权与许可证声明。
 
+### Pojlib
+
+仓库：<https://github.com/QuestCraftPlusPlus/Pojlib>（LGPL-3.0，默认分支 `QuestCraft-6.0.0`）
+
+- 是面向 QuestCraft（Meta Quest VR）的 Android 启动器库，Java + JNI，约 48 个 Java 文件，minSdk 29、arm64-v8a。
+- 宿主 Activity 直接继承/嵌入 Unity（`UnityPlayerActivity`、`UnityPlayer`），渲染环境变量固定为 `POJLIB_RENDERER=LightThinWrapper`，并依赖 QuestCraft 的 Unity 场景与 LightThinWrapper 渲染器（PolyForm Shield 许可）。
+- 虽然提供 `API.launchInstance`、微软登录、实例与 Modrinth 安装接口，但无法直接嵌入普通 Android Compose 应用；剥离 Unity 与 LightThinWrapper 的成本不低于移植 ZalithLauncher2 引擎。
+- 结论：暂不采用，保留作为渲染层/启动 API 的参考。
+
 ## 分阶段计划
 
 1. **许可与声明**（已完成）

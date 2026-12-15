@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HaiCubeMobile](https://github.com/Fengchunye/HaiCubeMobile)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeMobile/releases)
-- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.2-android.apk](releases/HaiCubeMobile-2.0.0-alpha.2-android.apk)
-- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.2`（versionCode `8`）
+- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.3-android.apk](releases/HaiCubeMobile-2.0.0-alpha.3-android.apk)
+- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.3`（versionCode `9`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.2）
+## 当前状态（2.0.0-alpha.3）
 
 项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。当前是第一个可安装的界面/下载阶段，**尚未接入启动内核**，还不是能直接启动游戏的完整启动器。
 
@@ -20,21 +20,22 @@
 - 去掉网页版、聊天、服务器状态、内置帮助文档和 ProxyChat 桥接。
 - Android 改为三页：**首页（实例管理 + 顶部账号信息）**、**下载**、**设置**。
 - 离线账号：本机保存玩家名和离线 UUID，首页顶部展示账号；微软正版登录入口已预留，等待配置 Azure OAuth Client ID。
-- 本地实例管理：从 Mojang 版本列表选择版本创建实例，实例信息持久化到本机。
+- 本地实例管理：从 Mojang 版本列表选择版本创建实例，实例信息持久化到本机；每个实例会在应用外部文件目录建立 `instances/<id>/`，包含 `mods`、`resourcepacks`、`shaderpacks`、`saves`、`config`。
 - 下载页已接入真实数据：
   - Mojang 版本清单（正式版 / 快照）；
   - Fabric、Forge、NeoForge 加载器版本列表（Fabric Meta、Forge/NeoForge Maven 元数据，支持更换 Minecraft 版本），可创建带加载器信息的实例；
   - Modrinth 的模组、材质包、光影和整合包搜索与文件下载；API 29+ 保存到系统 `Download/HCM/`。
+  - Modrinth 资源可安装到所选实例的对应目录；会按实例的 Minecraft 版本与加载器筛选兼容文件，模组只能安装到 Fabric/Forge/NeoForge 实例，光影需要 Iris/OptiFine，整合包目前仅下载 `.mrpack`。
 - 继续保留原有 APK 更新检查、SHA-256 校验、安装器和后台更新通知。
 - HCM Node 服务端已缩减为**仅发布 Android 更新**：`/`、`/api/health`、`/api/app/android`、`/downloads/*`。
 
 **进行中**
 
 - 接入 GPL-3.0 开源启动内核（来源：ZalithLauncher2 / 其启动核心）并改造为 HCM 的界面和实例目录结构。
-- 游戏文件与依赖安装、Fabric/Forge/NeoForge 加载器文件安装、Modrinth 资源安装到实例、真正的“启动游戏”。
+- 游戏文件与依赖安装、Fabric/Forge/NeoForge 加载器文件安装、让实例目录中的资源随启动生效，以及真正的“启动游戏”。
 - Microsoft OAuth 登录（需要你提供一个注册在 Azure 的公开客户端 Client ID）。
 
-> 项目已切换到 **GPL-3.0** 并保留上游版权声明。当前仓库尚未包含上游启动引擎代码；后续移植 ZalithLauncher2 / PojavLauncher 生态的引擎，并继续保留其版权与许可声明。独立的 mc-launcher-core 抽取版目前 `LaunchCore.create()` 仍未实现，暂不能直接作为依赖使用。
+> 项目已切换到 **GPL-3.0** 并保留上游版权声明。当前仓库尚未包含上游启动引擎代码；独立的 mc-launcher-core 抽取版 `LaunchCore.create()` 仍未实现，QuestCraft 的 Pojlib 则深度绑定 Unity/Quest 渲染，不能直接嵌入；后续仍需从 ZalithLauncher2 / PojavLauncher 生态抽取引擎，并保留其版权与许可声明。
 
 启动引擎的调研结论与分阶段移植计划见 [docs/engine-port.md](docs/engine-port.md)。
 
@@ -52,7 +53,11 @@
 | --- |
 | ![加载器](docs/screenshots/android/launcher-loaders.png) |
 
-> 截图来自 Android 15 模拟器上的 2.0.0-alpha.2 开发构建。
+| 下载 · 安装到实例 |
+| --- |
+| ![安装到实例](docs/screenshots/android/launcher-install-target.png) |
+
+> 截图来自 Android 15 模拟器上的 2.0.0-alpha.3 开发构建。
 
 ## 构建 Android
 
@@ -68,7 +73,7 @@ cd android
 ./gradlew assembleRelease        # 当前使用 debug 签名，用于侧载测试
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.2`（versionCode 8）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.3`（versionCode 9）。正式发布前需要配置固定 release keystore。
 
 默认更新服务地址是 `https://hcm.fengchunye.top`，换服务端时：
 
@@ -109,8 +114,8 @@ curl http://127.0.0.1:8787/api/app/android
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HaiCubeMobile-2.0.0-alpha.2-android.apk \
-  --version-code 8 --version-name 2.0.0-alpha.2 \
+  --apk releases/HaiCubeMobile-2.0.0-alpha.3-android.apk \
+  --version-code 9 --version-name 2.0.0-alpha.3 \
   --notes "更新内容"
 ```
 

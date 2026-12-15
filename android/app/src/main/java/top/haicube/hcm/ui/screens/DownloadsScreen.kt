@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -48,8 +49,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.haicube.hcm.HcmViewModel
+import top.haicube.hcm.data.GameInstance
 import top.haicube.hcm.data.LoaderVersion
 import top.haicube.hcm.data.MinecraftVersion
+import top.haicube.hcm.data.ModrinthInstallRules
 import top.haicube.hcm.data.ModrinthProject
 import top.haicube.hcm.ui.DownloadsUiState
 import top.haicube.hcm.ui.components.HcmCard
@@ -76,11 +79,13 @@ private enum class DownloadCategory(
 fun DownloadsScreen(
     viewModel: HcmViewModel,
     downloads: DownloadsUiState,
+    instances: List<GameInstance>,
 ) {
     var category by rememberSaveable { mutableStateOf(DownloadCategory.GAME) }
     var showSnapshots by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var showVersionPicker by rememberSaveable { mutableStateOf(false) }
+    var pendingProject by remember { mutableStateOf<ModrinthProject?>(null) }
     val modrinthType = category.modrinthType
 
     LaunchedEffect(category) {
@@ -218,7 +223,7 @@ fun DownloadsScreen(
                 }
                 item {
                     Text(
-                        text = "内容来自 Modrinth · 下载文件会保存到系统下载目录 HCM/",
+                        text = "内容来自 Modrinth · 可仅下载到系统 Download/HCM，也可安装到所选实例的对应目录",
                         modifier = Modifier.padding(horizontal = 20.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -247,7 +252,19 @@ fun DownloadsScreen(
                                 project = project,
                                 downloading = downloads.downloadingProjectId == project.id,
                                 progress = downloads.downloadProgress,
-                                onDownload = { viewModel.downloadModrinthProject(project) },
+                                canInstall = instances.any {
+                                    ModrinthInstallRules.canInstall(project.projectType, it)
+                                },
+                                onDownload = {
+                                    if (instances.any {
+                                            ModrinthInstallRules.canInstall(project.projectType, it)
+                                        }
+                                    ) {
+                                        pendingProject = project
+                                    } else {
+                                        viewModel.downloadModrinthProject(project)
+                                    }
+                                },
                             )
                         }
                     }
@@ -399,6 +416,89 @@ fun DownloadsScreen(
             confirmButton = {
                 TextButton(onClick = { showVersionPicker = false }) {
                     Text("关闭")
+                }
+            },
+        )
+    }
+
+    pendingProject?.let { project ->
+        val targets = instances.filter {
+            ModrinthInstallRules.canInstall(project.projectType, it)
+        }
+        AlertDialog(
+            onDismissRequest = { pendingProject = null },
+            title = { Text("下载 ${project.title}") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = "选择目标实例安装，或仅下载到系统下载目录。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    targets.forEach { instance ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .clickable {
+                                    viewModel.downloadModrinthProject(project, instance)
+                                    pendingProject = null
+                                },
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = instance.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Minecraft ${instance.minecraftVersion} · " +
+                                        if (instance.loaderVersion.isBlank()) {
+                                            instance.loader
+                                        } else {
+                                            "${instance.loader} ${instance.loaderVersion}"
+                                        },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (project.projectType == "shader") {
+                        Text(
+                            text = "光影文件需要实例内安装 Iris 或 OptiFine 后才会生效。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "当前安装是放入实例目录；启动内核与加载器安装仍在后续阶段接入。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.downloadModrinthProject(project)
+                        pendingProject = null
+                    },
+                ) {
+                    Text("仅下载")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProject = null }) {
+                    Text("取消")
                 }
             },
         )
@@ -574,6 +674,7 @@ private fun ModrinthProjectCard(
     project: ModrinthProject,
     downloading: Boolean,
     progress: Float?,
+    canInstall: Boolean,
     onDownload: () -> Unit,
 ) {
     HcmCard(
@@ -645,7 +746,7 @@ private fun ModrinthProjectCard(
                     },
                 )
             } else {
-                Text("下载最新文件")
+                Text(if (canInstall) "下载 / 安装" else "下载最新文件")
             }
         }
     }

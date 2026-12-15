@@ -22,8 +22,10 @@ import kotlinx.coroutines.launch
 import top.haicube.hcm.data.AppSettings
 import top.haicube.hcm.data.GameInstance
 import top.haicube.hcm.data.HcmApi
+import top.haicube.hcm.data.InstancePaths
 import top.haicube.hcm.data.LauncherStore
 import top.haicube.hcm.data.MinecraftVersion
+import top.haicube.hcm.data.ModrinthInstallRules
 import top.haicube.hcm.data.ModrinthProject
 import top.haicube.hcm.data.OfflineAccount
 import top.haicube.hcm.data.SettingsRepository
@@ -153,6 +155,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         val next = instances.value + instance
         instances.value = next
         store.saveInstances(next)
+        runCatching { InstancePaths.ensure(app, instance) }
         notifyUser("已创建实例：${instance.name}")
         return instance
     }
@@ -177,6 +180,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         val next = instances.value.filterNot { it.id == id }
         instances.value = next
         store.saveInstances(next)
+        runCatching { InstancePaths.directory(app, target).deleteRecursively() }
         notifyUser("已删除实例：${target.name}")
     }
 
@@ -311,9 +315,16 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun downloadModrinthProject(project: ModrinthProject) {
+    fun downloadModrinthProject(
+        project: ModrinthProject,
+        targetInstance: GameInstance? = null,
+    ) {
         if (downloads.value.downloadingProjectId != null) {
             notifyUser("已有资源正在下载，请稍后再试")
+            return
+        }
+        if (targetInstance != null && !ModrinthInstallRules.canInstall(project.projectType, targetInstance)) {
+            notifyUser("该资源类型不能安装到所选实例")
             return
         }
         downloads.value = downloads.value.copy(
@@ -323,8 +334,28 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             var temp: File? = null
             try {
-                val file = api.latestModrinthFile(project.id)
-                    ?: throw IllegalStateException("该项目没有可用的下载文件")
+                val file = if (targetInstance == null) {
+                    api.latestModrinthFile(project.id)
+                } else {
+                    api.latestModrinthFile(
+                        projectId = project.id,
+                        gameVersion = targetInstance.minecraftVersion,
+                        loader = ModrinthInstallRules.loaderTag(targetInstance.loader),
+                        projectType = project.projectType,
+                    )
+                } ?: run {
+                    if (targetInstance == null) {
+                        throw IllegalStateException("该项目没有可用的下载文件")
+                    }
+                    val loaderSuffix = if (project.projectType == "mod") {
+                        " · ${targetInstance.loader}"
+                    } else {
+                        ""
+                    }
+                    throw IllegalStateException(
+                        "没有找到兼容 Minecraft ${targetInstance.minecraftVersion}$loaderSuffix 的文件",
+                    )
+                }
                 val filename = sanitizeFilename(file.filename)
                 val tempDir = File(app.cacheDir, "resource-downloads").also { it.mkdirs() }
                 temp = File(tempDir, "$filename.part")
@@ -346,12 +377,26 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
                         downloads.value = downloads.value.copy(downloadProgress = progress)
                     }
                 }
-                publishDownload(temp, filename)
+                if (targetInstance == null) {
+                    publishDownload(temp, filename)
+                } else {
+                    val installDir = InstancePaths.installDirectory(
+                        app,
+                        targetInstance,
+                        project.projectType,
+                    ) ?: throw IllegalStateException("该资源类型不支持安装到实例")
+                    installDir.mkdirs()
+                    temp.copyTo(File(installDir, filename), overwrite = true)
+                }
                 downloads.value = downloads.value.copy(
                     downloadingProjectId = null,
                     downloadProgress = null,
                 )
-                notifyUser("已下载到系统下载目录：HCM/$filename")
+                if (targetInstance == null) {
+                    notifyUser("已下载到系统下载目录：HCM/$filename")
+                } else {
+                    notifyUser("已安装到 ${targetInstance.name}：$filename")
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
