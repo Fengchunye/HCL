@@ -7,15 +7,18 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,7 +61,8 @@ import kotlin.math.sin
 
 private const val CLICK_MS = 70L
 private const val TAP_MS = TouchGestures.TAP_MS
-private const val MENU_LONG_PRESS_MS = 400L
+/** FCL's SLIDE tap window (its TouchPad uses 100 ms; 150 ms keeps very quick taps reliable). */
+private const val CURSOR_TAP_MS = 150L
 private const val TOUCH_SLOP_DP = 9f
 private const val SCROLL_STEP_DP = 28f
 private const val MENU_FRAME_GAP_MS = 40L
@@ -70,6 +74,18 @@ private const val DROP_REPEAT_MS = 250L
 private const val RING_TICKS = 16
 private const val RING_RADIUS_DP = 30f
 private const val RING_TICK_DP = 4f
+
+/**
+ * How touch moves the free cursor, mirroring FCL's MouseMoveMode. This is
+ * independent of the camera/cursor mode itself (FCL's CursorEnabled/Disabled):
+ *  - [CLICK] (absolute): a touch puts the cursor under the finger and holds the
+ *    left button while the finger stays down, like FCL's CLICK mode;
+ *  - [SLIDE] (relative): a touch remembers the cursor position and the finger
+ *    displacement moves the cursor relative to it, clamped to the screen; a
+ *    quick tap sends a left click (FCL's SLIDE mode).
+ * The cursor marker stays visible in both modes while the free cursor is active.
+ */
+internal enum class MouseMoveMode { CLICK, SLIDE }
 
 /**
  * Pointer events of the game's own menus in one ordered line. A menu works out
@@ -141,12 +157,15 @@ private class Touch(val id: PointerId, val start: Offset, val startedAt: Long, v
     var moved = false
     var holding = false
     var dragging = false
-    var longDone = false
     var scrolling = false
     var dropping = false
     var slot: Int? = null
     var hotbarTravel = 0f
     var timer: Job? = null
+
+    /** Cursor-mode gesture in progress: CLICK anchors at the touch, SLIDE at the cursor. */
+    var relative = false
+    var initialCursor = Offset.Unspecified
 }
 
 internal data class HoldRing(val centre: Offset, val from: Float, val durationMs: Int, val held: Boolean)
@@ -174,11 +193,18 @@ private val MOUSE_BITS = listOf(
  * thumb can look around while the other holds a block or walks. The gesture is
  * read from where the finger started: a finger that began in a game menu never
  * turns into a click in the world once the menu closes under it.
+ *
+ * Two independent modes decide what a touch does:
+ *  - [lookMode] (FCL CursorDisabled): camera look, hotbar, tap/hold clicks;
+ *  - [mouseMode] (FCL MouseMoveMode): only applies while [lookMode] is false,
+ *    where the free cursor is always visible and moves either absolutely
+ *    (CLICK) or relatively (SLIDE) as described on [MouseMoveMode].
  */
 @Composable
 internal fun GameTouchArea(
     sink: GameInputSink,
     lookMode: Boolean,
+    mouseMode: MouseMoveMode,
     sensitivity: Float,
     lookTap: Int,
     holdDelay: Int,
@@ -188,7 +214,7 @@ internal fun GameTouchArea(
     resolution: Float = 1f,
     acceleration: Boolean = false,
     invertY: Boolean = false,
-    onCursor: (Offset) -> Unit,
+    cursorSensitivity: Float = 1f,
     onFirstTouch: () -> Unit,
     onMouseLook: () -> Unit,
     onMouse: () -> Unit,
@@ -209,7 +235,6 @@ internal fun GameTouchArea(
     val gamePixels by rememberUpdatedState(resolution)
     val accelerated by rememberUpdatedState(acceleration)
     val inverted by rememberUpdatedState(invertY)
-    val cursorTo by rememberUpdatedState(onCursor)
     val firstTouch by rememberUpdatedState(onFirstTouch)
     val mouseLook by rememberUpdatedState(onMouseLook)
     val mouseUsed by rememberUpdatedState(onMouse)
@@ -222,340 +247,421 @@ internal fun GameTouchArea(
         if (buzzOn) view.performHapticFeedback(kind)
     }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .pointerInput(sink, menu) {
-                val touches = HashMap<PointerId, Touch>()
-                var mouseDown = 0
-                // The last position given to the game, kept here rather than read from the event:
-                // a hover move can arrive with previousPosition equal to its own position, and the
-                // inventory highlight then stuck on the slot where the pointer entered.
-                var mouseSentAt = Offset.Unspecified
-                var leftHolders = 0
-                var scrollRest = 0f
-                var selectedSlot = 0
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        // The free cursor of the game menus. It is owned here rather than by the
+        // HUD so relative (SLIDE) moves have a position to move from, and it is
+        // shown whenever the free cursor is active, in both mouse modes.
+        var cursor by remember { mutableStateOf(Offset.Unspecified) }
+        val currentMouseMode by rememberUpdatedState(mouseMode)
+        val currentCursorSensitivity by rememberUpdatedState(cursorSensitivity)
 
-                fun holdLeft(down: Boolean) {
-                    if (down) {
-                        if (leftHolders++ == 0) sink.mouseButton(GameSurfaceView.BUTTON_LEFT, true)
-                    } else if (leftHolders > 0) {
-                        leftHolders--
-                        if (leftHolders == 0) sink.mouseButton(GameSurfaceView.BUTTON_LEFT, false)
-                    }
-                }
+        // FCL shows the cursor and re-centres the game pointer when cursor mode is
+        // enabled. Seeding the centre here makes the marker visible at once instead
+        // of waiting for a first mouse or touch move.
+        LaunchedEffect(lookMode, widthPx, heightPx) {
+            if (!lookMode && widthPx > 0f && heightPx > 0f) {
+                val centre = Offset(widthPx / 2f, heightPx / 2f)
+                cursor = centre
+                menu.move(centre.x, centre.y)
+            }
+        }
 
-                fun tapKey(code: Int) {
-                    sink.key(code, code, true)
-                    sink.key(code, code, false)
-                }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(sink, menu) {
+                    val touches = HashMap<PointerId, Touch>()
+                    var mouseDown = 0
+                    // The last position given to the game, kept here rather than read from the event:
+                    // a hover move can arrive with previousPosition equal to its own position, and the
+                    // inventory highlight then stuck on the slot where the pointer entered.
+                    var mouseSentAt = Offset.Unspecified
+                    var leftHolders = 0
+                    var scrollRest = 0f
+                    var selectedSlot = 0
 
-                // The hotbar is laid out in the game's pixels, which a reduced resolution makes fewer.
-                fun gameWidth(): Int = (size.width * gamePixels).toInt().coerceAtLeast(1)
-                fun gameHeight(): Int = (size.height * gamePixels).toInt().coerceAtLeast(1)
-                fun hotbarScale(): Int = Hotbar.scale(gameWidth(), gameHeight(), wantedScale, unicode)
-
-                fun stopMenu(touch: Touch) {
-                    touch.timer?.cancel()
-                    if (touch.dragging) {
-                        touch.dragging = false
-                        menu.release(GameSurfaceView.BUTTON_LEFT)
-                    }
-                }
-
-                // The game took or gave back the cursor while this finger was down.
-                fun drop(touch: Touch) {
-                    touch.timer?.cancel()
-                    rings.remove(touch.id)
-                    when (touch.role) {
-                        TouchRole.MENU -> stopMenu(touch)
-                        TouchRole.LOOK -> if (touch.holding) {
-                            touch.holding = false
-                            holdLeft(false)
-                        }
-                        TouchRole.HOTBAR, TouchRole.DEAD -> Unit
-                    }
-                    touch.role = TouchRole.DEAD
-                }
-
-                fun beginLook(touch: Touch) {
-                    val waitForRing = minOf(TAP_MS, holdMs)
-                    touch.timer = scope.launch {
-                        delay(waitForRing)
-                        if (touch.moved || touch.role != TouchRole.LOOK) return@launch
-                        val rest = holdMs - waitForRing
-                        rings[touch.id] = HoldRing(touch.start, waitForRing.toFloat() / holdMs, rest.toInt(), held = false)
-                        delay(rest)
-                        if (touch.moved || touch.role != TouchRole.LOOK) return@launch
-                        touch.holding = true
-                        holdLeft(true)
-                        rings[touch.id] = HoldRing(touch.start, 1f, 0, held = true)
-                        buzz(HapticFeedbackConstants.LONG_PRESS)
-                    }
-                }
-
-                fun beginHotbar(touch: Touch, scale: Int) {
-                    touch.slot = Hotbar.slotAt(touch.start.x * gamePixels, touch.start.y * gamePixels, gameWidth(), gameHeight(), scale)
-                    touch.timer = scope.launch {
-                        delay(DROP_PRESS_MS)
-                        if (touch.moved || touch.role != TouchRole.HOTBAR || touch.slot != selectedSlot) return@launch
-                        touch.dropping = true
-                        tapKey(HudKeys.Q)
-                        buzz(HapticFeedbackConstants.LONG_PRESS)
-                        delay(DROP_REPEAT_FROM_MS - DROP_PRESS_MS)
-                        while (isActive) {
-                            tapKey(HudKeys.Q)
-                            delay(DROP_REPEAT_MS)
+                    fun holdLeft(down: Boolean) {
+                        if (down) {
+                            if (leftHolders++ == 0) sink.mouseButton(GameSurfaceView.BUTTON_LEFT, true)
+                        } else if (leftHolders > 0) {
+                            leftHolders--
+                            if (leftHolders == 0) sink.mouseButton(GameSurfaceView.BUTTON_LEFT, false)
                         }
                     }
-                }
 
-                fun beginMenu(touch: Touch) {
-                    val others = touches.values.filter { it !== touch && it.role == TouchRole.MENU }
-                    if (others.isNotEmpty()) {
-                        others.forEach {
-                            stopMenu(it)
-                            it.scrolling = true
+                    fun tapKey(code: Int) {
+                        sink.key(code, code, true)
+                        sink.key(code, code, false)
+                    }
+
+                    // The hotbar is laid out in the game's pixels, which a reduced resolution makes fewer.
+                    fun gameWidth(): Int = (size.width * gamePixels).toInt().coerceAtLeast(1)
+                    fun gameHeight(): Int = (size.height * gamePixels).toInt().coerceAtLeast(1)
+                    fun hotbarScale(): Int = Hotbar.scale(gameWidth(), gameHeight(), wantedScale, unicode)
+
+                    fun stopMenu(touch: Touch) {
+                        touch.timer?.cancel()
+                        if (touch.dragging) {
+                            touch.dragging = false
+                            menu.release(GameSurfaceView.BUTTON_LEFT)
                         }
-                        touch.scrolling = true
-                        scrollRest = 0f
-                        return
                     }
-                    cursorTo(touch.start)
-                    menu.move(touch.start.x, touch.start.y)
-                    touch.timer = scope.launch {
-                        delay(MENU_LONG_PRESS_MS)
-                        if (touch.moved || touch.scrolling || touch.role != TouchRole.MENU) return@launch
-                        touch.longDone = true
-                        menu.click(GameSurfaceView.BUTTON_RIGHT)
-                        buzz(HapticFeedbackConstants.LONG_PRESS)
+
+                    fun menuCursor(position: Offset) {
+                        cursor = position
+                        menu.move(position.x, position.y)
                     }
-                }
 
-                fun begin(change: PointerInputChange) {
-                    firstTouch()
-                    fingerUsed()
-                    val position = change.position
-                    val scale = hotbarScale()
-                    val role = when {
-                        !look -> TouchRole.MENU
-                        Hotbar.contains(position.x * gamePixels, position.y * gamePixels, gameWidth(), gameHeight(), scale) -> TouchRole.HOTBAR
-                        else -> TouchRole.LOOK
-                    }
-                    val touch = Touch(change.id, position, change.uptimeMillis, role)
-                    touches[change.id] = touch
-                    when (role) {
-                        TouchRole.LOOK -> beginLook(touch)
-                        TouchRole.HOTBAR -> beginHotbar(touch, scale)
-                        TouchRole.MENU -> beginMenu(touch)
-                        TouchRole.DEAD -> Unit
-                    }
-                }
-
-                fun move(touch: Touch, change: PointerInputChange) {
-                    val delta = change.position - change.previousPosition
-                    val beyond = !touch.moved && (change.position - touch.start).getDistance() > slop
-                    when (touch.role) {
-                        TouchRole.LOOK -> {
-                            if (delta != Offset.Zero) {
-                                val gain = if (accelerated) {
-                                    TouchAcceleration.gain(delta.x, delta.y, change.uptimeMillis - change.previousUptimeMillis)
-                                } else {
-                                    1f
-                                }
-                                sink.cursorDelta(delta.x * lookSensitivity * gain, TouchGestures.lookY(delta.y, inverted) * lookSensitivity * gain)
-                            }
-
-                            if (beyond) {
-                                touch.moved = true
-                                if (!touch.holding) {
-                                    touch.timer?.cancel()
-                                    rings.remove(touch.id)
-                                }
-                            }
-                            if (touch.holding) rings[touch.id]?.let { rings[touch.id] = it.copy(centre = change.position) }
-                        }
-                        TouchRole.HOTBAR -> {
-                            if (beyond) {
-                                touch.moved = true
-                                touch.timer?.cancel()
-                            }
-                            touch.hotbarTravel += delta.x
-                            val step = Hotbar.slotPixels(hotbarScale()) / gamePixels
-
-                            val (passed, rest) = TouchGestures.slotSteps(touch.hotbarTravel, step)
-                            touch.hotbarTravel = rest
-                            repeat(abs(passed)) {
-                                sink.scroll(0.0, if (passed > 0) -1.0 else 1.0)
-                                selectedSlot = (selectedSlot + (if (passed > 0) 1 else Hotbar.SLOTS - 1)) % Hotbar.SLOTS
-                            }
-                            if (passed != 0) buzz(HapticFeedbackConstants.CLOCK_TICK)
-                        }
-                        TouchRole.MENU -> {
-                            if (touch.scrolling) {
-                                val fingers = touches.values.count { it.role == TouchRole.MENU && it.scrolling }.coerceAtLeast(1)
-                                scrollRest += delta.y / fingers
-                                while (scrollRest >= scrollStep) {
-                                    menu.scroll(1.0)
-                                    scrollRest -= scrollStep
-                                }
-                                while (scrollRest <= -scrollStep) {
-                                    menu.scroll(-1.0)
-                                    scrollRest += scrollStep
-                                }
-                                return
-                            }
-                            if (beyond) {
-                                touch.moved = true
-                                touch.timer?.cancel()
-                                if (!touch.longDone) {
-                                    menu.move(touch.start.x, touch.start.y)
-                                    menu.press(GameSurfaceView.BUTTON_LEFT)
-                                    touch.dragging = true
-                                }
-                            }
-                            if (delta != Offset.Zero) {
-                                cursorTo(change.position)
-                                menu.move(change.position.x, change.position.y)
-                            }
-                        }
-                        TouchRole.DEAD -> Unit
-                    }
-                }
-
-                fun end(touch: Touch, change: PointerInputChange) {
-                    touch.timer?.cancel()
-                    rings.remove(touch.id)
-                    val position = change.position
-                    when (touch.role) {
-                        TouchRole.LOOK -> when {
-                            touch.holding -> {
+                    // The game took or gave back the cursor while this finger was down.
+                    fun drop(touch: Touch) {
+                        touch.timer?.cancel()
+                        rings.remove(touch.id)
+                        when (touch.role) {
+                            TouchRole.MENU -> stopMenu(touch)
+                            TouchRole.LOOK -> if (touch.holding) {
                                 touch.holding = false
                                 holdLeft(false)
                             }
-                            TouchGestures.isTap(
-                                change.uptimeMillis - touch.startedAt,
-                                (position - touch.start).getDistance(),
-                                slop,
-                            ) && !touch.moved -> {
-                                val button = TapRouting.button(tapButton, TapTargetFile.current())
-                                buzz(HapticFeedbackConstants.KEYBOARD_TAP)
-                                if (button != GameSurfaceView.BUTTON_LEFT || leftHolders == 0) {
-                                    scope.launch {
-                                        sink.mouseButton(button, true)
-                                        delay(CLICK_MS)
-                                        sink.mouseButton(button, false)
-                                    }
-                                }
-                            }
+                            TouchRole.HOTBAR, TouchRole.DEAD -> Unit
                         }
-                        TouchRole.HOTBAR -> if (!touch.moved && !touch.dropping) {
-                            touch.slot?.let { slot ->
-                                tapKey(HudKeys.slot(slot))
-                                selectedSlot = slot
-                                buzz(HapticFeedbackConstants.KEYBOARD_TAP)
-                            }
-                        }
-                        TouchRole.MENU -> {
-                            when {
-                                touch.scrolling -> Unit
-                                touch.dragging -> {
-                                    touch.dragging = false
-                                    menu.release(GameSurfaceView.BUTTON_LEFT)
-                                }
-                                !touch.longDone -> {
-                                    menu.move(position.x, position.y)
-                                    menu.click(GameSurfaceView.BUTTON_LEFT)
-                                }
-                            }
-                            cursorTo(position)
-                        }
-                        TouchRole.DEAD -> Unit
+                        touch.role = TouchRole.DEAD
                     }
-                }
 
-                awaitPointerEventScope {
-                    try {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse }
-                            if (mouse != null) {
-                                mouseUsed()
-                                if (event.type == PointerEventType.Scroll) {
-                                    val vertical = mouse.scrollDelta.y
-                                    val horizontal = mouse.scrollDelta.x
-                                    // Compose reports down and right as positive; GLFW wants up and left.
-                                    if (vertical != 0f || horizontal != 0f) sink.scroll((-horizontal).toDouble(), (-vertical).toDouble())
-                                } else if (look) {
-                                    if (event.type == PointerEventType.Press) mouseLook()
+                    fun beginLook(touch: Touch) {
+                        val waitForRing = minOf(TAP_MS, holdMs)
+                        touch.timer = scope.launch {
+                            delay(waitForRing)
+                            if (touch.moved || touch.role != TouchRole.LOOK) return@launch
+                            val rest = holdMs - waitForRing
+                            rings[touch.id] = HoldRing(touch.start, waitForRing.toFloat() / holdMs, rest.toInt(), held = false)
+                            delay(rest)
+                            if (touch.moved || touch.role != TouchRole.LOOK) return@launch
+                            touch.holding = true
+                            holdLeft(true)
+                            rings[touch.id] = HoldRing(touch.start, 1f, 0, held = true)
+                            buzz(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                    }
+
+                    fun beginHotbar(touch: Touch, scale: Int) {
+                        touch.slot = Hotbar.slotAt(touch.start.x * gamePixels, touch.start.y * gamePixels, gameWidth(), gameHeight(), scale)
+                        touch.timer = scope.launch {
+                            delay(DROP_PRESS_MS)
+                            if (touch.moved || touch.role != TouchRole.HOTBAR || touch.slot != selectedSlot) return@launch
+                            touch.dropping = true
+                            tapKey(HudKeys.Q)
+                            buzz(HapticFeedbackConstants.LONG_PRESS)
+                            delay(DROP_REPEAT_FROM_MS - DROP_PRESS_MS)
+                            while (isActive) {
+                                tapKey(HudKeys.Q)
+                                delay(DROP_REPEAT_MS)
+                            }
+                        }
+                    }
+
+                    fun beginMenu(touch: Touch) {
+                        val others = touches.values.filter { it !== touch && it.role == TouchRole.MENU }
+                        if (others.isNotEmpty()) {
+                            // A second finger switches the pair to scrolling, as before.
+                            others.forEach {
+                                stopMenu(it)
+                                it.scrolling = true
+                            }
+                            touch.scrolling = true
+                            scrollRest = 0f
+                            return
+                        }
+                        // A finger on the pad with no seeded cursor (e.g. the very first
+                        // frame after a mode switch) starts from the screen centre.
+                        if (cursor == Offset.Unspecified) {
+                            menuCursor(Offset(size.width / 2f, size.height / 2f))
+                        }
+                        if (currentMouseMode == MouseMoveMode.CLICK) {
+                            // Absolute (FCL CLICK): the cursor jumps under the finger and
+                            // the left button stays down while the finger is down.
+                            menuCursor(touch.start)
+                            menu.press(GameSurfaceView.BUTTON_LEFT)
+                            touch.dragging = true
+                        } else {
+                            // Relative (FCL SLIDE): remember where the cursor is and move
+                            // it by the finger's displacement from the touch-down point.
+                            touch.relative = true
+                            touch.initialCursor = cursor
+                        }
+                    }
+
+                    fun begin(change: PointerInputChange) {
+                        firstTouch()
+                        fingerUsed()
+                        val position = change.position
+                        val scale = hotbarScale()
+                        val role = when {
+                            !look -> TouchRole.MENU
+                            Hotbar.contains(position.x * gamePixels, position.y * gamePixels, gameWidth(), gameHeight(), scale) -> TouchRole.HOTBAR
+                            else -> TouchRole.LOOK
+                        }
+                        val touch = Touch(change.id, position, change.uptimeMillis, role)
+                        touches[change.id] = touch
+                        when (role) {
+                            TouchRole.LOOK -> beginLook(touch)
+                            TouchRole.HOTBAR -> beginHotbar(touch, scale)
+                            TouchRole.MENU -> beginMenu(touch)
+                            TouchRole.DEAD -> Unit
+                        }
+                    }
+
+                    fun move(touch: Touch, change: PointerInputChange) {
+                        val delta = change.position - change.previousPosition
+                        val beyond = !touch.moved && (change.position - touch.start).getDistance() > slop
+                        when (touch.role) {
+                            TouchRole.LOOK -> {
+                                if (delta != Offset.Zero) {
+                                    val gain = if (accelerated) {
+                                        TouchAcceleration.gain(delta.x, delta.y, change.uptimeMillis - change.previousUptimeMillis)
+                                    } else {
+                                        1f
+                                    }
+                                    sink.cursorDelta(delta.x * lookSensitivity * gain, TouchGestures.lookY(delta.y, inverted) * lookSensitivity * gain)
+                                }
+
+                                if (beyond) {
+                                    touch.moved = true
+                                    if (!touch.holding) {
+                                        touch.timer?.cancel()
+                                        rings.remove(touch.id)
+                                    }
+                                }
+                                if (touch.holding) rings[touch.id]?.let { rings[touch.id] = it.copy(centre = change.position) }
+                            }
+                            TouchRole.HOTBAR -> {
+                                if (beyond) {
+                                    touch.moved = true
+                                    touch.timer?.cancel()
+                                }
+                                touch.hotbarTravel += delta.x
+                                val step = Hotbar.slotPixels(hotbarScale()) / gamePixels
+
+                                val (passed, rest) = TouchGestures.slotSteps(touch.hotbarTravel, step)
+                                touch.hotbarTravel = rest
+                                repeat(abs(passed)) {
+                                    sink.scroll(0.0, if (passed > 0) -1.0 else 1.0)
+                                    selectedSlot = (selectedSlot + (if (passed > 0) 1 else Hotbar.SLOTS - 1)) % Hotbar.SLOTS
+                                }
+                                if (passed != 0) buzz(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                            TouchRole.MENU -> {
+                                if (touch.scrolling) {
+                                    val fingers = touches.values.count { it.role == TouchRole.MENU && it.scrolling }.coerceAtLeast(1)
+                                    scrollRest += delta.y / fingers
+                                    while (scrollRest >= scrollStep) {
+                                        menu.scroll(1.0)
+                                        scrollRest -= scrollStep
+                                    }
+                                    while (scrollRest <= -scrollStep) {
+                                        menu.scroll(-1.0)
+                                        scrollRest += scrollStep
+                                    }
+                                    return
+                                }
+                                if (touch.relative) {
+                                    // Relative (SLIDE): cursor = anchor + finger displacement,
+                                    // clamped to the screen. Anchoring at touch-down keeps slow
+                                    // drags lossless (no per-frame rounding).
+                                    val anchor = touch.initialCursor
+                                    val sensitivityNow = currentCursorSensitivity
+                                    val moved = Offset(
+                                        (anchor.x + (change.position.x - touch.start.x) * sensitivityNow)
+                                            .coerceIn(0f, size.width.toFloat()),
+                                        (anchor.y + (change.position.y - touch.start.y) * sensitivityNow)
+                                            .coerceIn(0f, size.height.toFloat()),
+                                    )
+                                    menuCursor(moved)
                                 } else {
-                                    val position = mouse.position
-                                    val now = buttonMask(event.buttons)
-                                    // The game moves its own cursor (it centres it on leaving the camera), so a
-                                    // click that did not repeat the pointer position would land where the game
-                                    // last put it rather than under the system arrow.
-                                    val clicked = now != mouseDown
-                                    if (clicked || position != mouseSentAt || event.type == PointerEventType.Enter) {
-                                        mouseSentAt = position
-                                        val (x, y) = CursorMapping.toWindow(
-                                            position.x, position.y, size.width, size.height, size.width, size.height,
-                                        )
-                                        cursorTo(Offset(x, y))
-                                        sink.cursorPosition(x, y)
-                                    }
-                                    MOUSE_BITS.forEach { (bit, button) ->
-                                        if ((now and bit) != (mouseDown and bit)) sink.mouseButton(button, (now and bit) != 0)
-                                    }
-                                    mouseDown = now
+                                    // Absolute (CLICK): the cursor stays under the finger.
+                                    menuCursor(change.position)
                                 }
-                                event.changes.forEach { it.consume() }
-                                continue
+                                if (beyond) touch.moved = true
                             }
+                            TouchRole.DEAD -> Unit
+                        }
+                    }
 
-                            touches.values.forEach { touch ->
-                                val stale = when (touch.role) {
-                                    TouchRole.MENU -> look
-                                    TouchRole.LOOK, TouchRole.HOTBAR -> !look
-                                    TouchRole.DEAD -> false
+                    fun end(touch: Touch, change: PointerInputChange) {
+                        touch.timer?.cancel()
+                        rings.remove(touch.id)
+                        val position = change.position
+                        when (touch.role) {
+                            TouchRole.LOOK -> when {
+                                touch.holding -> {
+                                    touch.holding = false
+                                    holdLeft(false)
                                 }
-                                if (stale) drop(touch)
-                            }
-
-                            for (change in event.changes) {
-                                val touch = touches[change.id]
-                                if (touch == null) {
-                                    if (change.pressed && !change.previousPressed) {
-                                        begin(change)
-                                        change.consume()
+                                TouchGestures.isTap(
+                                    change.uptimeMillis - touch.startedAt,
+                                    (position - touch.start).getDistance(),
+                                    slop,
+                                ) && !touch.moved -> {
+                                    val button = TapRouting.button(tapButton, TapTargetFile.current())
+                                    buzz(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    if (button != GameSurfaceView.BUTTON_LEFT || leftHolders == 0) {
+                                        scope.launch {
+                                            sink.mouseButton(button, true)
+                                            delay(CLICK_MS)
+                                            sink.mouseButton(button, false)
+                                        }
                                     }
+                                }
+                            }
+                            TouchRole.HOTBAR -> if (!touch.moved && !touch.dropping) {
+                                touch.slot?.let { slot ->
+                                    tapKey(HudKeys.slot(slot))
+                                    selectedSlot = slot
+                                    buzz(HapticFeedbackConstants.KEYBOARD_TAP)
+                                }
+                            }
+                            TouchRole.MENU -> {
+                                when {
+                                    touch.scrolling -> Unit
+                                    touch.relative -> {
+                                        // SLIDE: a quick tap is a left click; the cursor stays
+                                        // where the drag left it.
+                                        if (!touch.moved && TouchGestures.isTap(
+                                                change.uptimeMillis - touch.startedAt,
+                                                (position - touch.start).getDistance(),
+                                                slop,
+                                                CURSOR_TAP_MS,
+                                            )
+                                        ) {
+                                            menu.click(GameSurfaceView.BUTTON_LEFT)
+                                            buzz(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                    }
+                                    else -> {
+                                        // CLICK: let the left button up at the final position.
+                                        menuCursor(position)
+                                        if (touch.dragging) {
+                                            touch.dragging = false
+                                            menu.release(GameSurfaceView.BUTTON_LEFT)
+                                        }
+                                    }
+                                }
+                            }
+                            TouchRole.DEAD -> Unit
+                        }
+                    }
+
+                    awaitPointerEventScope {
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse }
+                                if (mouse != null) {
+                                    mouseUsed()
+                                    if (event.type == PointerEventType.Scroll) {
+                                        val vertical = mouse.scrollDelta.y
+                                        val horizontal = mouse.scrollDelta.x
+                                        // Compose reports down and right as positive; GLFW wants up and left.
+                                        if (vertical != 0f || horizontal != 0f) sink.scroll((-horizontal).toDouble(), (-vertical).toDouble())
+                                    } else if (look) {
+                                        if (event.type == PointerEventType.Press) mouseLook()
+                                    } else {
+                                        val position = mouse.position
+                                        val now = buttonMask(event.buttons)
+                                        // The game moves its own cursor (it centres it on leaving the camera), so a
+                                        // click that did not repeat the pointer position would land where the game
+                                        // last put it rather than under the system arrow. Routing the move through
+                                        // the ordered pointer line also keeps a following touch press in sync.
+                                        val clicked = now != mouseDown
+                                        if (clicked || position != mouseSentAt || event.type == PointerEventType.Enter) {
+                                            mouseSentAt = position
+                                            val (x, y) = CursorMapping.toWindow(
+                                                position.x, position.y, size.width, size.height, size.width, size.height,
+                                            )
+                                            menuCursor(Offset(x, y))
+                                        }
+                                        MOUSE_BITS.forEach { (bit, button) ->
+                                            if ((now and bit) != (mouseDown and bit)) sink.mouseButton(button, (now and bit) != 0)
+                                        }
+                                        mouseDown = now
+                                    }
+                                    event.changes.forEach { it.consume() }
                                     continue
                                 }
-                                if (change.pressed) {
-                                    move(touch, change)
-                                } else {
-                                    end(touch, change)
-                                    touches.remove(change.id)
+
+                                touches.values.forEach { touch ->
+                                    val stale = when (touch.role) {
+                                        TouchRole.MENU -> look
+                                        TouchRole.LOOK, TouchRole.HOTBAR -> !look
+                                        TouchRole.DEAD -> false
+                                    }
+                                    if (stale) drop(touch)
                                 }
-                                change.consume()
+
+                                for (change in event.changes) {
+                                    val touch = touches[change.id]
+                                    if (touch == null) {
+                                        if (change.pressed && !change.previousPressed) {
+                                            begin(change)
+                                            change.consume()
+                                        }
+                                        continue
+                                    }
+                                    if (change.pressed) {
+                                        move(touch, change)
+                                    } else {
+                                        end(touch, change)
+                                        touches.remove(change.id)
+                                    }
+                                    change.consume()
+                                }
+                            }
+                        } finally {
+                            touches.values.forEach { it.timer?.cancel() }
+                            touches.clear()
+                            if (leftHolders > 0) sink.mouseButton(GameSurfaceView.BUTTON_LEFT, false)
+                            leftHolders = 0
+                            menu.releaseAll()
+                            rings.clear()
+                            MOUSE_BITS.forEach { (bit, button) ->
+                                if ((mouseDown and bit) != 0) sink.mouseButton(button, false)
                             }
                         }
-                    } finally {
-                        touches.values.forEach { it.timer?.cancel() }
-                        touches.clear()
-                        if (leftHolders > 0) sink.mouseButton(GameSurfaceView.BUTTON_LEFT, false)
-                        leftHolders = 0
-                        menu.releaseAll()
-                        rings.clear()
-                        MOUSE_BITS.forEach { (bit, button) ->
-                            if ((mouseDown and bit) != 0) sink.mouseButton(button, false)
-                        }
                     }
-                }
-            },
-    ) {
-        rings.forEach { (id, ring) ->
-            key(id) { HoldRingMark(ring) }
+                },
+        ) {
+            rings.forEach { (id, ring) ->
+                key(id) { HoldRingMark(ring) }
+            }
+            // The cursor is visible whenever the free cursor is active (both CLICK
+            // and SLIDE modes) and hidden while the game holds the pointer (lookMode).
+            if (!lookMode && cursor != Offset.Unspecified) {
+                CursorMark(cursor)
+            }
         }
+    }
+}
+
+/** The visible pointer of the menus; drawn for both absolute and relative mouse modes. */
+@Composable
+private fun CursorMark(position: Offset) {
+    Canvas(Modifier.fillMaxSize()) {
+        val radius = 11.dp.toPx()
+        drawCircle(Color(0xAA000000), radius = radius, center = position)
+        drawCircle(Color.White, radius = radius * 0.55f, center = position)
+        drawLine(
+            Color.White,
+            Offset(position.x - radius * 0.8f, position.y),
+            Offset(position.x + radius * 0.8f, position.y),
+            strokeWidth = 1.5.dp.toPx(),
+        )
+        drawLine(
+            Color.White,
+            Offset(position.x, position.y - radius * 0.8f),
+            Offset(position.x, position.y + radius * 0.8f),
+            strokeWidth = 1.5.dp.toPx(),
+        )
     }
 }
 

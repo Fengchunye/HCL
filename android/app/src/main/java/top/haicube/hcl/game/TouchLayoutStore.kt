@@ -2,6 +2,7 @@ package top.haicube.hcl.game
 
 import android.content.Context
 import android.content.SharedPreferences
+import net.millida.launcher.ui.MouseMoveMode
 import kotlin.math.roundToInt
 
 /**
@@ -18,14 +19,18 @@ internal enum class TouchGroup { NONE, HOTBAR }
 /**
  * Every movable control in HCL's MBE touch layer.
  *
- * [defaultX]/[defaultY] are the FCL/MBE per-mille positions divided by 1000.
- * Sources: FCL-Controllers id a90a5e03, "MBE键位（基岩版触控）" 1.9.6:
- *  - "方向键"  group: D-pad at 68/750 with a 500‰ (of screen height) box;
- *  - "新触控"  group: jump/sprint/sneak/attack/use action cluster;
+ * [defaultX]/[defaultY] are normalized FCL/MBE per-mille positions divided by
+ * 1000. Sources: FCL-Controllers id a90a5e03, "MBE键位（基岩版触控）" 1.9.6:
+ *  - "方向键"   group: D-pad at 68/750 with a 500‰ (of screen height) box;
+ *  - "新触控"   group: jump/sprint/sneak/attack/use action cluster;
  *  - "物品栏按键" group: inventory, swap-hands and drop strip at 995;
- *  - "按钮-顶" group: Esc at 30/10, MBE's top-right slot at 962/10.
- * HCL's layout button sits beside Esc and the mouse switch is widened into a
- * labelled pill, so the two top-right/pair positions differ from MBE's glyphs.
+ *  - "游戏外"   group: left mouse button at 741/659 and right button at 820/471
+ *    (160‰ boxes), shown while the free cursor is active;
+ *  - "按钮-顶" / "顶部按钮" groups: Esc at 30/10, ▽ at 73/10, ⊙/▼ at 962/920,
+ *    top-centre chat/perspective/pause at 500/458/542.
+ * The top-bar slots are respaced slightly so the tappable boxes in HCL's
+ * always-visible top bar do not overlap at 4:3…21:9; HCL's layout button replaces
+ * MBE's ◢ quick-window button and the mouse-mode pill replaces MBE's ⊙ hide key.
  */
 internal enum class TouchItem(
     val key: String,
@@ -33,21 +38,39 @@ internal enum class TouchItem(
     val defaultY: Float,
     val group: TouchGroup = TouchGroup.NONE,
 ) {
+    // MBE "方向键": the cross D-pad at the lower left.
     DPAD("dpad", 68f / 1000f, 750f / 1000f),
 
+    // MBE "新触控" action cluster.
     JUMP("jump", 948f / 1000f, 293f / 1000f),
     SPRINT("sprint", 838f / 1000f, 412f / 1000f),
     SNEAK("sneak", 947f / 1000f, 548f / 1000f),
     ATTACK("attack", 838f / 1000f, 697f / 1000f),
     USE("use", 947f / 1000f, 814f / 1000f),
 
+    // MBE "物品栏按键" strip above the hotbar; its three keys move as one strip.
     INV_E("inv_e", 701f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
     INV_F("inv_f", 733f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
     INV_Q("inv_q", 765f / 1000f, 995f / 1000f, TouchGroup.HOTBAR),
 
-    ESC("esc", 30f / 1000f, 10f / 1000f),
+    // MBE "游戏外": the left/right mouse buttons shown while the cursor is free.
+    CURSOR_LEFT("cursor_left", 741f / 1000f, 659f / 1000f),
+    CURSOR_RIGHT("cursor_right", 820f / 1000f, 471f / 1000f),
+
+    // Top bar, always visible. Left cluster: Esc, ▽ left menus, HCL layout editor.
+    ESC("esc", 20f / 1000f, 10f / 1000f),
+    LEFT_MENU("left_menu", 100f / 1000f, 10f / 1000f),
+    LAYOUT("layout", 180f / 1000f, 10f / 1000f),
+
+    // Top centre: keyboard, perspective (F5), chat (T), pause (Esc).
+    KEYBOARD("keyboard", 387.5f / 1000f, 10f / 1000f),
+    PERSPECTIVE("perspective", 462.5f / 1000f, 10f / 1000f),
+    CHAT("chat", 537.5f / 1000f, 10f / 1000f),
+    PAUSE("pause", 612.5f / 1000f, 10f / 1000f),
+
+    // Top right: ▼ right menus, mouse move mode (absolute CLICK / relative SLIDE).
+    RIGHT_MENU("right_menu", 830f / 1000f, 10f / 1000f),
     MOUSE("mouse", 1000f / 1000f, 10f / 1000f),
-    LAYOUT("layout", 115f / 1000f, 10f / 1000f),
     ;
 
     companion object {
@@ -59,9 +82,11 @@ internal enum class TouchItem(
 }
 
 /**
- * Custom positions of the touch controls, stored in a dedicated SharedPreferences
- * file so no other settings code has to change. An item without a stored point
- * renders at its MBE default; clearing the file returns to the MBE layout.
+ * Custom positions of the touch controls and the persisted mouse move mode, in a
+ * dedicated SharedPreferences file so no other settings code has to change.
+ * An item without a stored point renders at its MBE default; clearing the layout
+ * returns to the MBE layout without touching the mouse mode. Unknown keys from
+ * older builds (or a renamed item) are simply ignored.
  */
 internal class TouchLayoutStore(context: Context) {
     private val prefs: SharedPreferences =
@@ -84,7 +109,11 @@ internal class TouchLayoutStore(context: Context) {
     }
 
     fun save(layout: Map<TouchItem, TouchPoint>) {
-        val editor = prefs.edit().clear()
+        val editor = prefs.edit()
+        for (item in TouchItem.entries) {
+            editor.remove("${item.key}.x")
+            editor.remove("${item.key}.y")
+        }
         for ((item, point) in layout) {
             editor.putFloat("${item.key}.x", snap(point.x))
             editor.putFloat("${item.key}.y", snap(point.y))
@@ -92,12 +121,31 @@ internal class TouchLayoutStore(context: Context) {
         editor.apply()
     }
 
+    /** Back to the MBE default layout only; the mouse move mode is kept. */
     fun reset() {
-        prefs.edit().clear().apply()
+        val editor = prefs.edit()
+        for (item in TouchItem.entries) {
+            editor.remove("${item.key}.x")
+            editor.remove("${item.key}.y")
+        }
+        editor.apply()
+    }
+
+    /** Absolute (CLICK) is the default, matching FCL's MouseMoveMode.CLICK id 0. */
+    fun loadMouseMode(): MouseMoveMode =
+        if (prefs.getString(KEY_MOUSE_MODE, null) == MOUSE_MODE_SLIDE) MouseMoveMode.SLIDE else MouseMoveMode.CLICK
+
+    fun saveMouseMode(mode: MouseMoveMode) {
+        prefs.edit()
+            .putString(KEY_MOUSE_MODE, if (mode == MouseMoveMode.SLIDE) MOUSE_MODE_SLIDE else MOUSE_MODE_CLICK)
+            .apply()
     }
 
     private companion object {
         const val PREFS_NAME = "hcl_touch_layout"
+        const val KEY_MOUSE_MODE = "mouse_mode"
+        const val MOUSE_MODE_SLIDE = "slide"
+        const val MOUSE_MODE_CLICK = "click"
     }
 }
 

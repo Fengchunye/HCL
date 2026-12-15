@@ -179,6 +179,8 @@ class GameActivity : ComponentActivity() {
                 sink = inputSink,
                 grabbed = grabbed,
                 onFocusInput = ::focusGameInput,
+                onToggleKeyboard = surfaceView::toggleDirectKeyboard,
+                onShowKeyboard = surfaceView::showDirectKeyboard,
             )
         }
         CallbackBridge.setGrabListener { grabbing -> grabbed.value = grabbing }

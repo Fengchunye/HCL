@@ -1,7 +1,6 @@
 package top.haicube.hcl.game
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -13,7 +12,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -53,31 +54,37 @@ import net.millida.launcher.core.hud.HudKeys
 import net.millida.launcher.runtime.GameInputSink
 import net.millida.launcher.runtime.GameSurfaceView
 import net.millida.launcher.ui.GameTouchArea
+import net.millida.launcher.ui.MouseMoveMode
 
 /**
  * HCL's in-game touch layer, laid out from Fold Craft Launcher's MBE controller
  * (the "仿基岩版" touch preset, id a90a5e03 in FCL-Controllers, version 1.9.6).
  *
- * Movement is MBE's "方向键" cross D-pad, not a joystick: the 500‰ widget at
- * 68/750 holds five 30% keys (interval 50) bound to W/A/S/D. The action cluster
- * keeps MBE's "新触控" positions and the inventory strip keeps MBE's
- * "物品栏按键" strip. MBE's auxiliary panels, chat/command UI and its own
- * launcher menus are intentionally not copied: HCL has no equivalent screens.
- *
- * HCL adds three things of its own: the top-right relative/absolute mouse switch
- * (which shows the current mode and sits in MBE's top-right slot), the "布局"
- * button beside Esc that opens the drag-to-arrange layout editor, and the
- * layout persistence in [TouchLayoutStore].
+ *  - Movement is MBE's "方向键" cross D-pad, not a joystick: the 500‰ widget at
+ *    68/750 holds five 30% keys (interval 50) bound to W/A/S/D.
+ *  - The action cluster keeps MBE's "新触控" positions and the inventory strip
+ *    keeps MBE's "物品栏按键" strip.
+ *  - The top bar carries MBE's Esc (30/10), ▽ left menu (73/10) and ▼ right menu
+ *    (920/10), MBE's top-centre chat (T), perspective (F5) and pause (Esc)
+ *    keys (458–542/10), an always-visible ⌨ keyboard key, HCL's layout editor
+ *    slot beside Esc (MBE's ◢) and the mouse move-mode switch (MBE's ⊙ slot).
+ *  - While the free cursor is active (lookMode == false, driven by the game's
+ *    pointer grab), MBE's "游戏外" left/right mouse buttons are shown and the
+ *    cursor is drawn by GameTouchArea in both absolute (CLICK) and relative
+ *    (SLIDE) mouse modes.
+ *  - The "布局" editor drags every control (top bar included) and persists the
+ *    normalized positions in [TouchLayoutStore].
  */
 @Composable
 internal fun HclTouchControls(
     sink: GameInputSink,
     grabbed: StateFlow<Boolean>,
     onFocusInput: () -> Unit,
+    onToggleKeyboard: () -> Unit,
+    onShowKeyboard: () -> Unit = onToggleKeyboard,
 ) {
     val grabbedNow by grabbed.collectAsState()
     var lookMode by remember { mutableStateOf(false) }
-    var cursor by remember { mutableStateOf(Offset.Unspecified) }
     var firstTouchSeen by remember { mutableStateOf(false) }
     val movement = remember(sink) { MovementKeys(sink) }
     val sprint = remember { mutableStateOf(false) }
@@ -86,7 +93,11 @@ internal fun HclTouchControls(
     val context = LocalContext.current
     val store = remember(context) { TouchLayoutStore(context) }
     var custom by remember { mutableStateOf(store.load()) }
+    var mouseMode by remember { mutableStateOf(store.loadMouseMode()) }
     var editMode by remember { mutableStateOf(false) }
+    // Which mode's keys the editor shows: gameplay keys or the cursor-mode mouse buttons.
+    var editCursorLayer by remember { mutableStateOf(false) }
+    var openPanel by remember { mutableStateOf<MbePanel?>(null) }
 
     fun releaseSprint() {
         if (sprint.value) {
@@ -101,7 +112,11 @@ internal fun HclTouchControls(
     }
 
     fun setEditing(on: Boolean) {
-        if (on) releaseGameplay()
+        if (on) {
+            releaseGameplay()
+            openPanel = null
+            editCursorLayer = !lookMode
+        }
         editMode = on
     }
 
@@ -110,11 +125,29 @@ internal fun HclTouchControls(
         store.reset()
     }
 
-    // Hardware/gesture Back leaves the editor instead of sending Esc to the game.
-    BackHandler(enabled = editMode) {
-        setEditing(false)
+    fun togglePanel(panel: MbePanel) {
+        releaseGameplay()
+        openPanel = if (openPanel == panel) null else panel
     }
 
+    fun toggleMouseMode() {
+        // Mouse move mode only: the camera/cursor mode keeps following the grab state.
+        val next = if (mouseMode == MouseMoveMode.CLICK) MouseMoveMode.SLIDE else MouseMoveMode.CLICK
+        mouseMode = next
+        store.saveMouseMode(next)
+    }
+
+    // Back closes the editor or an open MBE menu instead of sending Esc to the game.
+    BackHandler(enabled = editMode || openPanel != null) {
+        when {
+            editMode -> setEditing(false)
+            else -> openPanel = null
+        }
+    }
+
+    // FCL behaviour: the camera/cursor mode follows whether the game holds the pointer
+    // (CursorDisabled = camera look, CursorEnabled = free cursor). The mouse-mode
+    // button below never changes this.
     LaunchedEffect(grabbedNow) {
         lookMode = grabbedNow
         if (!lookMode) releaseGameplay()
@@ -126,11 +159,16 @@ internal fun HclTouchControls(
         }
     }
 
+    val modal = editMode || openPanel != null
+    val showGameplay = if (editMode) !editCursorLayer else (!modal && lookMode)
+    val showCursor = if (editMode) editCursorLayer else (!modal && !lookMode)
+
     Box(Modifier.fillMaxSize()) {
-        if (!editMode) {
+        if (!modal) {
             GameTouchArea(
                 sink = sink,
                 lookMode = lookMode,
+                mouseMode = mouseMode,
                 sensitivity = 1f,
                 lookTap = HudKeys.MOUSE_LEFT,
                 holdDelay = 250,
@@ -140,7 +178,7 @@ internal fun HclTouchControls(
                 resolution = 1f,
                 acceleration = false,
                 invertY = false,
-                onCursor = { cursor = it },
+                cursorSensitivity = 1f,
                 onFirstTouch = {
                     if (!firstTouchSeen) {
                         firstTouchSeen = true
@@ -151,30 +189,34 @@ internal fun HclTouchControls(
                 onMouse = {},
                 onFinger = {},
             )
-            if (!lookMode && cursor != Offset.Unspecified) {
-                CursorMark(cursor)
-            }
         } else {
-            // The editor never composes GameTouchArea and this backdrop swallows any
-            // touch that does not land on a draggable control, so edit gestures can
-            // never reach the game.
-            EditBackdrop()
+            // The editor and the MBE panels never compose GameTouchArea. This backdrop
+            // swallows every touch that misses the controls and closes an open panel on
+            // a tap, so no gesture made while one is open can reach the game.
+            ModalBackdrop(
+                onDismiss = if (editMode) null else ({ openPanel = null }),
+            )
         }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                // The soft keyboard is an overlay for the game, not part of the HUD's
+                // safe area: typing must not squeeze the touch controls upwards.
+                .windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime)),
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 // MBE sizes, in per-mille of the safe height (FCL percentageHeight
                 // with reference SCREEN_HEIGHT).
                 val topSize = maxHeight * 0.083f
-                val mouseWidth = topSize * 2.5f
+                val mouseWidth = topSize * 2.2f
                 val layoutWidth = topSize * 1.5f
                 val actionSize = maxHeight * 0.145f
                 val dpadSize = maxHeight * 0.5f
                 val itemSize = maxHeight * 0.073f
+                val cursorButtonSize = maxHeight * 0.160f
+                val panelKeySize = (maxHeight * 0.105f).coerceIn(40.dp, 56.dp)
+                val barActive = !editMode
 
                 val onDragBy: (TouchItem, Float, Float) -> Unit = { item, dx, dy ->
                     custom = custom.moved(item, dx, dy)
@@ -183,9 +225,9 @@ internal fun HclTouchControls(
 
                 fun pointOf(item: TouchItem): TouchPoint = custom.positionOf(item)
 
-                // ---- top bar: always visible, in both mouse modes ------------
+                // ---- top bar: always visible, in camera and cursor mode ------------
 
-                TouchSlot(
+                TopBarButton(
                     item = TouchItem.ESC,
                     position = pointOf(TouchItem.ESC),
                     width = topSize,
@@ -193,23 +235,42 @@ internal fun HclTouchControls(
                     boundsWidth = maxWidth,
                     boundsHeight = maxHeight,
                     editMode = editMode,
+                    interactive = barActive,
+                    text = "Esc",
+                    description = "暂停/菜单（Esc）",
+                    fontSize = 11.sp,
                     onDragBy = onDragBy,
                     onDragEnd = onDragEnd,
-                ) {
-                    MbeTapButton(
-                        text = "Esc",
-                        description = "暂停游戏（Esc）",
-                        modifier = Modifier.fillMaxSize(),
-                        interactive = !editMode,
-                        style = MbeTopStyle,
-                        fontSize = 11.sp,
-                        onTap = {
-                            onFocusInput()
-                            tapKey(sink, HudKeys.ESCAPE)
-                        },
-                    )
-                }
-                TouchSlot(
+                    onTap = {
+                        openPanel = null
+                        onFocusInput()
+                        tapKey(sink, HudKeys.ESCAPE)
+                    },
+                )
+                TopBarButton(
+                    item = TouchItem.LEFT_MENU,
+                    position = pointOf(TouchItem.LEFT_MENU),
+                    width = topSize,
+                    height = topSize,
+                    boundsWidth = maxWidth,
+                    boundsHeight = maxHeight,
+                    editMode = editMode,
+                    interactive = barActive,
+                    text = "▽",
+                    description = if (openPanel == MbePanel.LEFT) {
+                        "关闭左侧快捷键面板"
+                    } else {
+                        "打开左侧快捷键面板（键盘、T、Tab、F1/F3/F4、退格、~、Shift/Ctrl/Alt）"
+                    },
+                    fontSize = 15.sp,
+                    onDragBy = onDragBy,
+                    onDragEnd = onDragEnd,
+                    onTap = {
+                        onFocusInput()
+                        togglePanel(MbePanel.LEFT)
+                    },
+                )
+                TopBarButton(
                     item = TouchItem.LAYOUT,
                     position = pointOf(TouchItem.LAYOUT),
                     width = layoutWidth,
@@ -217,23 +278,122 @@ internal fun HclTouchControls(
                     boundsWidth = maxWidth,
                     boundsHeight = maxHeight,
                     editMode = editMode,
+                    interactive = barActive,
+                    text = "布局",
+                    description = "编辑按键布局",
+                    fontSize = 11.sp,
                     onDragBy = onDragBy,
                     onDragEnd = onDragEnd,
-                ) {
-                    MbeTapButton(
-                        text = "布局",
-                        description = "编辑按键布局",
-                        modifier = Modifier.fillMaxSize(),
-                        interactive = !editMode,
-                        style = MbeTopStyle,
-                        fontSize = 11.sp,
-                        onTap = {
-                            onFocusInput()
-                            setEditing(true)
-                        },
-                    )
-                }
-                TouchSlot(
+                    onTap = {
+                        onFocusInput()
+                        setEditing(true)
+                    },
+                )
+                TopBarButton(
+                    item = TouchItem.KEYBOARD,
+                    position = pointOf(TouchItem.KEYBOARD),
+                    width = topSize,
+                    height = topSize,
+                    boundsWidth = maxWidth,
+                    boundsHeight = maxHeight,
+                    editMode = editMode,
+                    interactive = barActive,
+                    text = "⌨",
+                    description = "显示或隐藏软键盘（直接输入）",
+                    fontSize = 15.sp,
+                    onDragBy = onDragBy,
+                    onDragEnd = onDragEnd,
+                    onTap = {
+                        openPanel = null
+                        onFocusInput()
+                        onToggleKeyboard()
+                    },
+                )
+                TopBarButton(
+                    item = TouchItem.PERSPECTIVE,
+                    position = pointOf(TouchItem.PERSPECTIVE),
+                    width = topSize,
+                    height = topSize,
+                    boundsWidth = maxWidth,
+                    boundsHeight = maxHeight,
+                    editMode = editMode,
+                    interactive = barActive,
+                    text = "⇆",
+                    description = "切换视角（F5）",
+                    fontSize = 16.sp,
+                    onDragBy = onDragBy,
+                    onDragEnd = onDragEnd,
+                    onTap = {
+                        openPanel = null
+                        onFocusInput()
+                        tapKey(sink, HudKeys.F5)
+                    },
+                )
+                TopBarButton(
+                    item = TouchItem.CHAT,
+                    position = pointOf(TouchItem.CHAT),
+                    width = topSize,
+                    height = topSize,
+                    boundsWidth = maxWidth,
+                    boundsHeight = maxHeight,
+                    editMode = editMode,
+                    interactive = barActive,
+                    text = "💬",
+                    description = "打开聊天（T）并显示软键盘",
+                    fontSize = 14.sp,
+                    onDragBy = onDragBy,
+                    onDragEnd = onDragEnd,
+                    onTap = {
+                        openPanel = null
+                        onFocusInput()
+                        tapKey(sink, HudKeys.T)
+                        onShowKeyboard()
+                    },
+                )
+                TopBarButton(
+                    item = TouchItem.PAUSE,
+                    position = pointOf(TouchItem.PAUSE),
+                    width = topSize,
+                    height = topSize,
+                    boundsWidth = maxWidth,
+                    boundsHeight = maxHeight,
+                    editMode = editMode,
+                    interactive = barActive,
+                    text = "≡",
+                    description = "暂停菜单（Esc）",
+                    fontSize = 17.sp,
+                    onDragBy = onDragBy,
+                    onDragEnd = onDragEnd,
+                    onTap = {
+                        openPanel = null
+                        onFocusInput()
+                        tapKey(sink, HudKeys.ESCAPE)
+                    },
+                )
+                TopBarButton(
+                    item = TouchItem.RIGHT_MENU,
+                    position = pointOf(TouchItem.RIGHT_MENU),
+                    width = topSize,
+                    height = topSize,
+                    boundsWidth = maxWidth,
+                    boundsHeight = maxHeight,
+                    editMode = editMode,
+                    interactive = barActive,
+                    text = "▼",
+                    description = if (openPanel == MbePanel.RIGHT) {
+                        "关闭右侧功能面板"
+                    } else {
+                        "打开右侧功能面板（键盘、T、Enter、Tab、方向键、Ctrl+A/C/V、F2 截图）"
+                    },
+                    fontSize = 15.sp,
+                    onDragBy = onDragBy,
+                    onDragEnd = onDragEnd,
+                    onTap = {
+                        onFocusInput()
+                        togglePanel(MbePanel.RIGHT)
+                    },
+                )
+                TopBarButton(
                     item = TouchItem.MOUSE,
                     position = pointOf(TouchItem.MOUSE),
                     width = mouseWidth,
@@ -241,33 +401,25 @@ internal fun HclTouchControls(
                     boundsWidth = maxWidth,
                     boundsHeight = maxHeight,
                     editMode = editMode,
+                    interactive = barActive,
+                    text = if (mouseMode == MouseMoveMode.SLIDE) "相对鼠标" else "绝对鼠标",
+                    description = if (mouseMode == MouseMoveMode.SLIDE) {
+                        "鼠标移动模式：相对滑动（SLIDE）。光标模式下拖动手指相对移动光标，轻点左键。点击切换为绝对点击（CLICK）"
+                    } else {
+                        "鼠标移动模式：绝对点击（CLICK）。光标模式下点到哪里光标就到哪里并按住左键。点击切换为相对滑动（SLIDE）"
+                    },
+                    fontSize = 11.sp,
                     onDragBy = onDragBy,
                     onDragEnd = onDragEnd,
-                ) {
-                    MbeTapButton(
-                        // The label is the mode in effect now; the description says what
-                        // the tap will do. Relative = camera look (grabbed), absolute =
-                        // free cursor (menus), matching GameTouchArea's lookMode.
-                        text = if (lookMode) "相对鼠标" else "绝对鼠标",
-                        description = if (lookMode) {
-                            "当前是相对鼠标（视角模式），点击切换到绝对鼠标（光标模式）"
-                        } else {
-                            "当前是绝对鼠标（光标模式），点击切换到相对鼠标（视角模式）"
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        interactive = !editMode,
-                        style = MbeTopStyle,
-                        fontSize = 11.sp,
-                        onTap = {
-                            onFocusInput()
-                            releaseGameplay()
-                            lookMode = !lookMode
-                        },
-                    )
-                }
+                    onTap = {
+                        openPanel = null
+                        onFocusInput()
+                        toggleMouseMode()
+                    },
+                )
 
-                // ---- MBE gameplay layer: shown while looking around (or editing) ----
-                if (lookMode || editMode) {
+                // ---- MBE gameplay layer: shown while the game holds the pointer ----
+                if (showGameplay) {
                     // MBE "方向键": cross D-pad that replaced the joystick.
                     TouchSlot(
                         item = TouchItem.DPAD,
@@ -473,15 +625,140 @@ internal fun HclTouchControls(
                         )
                     }
                 }
+
+                // ---- MBE "游戏外": cursor mode mouse buttons -----------------------
+                if (showCursor) {
+                    TouchSlot(
+                        item = TouchItem.CURSOR_LEFT,
+                        position = pointOf(TouchItem.CURSOR_LEFT),
+                        width = cursorButtonSize,
+                        height = cursorButtonSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                    ) {
+                        MbeHoldButton(
+                            text = "左键",
+                            description = "鼠标左键（按住）",
+                            modifier = Modifier.fillMaxSize(),
+                            interactive = !editMode,
+                            sink = sink,
+                            onFocusInput = onFocusInput,
+                            style = MbeActionStyle,
+                            fontSize = 15.sp,
+                            mouseButton = GameSurfaceView.BUTTON_LEFT,
+                        )
+                    }
+                    TouchSlot(
+                        item = TouchItem.CURSOR_RIGHT,
+                        position = pointOf(TouchItem.CURSOR_RIGHT),
+                        width = cursorButtonSize,
+                        height = cursorButtonSize,
+                        boundsWidth = maxWidth,
+                        boundsHeight = maxHeight,
+                        editMode = editMode,
+                        onDragBy = onDragBy,
+                        onDragEnd = onDragEnd,
+                    ) {
+                        MbeHoldButton(
+                            text = "右键",
+                            description = "鼠标右键（按住）",
+                            modifier = Modifier.fillMaxSize(),
+                            interactive = !editMode,
+                            sink = sink,
+                            onFocusInput = onFocusInput,
+                            style = MbeActionStyle,
+                            fontSize = 15.sp,
+                            mouseButton = GameSurfaceView.BUTTON_RIGHT,
+                        )
+                    }
+                }
+
+                // ---- MBE side panels (fixed UI, opened by ▽ / ▼) --------------------
+                if (!editMode) {
+                    val panelTop = topSize + 8.dp
+                    when (openPanel) {
+                        MbePanel.LEFT -> MbeLeftPanel(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 8.dp, top = panelTop),
+                            keySize = panelKeySize,
+                            sink = sink,
+                            onFocusInput = onFocusInput,
+                            onToggleKeyboard = onToggleKeyboard,
+                            onClose = { openPanel = null },
+                        )
+                        MbePanel.RIGHT -> MbeRightPanel(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(end = 8.dp, top = panelTop),
+                            keySize = panelKeySize,
+                            sink = sink,
+                            onFocusInput = onFocusInput,
+                            onToggleKeyboard = onToggleKeyboard,
+                            onClose = { openPanel = null },
+                        )
+                        null -> Unit
+                    }
+                }
+
+                // ---- layout editor bar (below the top bar so every top button is reachable)
+                if (editMode) {
+                    EditPanel(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = topSize + 4.dp),
+                        editingCursorLayer = editCursorLayer,
+                        onToggleLayer = { editCursorLayer = !editCursorLayer },
+                        onReset = { resetLayout() },
+                        onDone = { setEditing(false) },
+                    )
+                }
             }
         }
+    }
+}
 
-        if (editMode) {
-            EditPanel(
-                onReset = { resetLayout() },
-                onDone = { setEditing(false) },
-            )
-        }
+/** A top-bar text button that is also a draggable layout item in edit mode. */
+@Composable
+private fun TopBarButton(
+    item: TouchItem,
+    position: TouchPoint,
+    width: Dp,
+    height: Dp,
+    boundsWidth: Dp,
+    boundsHeight: Dp,
+    editMode: Boolean,
+    interactive: Boolean,
+    text: String,
+    description: String,
+    fontSize: TextUnit,
+    onDragBy: (TouchItem, Float, Float) -> Unit,
+    onDragEnd: () -> Unit,
+    onTap: () -> Unit,
+) {
+    TouchSlot(
+        item = item,
+        position = position,
+        width = width,
+        height = height,
+        boundsWidth = boundsWidth,
+        boundsHeight = boundsHeight,
+        editMode = editMode,
+        onDragBy = onDragBy,
+        onDragEnd = onDragEnd,
+    ) {
+        MbeTapButton(
+            text = text,
+            description = description,
+            modifier = Modifier.fillMaxSize(),
+            interactive = interactive,
+            style = MbeTopStyle,
+            fontSize = fontSize,
+            onTap = onTap,
+        )
     }
 }
 
@@ -544,72 +821,91 @@ private fun TouchSlot(
     }
 }
 
-/** Dimmed, input-swallowing layer shown under the controls while editing their layout. */
+/**
+ * Dimmed, input-swallowing layer under the controls while the editor or an MBE
+ * panel is open. A completed tap closes the panel when [onDismiss] is set; in
+ * the editor it only eats touches.
+ */
 @Composable
-private fun EditBackdrop() {
+private fun ModalBackdrop(onDismiss: (() -> Unit)?) {
+    val dismiss by rememberUpdatedState(onDismiss)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0x59000000))
+            .background(Color(0x66000000))
             .pointerInput(Unit) {
-                awaitPointerEventScope {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val slop = viewConfiguration.touchSlop
+                    var moved = false
                     while (true) {
                         val event = awaitPointerEvent()
-                        event.changes.forEach { it.consume() }
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        if ((change.position - down.position).getDistance() > slop) moved = true
+                        if (!change.pressed) {
+                            if (!moved) dismiss?.invoke()
+                            break
+                        }
                     }
                 }
             },
     )
 }
 
-/** Fixed Save/Reset bar of the layout editor; it is never part of the saved layout. */
+/** Fixed Save/Reset/Layer bar of the layout editor; it is never part of the saved layout. */
 @Composable
 private fun EditPanel(
+    modifier: Modifier,
+    editingCursorLayer: Boolean,
+    onToggleLayer: () -> Unit,
     onReset: () -> Unit,
     onDone: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.TopCenter,
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(Color(0xE61C1C1F))
+            .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(9.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xE61C1C1F))
-                .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(9.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText(
-                text = "拖动按钮调整位置",
-                style = TextStyle(
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-            )
-            Spacer(Modifier.width(10.dp))
-            MbeTapButton(
-                text = "复位",
-                description = "恢复 MBE 默认按键布局",
-                modifier = Modifier.size(width = 56.dp, height = 30.dp),
-                style = MbePanelStyle,
-                fontSize = 12.sp,
-                onTap = onReset,
-            )
-            Spacer(Modifier.width(6.dp))
-            MbeTapButton(
-                text = "完成",
-                description = "保存布局并退出编辑",
-                modifier = Modifier.size(width = 56.dp, height = 30.dp),
-                style = MbePanelStyle,
-                fontSize = 12.sp,
-                onTap = onDone,
-            )
-        }
+        BasicText(
+            text = if (editingCursorLayer) "拖动调整布局（光标键）" else "拖动调整布局（游戏键）",
+            style = TextStyle(
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+        )
+        Spacer(Modifier.width(8.dp))
+        MbeTapButton(
+            text = "切换",
+            description = "在游戏按键与光标按键的布局之间切换",
+            modifier = Modifier.size(width = 48.dp, height = 30.dp),
+            style = MbePanelStyle,
+            fontSize = 11.sp,
+            onTap = onToggleLayer,
+        )
+        Spacer(Modifier.width(6.dp))
+        MbeTapButton(
+            text = "复位",
+            description = "恢复 MBE 默认按键布局",
+            modifier = Modifier.size(width = 56.dp, height = 30.dp),
+            style = MbePanelStyle,
+            fontSize = 12.sp,
+            onTap = onReset,
+        )
+        Spacer(Modifier.width(6.dp))
+        MbeTapButton(
+            text = "完成",
+            description = "保存布局并退出编辑",
+            modifier = Modifier.size(width = 56.dp, height = 30.dp),
+            style = MbePanelStyle,
+            fontSize = 12.sp,
+            onTap = onDone,
+        )
     }
 }
 
@@ -678,28 +974,6 @@ private val MbeDpadContent = Color(0xA5000000)
 private val MbeDpadPressedFill = Color(0x8F8D8D8D)
 private val MbeDpadPressedBorder = Color(0x7C000000)
 private val MbeDpadPressedContent = Color(0x9CFFFFFF)
-
-/** The visible pointer of the menus; the game itself does not draw one in this layer. */
-@Composable
-private fun CursorMark(position: Offset) {
-    Canvas(Modifier.fillMaxSize()) {
-        val radius = 11.dp.toPx()
-        drawCircle(Color(0xAA000000), radius = radius, center = position)
-        drawCircle(Color.White, radius = radius * 0.55f, center = position)
-        drawLine(
-            Color.White,
-            Offset(position.x - radius * 0.8f, position.y),
-            Offset(position.x + radius * 0.8f, position.y),
-            strokeWidth = 1.5.dp.toPx(),
-        )
-        drawLine(
-            Color.White,
-            Offset(position.x, position.y - radius * 0.8f),
-            Offset(position.x, position.y + radius * 0.8f),
-            strokeWidth = 1.5.dp.toPx(),
-        )
-    }
-}
 
 @Composable
 private fun MbeButtonChrome(
