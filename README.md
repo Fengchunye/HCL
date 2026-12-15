@@ -2,7 +2,7 @@
 
 > 海立方 Minecraft 社的 Minecraft Java 版 Android 启动器。Kotlin + Jetpack Compose + Material 3。
 
-<img src="branding/emblem-white.png" width="112" alt="HCL">
+<img src="branding/emblem-white-v2.png" width="112" alt="HCL">
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
