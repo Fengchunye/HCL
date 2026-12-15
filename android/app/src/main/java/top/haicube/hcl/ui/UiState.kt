@@ -4,6 +4,7 @@ import top.haicube.hcl.data.AndroidRelease
 import top.haicube.hcl.data.LoaderVersion
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.ModrinthProject
+import top.haicube.hcl.data.StatusSnapshot
 
 enum class HclTab(
     val label: String,
@@ -11,6 +12,7 @@ enum class HclTab(
 ) {
     INSTANCES("首页", "INSTANCES"),
     DOWNLOADS("下载", "DOWNLOADS"),
+    STATUS("状态", "STATUS"),
     SETTINGS("设置", "SETTINGS"),
 }
 
@@ -50,4 +52,58 @@ data class GameInstallState(
     val stage: String,
     val current: Int = 0,
     val total: Int = 0,
+)
+
+data class StatusUiState(
+    val snapshot: StatusSnapshot? = null,
+    val refreshing: Boolean = false,
+    val error: String? = null,
+    val lastLoadedAt: Long = 0L,
+)
+
+enum class BootstrapTaskStatus {
+    PENDING,
+    RUNNING,
+    DONE,
+    FAILED,
+}
+
+data class BootstrapTaskState(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val status: BootstrapTaskStatus = BootstrapTaskStatus.PENDING,
+    val progress: Float? = null,
+    val detail: String? = null,
+)
+
+data class BootstrapUiState(
+    val tasks: List<BootstrapTaskState>,
+    val running: Boolean = false,
+    val error: String? = null,
+)
+
+fun initialBootstrapUiState(): BootstrapUiState = BootstrapUiState(
+    tasks = listOf(
+        BootstrapTaskState(
+            id = "manifest",
+            title = "运行时清单",
+            subtitle = "获取最新的运行时组件信息",
+        ),
+        BootstrapTaskState(
+            id = "graphics",
+            title = "图形运行时",
+            subtitle = "GLFW 桥接与默认渲染器",
+        ),
+        BootstrapTaskState(
+            id = "java21",
+            title = "Java 21 运行时",
+            subtitle = "供 Minecraft 1.17–1.21.x 使用",
+        ),
+        BootstrapTaskState(
+            id = "java25",
+            title = "Java 25 运行时",
+            subtitle = "供新版本 Minecraft 使用",
+        ),
+    ),
 )

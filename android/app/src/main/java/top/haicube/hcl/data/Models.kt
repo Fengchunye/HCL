@@ -25,6 +25,7 @@ data class GameInstance(
     val loader: String = "Vanilla",
     val loaderVersion: String = "",
     val createdAt: Long = System.currentTimeMillis(),
+    val gameInstalled: Boolean = false,
 )
 
 data class MinecraftVersion(
@@ -57,4 +58,50 @@ data class LoaderVersion(
     val gameVersion: String,
     val version: String,
     val stable: Boolean = true,
+)
+
+data class ServerAddress(
+    val label: String,
+    val address: String,
+    val primary: Boolean = false,
+    val probe: Boolean = true,
+)
+
+data class ServerPlayers(
+    val online: Int = 0,
+    val max: Int = 0,
+    val list: List<String> = emptyList(),
+)
+
+data class ServerVersion(
+    val name: String = "",
+    val protocol: Int? = null,
+)
+
+data class ServerInfo(
+    val id: String,
+    val name: String,
+    val type: String = "",
+    val description: String = "",
+    val versionHint: String = "",
+    val tags: List<String> = emptyList(),
+    val addresses: List<ServerAddress> = emptyList(),
+    val mapUrl: String? = null,
+    val online: Boolean = false,
+    val players: ServerPlayers = ServerPlayers(),
+    val version: ServerVersion = ServerVersion(),
+    val motd: String = "",
+    val icon: String? = null,
+    val latencyMs: Int? = null,
+    val provider: String? = null,
+    val probedAddress: String? = null,
+    val error: String? = null,
+)
+
+data class StatusSnapshot(
+    val updatedAt: Long,
+    val serverCount: Int,
+    val onlineCount: Int,
+    val totalPlayers: Int,
+    val servers: List<ServerInfo>,
 )

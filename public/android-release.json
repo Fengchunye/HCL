@@ -1,17 +1,20 @@
 {
   "available": true,
-  "versionCode": 22,
-  "versionName": "2.0.0-alpha.16",
-  "title": "HCL 2.0.0-alpha.16",
-  "apkUrl": "/downloads/HCL-2.0.0-alpha.16-22.apk",
-  "sha256": "4dc2af3cfc34f9ed290a2ed0f6927b4ef0b8709d7bd733f0dd2289500a269590",
-  "size": 21232550,
-  "publishedAt": "2026-12-15T07:52:25.196Z",
+  "versionCode": 23,
+  "versionName": "2.0.0-alpha.17",
+  "title": "HCL 2.0.0-alpha.17",
+  "apkUrl": "/downloads/HCL-2.0.0-alpha.17-23.apk",
+  "sha256": "616689da4d346c75368a06fa62c9f008840695bc0ab368724b322c359593c8fe",
+  "size": 21636014,
+  "publishedAt": "2026-12-15T08:41:36.763Z",
   "minVersionCode": null,
   "notes": [
-    "完整身份迁移：Android 包名/namespace 改为 top.haicube.hcl，源码包、类名、偏好设置、资源、HUD 和更新临时文件统一为 HCL；应用显示名为 HCL。",
-    "更新服务迁移到 https://hcl.fengchunye.top，GitHub 仓库改为 Fengchunye/HCL，加载器缓存文件改为 .hcl-loader-profile.txt，APK 继续以 HCL-* 命名。",
-    "这是新的 Android 包，无法覆盖升级旧 HCM（top.haicube.hcm）；旧设置、实例数据和缓存不会迁移，需要在新应用中重新配置。",
-    "Node 测试 4 项通过；Android release 构建成功，versionCode 22 / versionName 2.0.0-alpha.16。aapt2 验证包名为 top.haicube.hcl、启动 Activity 为 top.haicube.hcl.MainActivity、应用显示名为 HCL，默认更新地址已编译为 https://hcl.fengchunye.top；签名证书与此前版本一致。"
+    "恢复服务器状态页并放在“下载”之后；服务端重新提供 /api/status，直接探测或回退公共状态服务，状态页每 30 秒刷新。",
+    "首次进入且运行时未准备时，逐项下载运行时清单、图形运行时（GLFW 桥接与默认渲染器）、Java 21、Java 25；不包含游戏客户端、资源文件和加载器。",
+    "创建实例后自动下载游戏核心；实例页按钮在完成前显示“下载游戏核心”，完成后变为“启动”。Forge/NeoForge 的加载器安装与处理器仍在首次启动时执行。",
+    "实例页与下载页补齐图标：分类、版本、加载器、实例以及 Modrinth 项目图标。",
+    "游戏报错画面新增“分享日志”，设置页新增“导出诊断日志”；新增全局未捕获异常日志落盘，便于真机排错。",
+    "修复部分系统首次启动时 AndroidX ProfileInstaller 转码 baseline profile 导致应用闪退的问题。",
+    "正版登录尚未启用；Azure 应用注册与 Minecraft App ID 审批步骤见 docs/microsoft-login.md。"
   ]
 }

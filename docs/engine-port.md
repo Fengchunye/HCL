@@ -65,7 +65,7 @@
 3. 支持 SDL3 窗口层（Minecraft 26.3+ 必需）并让新版实例可启动；`SdlHost` 目前只是编译占位实现，需要和运行时包一起接入。
 4. 继续验收 Forge 的二次启动、处理器产物缺失后的重装路径，以及 NeoForge/Forge 在真实 arm64 上的首次安装与处理器执行；确认 Java 8 旧版在 PackRuntime 路径下的窗口/JRE 行为后再决定是否放开限制。
 5. 把 runtime manifest 改为 HCL 自建或明确授权的组件源，保持 SHA-256 校验和上游声明。
-6. Microsoft 正版登录（等待 Azure Client ID）。
+6. Microsoft 正版登录（等待 Azure Client ID 与 Minecraft App ID 审批，申请步骤见 [microsoft-login.md](microsoft-login.md)）。
 
 ## 此前评估过的候选（仅供参考）
 

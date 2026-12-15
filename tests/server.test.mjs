@@ -28,21 +28,30 @@ const androidRelease = {
   minVersionCode: null,
 };
 
-test("update API exposes health and Android release, chat/status are gone", async () => {
+test("API exposes health, Android release and server status; chat/web are gone", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "hcl-server-"));
   try {
+    const statusSnapshot = {
+      updatedAt: 1700000000000,
+      serverCount: 1,
+      onlineCount: 1,
+      totalPlayers: 3,
+      servers: [{ id: "test", name: "Test", online: true }],
+    };
     const instance = createHclServer({
       env: {},
       publicDir: directory,
       releaseService: { getAndroid: () => androidRelease },
+      statusService: { get: async ({ force }) => ({ ...statusSnapshot, forced: force }) },
       logger: quietLogger,
     });
     const base = await listen(instance);
     try {
       const root = await (await fetch(`${base}/`)).json();
-      assert.equal(root.service, "HCL Update API");
+      assert.equal(root.service, "HCL API");
       assert.equal(root.name, "HCL");
       assert.equal(root.androidRelease, "/api/app/android");
+      assert.equal(root.status, "/api/status");
 
       const health = await fetch(`${base}/api/health`);
       assert.equal(health.status, 200);
@@ -56,9 +65,17 @@ test("update API exposes health and Android release, chat/status are gone", asyn
       const android = await (await fetch(`${base}/api/app/android`)).json();
       assert.deepEqual(android, androidRelease);
 
+      const status = await (await fetch(`${base}/api/status`)).json();
+      assert.equal(status.serverCount, 1);
+      assert.equal(status.onlineCount, 1);
+      assert.equal(status.forced, false);
+      const forcedStatus = await (await fetch(`${base}/api/status?refresh=1`)).json();
+      assert.equal(forcedStatus.forced, true);
+      const statusWrongMethod = await fetch(`${base}/api/status`, { method: "POST" });
+      assert.equal(statusWrongMethod.status, 405);
+
       for (const removed of [
         "/api/meta",
-        "/api/status",
         "/api/chat/messages",
         "/api/chat/stream",
         "/api/meta/",

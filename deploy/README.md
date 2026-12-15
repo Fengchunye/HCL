@@ -1,6 +1,6 @@
 # 部署到 VPS
 
-HCL 服务端现在只有一个职责：**发布 Android 更新清单与 APK 下载**。原来的网页版、服务器状态、聊天和 ProxyChat 桥接都已移除。
+HCL 服务端负责**发布 Android 更新清单与 APK 下载**，以及提供**海立方 Minecraft 服务器状态**。原来的网页版、聊天、Web Push 和 ProxyChat 桥接已移除。
 
 ```
 Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCL Node :8787（仅本机）
@@ -22,9 +22,10 @@ Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCL Node :8787
 | `GET` | `/` | API 信息 JSON |
 | `GET` | `/api/health` | 健康检查 |
 | `GET` | `/api/app/android` | Android 更新清单 |
+| `GET` | `/api/status` | 海立方 Minecraft 服务器状态（`?refresh=1` 强制刷新） |
 | `GET`/`HEAD` | `/downloads/<file>` | APK 下载，带 ETag 与 `Content-Length` |
 
-`/api/meta`、`/api/status`、`/api/chat/*`、`/api/push/*`、`/api/admin/*` 均返回 JSON 404。
+`/api/meta`、`/api/chat/*`、`/api/push/*`、`/api/admin/*` 均返回 JSON 404。
 
 ## 从零部署
 
@@ -44,6 +45,8 @@ sudo -u hcm npm ci --omit=dev
 ```dotenv
 HOST=127.0.0.1
 PORT=8787
+# 可选：服务器状态缓存时间（毫秒），默认 25000
+# HCL_STATUS_TTL_MS=25000
 ```
 
 systemd：
@@ -61,6 +64,7 @@ sudo systemctl enable --now hcm
 ```bash
 curl -fsS http://127.0.0.1:8787/api/health
 curl -fsS http://127.0.0.1:8787/api/app/android
+curl -fsS http://127.0.0.1:8787/api/status
 ```
 
 ## 发布 Android 更新
@@ -71,8 +75,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.16-android.apk \
-  --version-code 22 --version-name 2.0.0-alpha.16 \
+  --apk releases/HCL-2.0.0-alpha.17-android.apk \
+  --version-code 23 --version-name 2.0.0-alpha.17 \
   --notes "更新说明"
 ```
 
@@ -86,7 +90,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.16-22.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.17-23.apk
 ```
 
 注意：
@@ -105,6 +109,7 @@ curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.0-alpha.16-22.apk
 sudo systemctl status hcm --no-pager
 sudo journalctl -u hcm -n 100 --no-pager
 curl -fsS https://hcl.fengchunye.top/api/health
+curl -fsS https://hcl.fengchunye.top/api/status
 ```
 
 - 更新接口返回 404 时，先检查 `/opt/hcm/public/android-release.json` 是否存在且 JSON 合法。

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
@@ -52,9 +53,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.haicube.hcl.BuildConfig
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.ui.components.HclLogo
+import top.haicube.hcl.ui.screens.BootstrapScreen
 import top.haicube.hcl.ui.screens.DownloadsScreen
 import top.haicube.hcl.ui.screens.InstancesScreen
 import top.haicube.hcl.ui.screens.SettingsScreen
+import top.haicube.hcl.ui.screens.StatusScreen
 
 private data class DockItem(
     val tab: HclTab,
@@ -64,6 +67,7 @@ private data class DockItem(
 private val DOCK_ITEMS = listOf(
     DockItem(HclTab.INSTANCES, Icons.Filled.Home),
     DockItem(HclTab.DOWNLOADS, Icons.Filled.Download),
+    DockItem(HclTab.STATUS, Icons.Filled.Dns),
     DockItem(HclTab.SETTINGS, Icons.Filled.Tune),
 )
 
@@ -81,6 +85,8 @@ private fun HclAppContent(viewModel: HclViewModel) {
     val instances by viewModel.instances.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    val bootstrap by viewModel.bootstrap.collectAsStateWithLifecycle()
     val install by viewModel.install.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var currentTab by rememberSaveable { mutableStateOf(HclTab.INSTANCES) }
@@ -98,6 +104,8 @@ private fun HclAppContent(viewModel: HclViewModel) {
     ) {
         if (!settings.loaded) {
             SplashScreen()
+        } else if (!settings.bootstrapCompleted) {
+            BootstrapScreen(viewModel = viewModel, state = bootstrap)
         } else {
             Column(Modifier.fillMaxSize()) {
                 Box(
@@ -117,6 +125,12 @@ private fun HclAppContent(viewModel: HclViewModel) {
                             viewModel = viewModel,
                             downloads = downloads,
                             instances = instances,
+                            onOpenInstances = { currentTab = HclTab.INSTANCES },
+                        )
+                        HclTab.STATUS -> StatusScreen(
+                            viewModel = viewModel,
+                            state = status,
+                            refreshSeconds = HclViewModel.STATUS_REFRESH_SECONDS,
                         )
                         HclTab.SETTINGS -> SettingsScreen(
                             viewModel = viewModel,
@@ -139,7 +153,7 @@ private fun HclAppContent(viewModel: HclViewModel) {
                 .padding(horizontal = 16.dp, vertical = 84.dp),
         )
 
-        if (update.dialogVisible) {
+        if (update.dialogVisible && settings.bootstrapCompleted) {
             UpdateDialog(viewModel, update)
         }
     }

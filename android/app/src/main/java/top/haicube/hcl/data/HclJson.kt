@@ -72,4 +72,92 @@ object HclJson {
         }
         return result
     }
+
+    fun parseStatus(root: JSONObject): StatusSnapshot {
+        val serverArray = root.optJSONArray("servers") ?: JSONArray()
+        val servers = ArrayList<ServerInfo>(serverArray.length())
+        for (index in 0 until serverArray.length()) {
+            val item = serverArray.optJSONObject(index) ?: continue
+            val id = item.str("id")
+            val name = item.str("name")
+            if (id.isEmpty() && name.isEmpty()) continue
+
+            val addresses = ArrayList<ServerAddress>()
+            val addressArray = item.optJSONArray("addresses")
+            if (addressArray != null) {
+                for (addressIndex in 0 until addressArray.length()) {
+                    val address = addressArray.optJSONObject(addressIndex) ?: continue
+                    val value = address.str("address")
+                    if (value.isEmpty()) continue
+                    addresses.add(
+                        ServerAddress(
+                            label = address.str("label"),
+                            address = value,
+                            primary = address.optBoolean("primary", false),
+                            probe = address.optBoolean("probe", true),
+                        ),
+                    )
+                }
+            }
+
+            val playersObject = item.optJSONObject("players")
+            val players = ServerPlayers(
+                online = playersObject?.optInt("online", 0) ?: 0,
+                max = playersObject?.optInt("max", 0) ?: 0,
+                list = parsePlayerList(playersObject?.optJSONArray("list")),
+            )
+            val versionObject = item.optJSONObject("version")
+            val version = ServerVersion(
+                name = versionObject?.str("name") ?: "",
+                protocol = if (versionObject != null && versionObject.has("protocol") && !versionObject.isNull("protocol")) {
+                    versionObject.optInt("protocol")
+                } else {
+                    null
+                },
+            )
+            servers.add(
+                ServerInfo(
+                    id = id.ifEmpty { name },
+                    name = name.ifEmpty { id },
+                    type = item.str("type"),
+                    description = item.str("description"),
+                    versionHint = item.str("versionHint"),
+                    tags = stringList(item.optJSONArray("tags")),
+                    addresses = addresses,
+                    mapUrl = item.strOrNull("mapUrl"),
+                    online = item.optBoolean("online", false),
+                    players = players,
+                    version = version,
+                    motd = item.str("motd"),
+                    icon = item.strOrNull("icon"),
+                    latencyMs = item.intOrNull("latencyMs"),
+                    provider = item.strOrNull("provider"),
+                    probedAddress = item.strOrNull("probedAddress"),
+                    error = item.strOrNull("error"),
+                ),
+            )
+        }
+        return StatusSnapshot(
+            updatedAt = root.optLong("updatedAt", 0L),
+            serverCount = root.optInt("serverCount", servers.size),
+            onlineCount = root.optInt("onlineCount", servers.count { it.online }),
+            totalPlayers = root.optInt("totalPlayers", servers.sumOf { if (it.online) it.players.online else 0 }),
+            servers = servers,
+        )
+    }
+
+    private fun parsePlayerList(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        val result = ArrayList<String>(array.length())
+        for (index in 0 until array.length()) {
+            val value = array.opt(index)
+            val name = when (value) {
+                is JSONObject -> value.optString("name", "")
+                is String -> value
+                else -> ""
+            }
+            if (name.isNotBlank()) result.add(name)
+        }
+        return result
+    }
 }

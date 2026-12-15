@@ -14,6 +14,11 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,6 +28,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import net.millida.launcher.core.GameLayout
+import net.millida.launcher.core.http.Downloader
+import net.millida.launcher.core.http.TransferProgress
+import net.millida.launcher.core.runtime.RuntimeInstaller
+import net.millida.launcher.core.runtime.runtimeManifestUrl
 import top.haicube.hcl.data.AppSettings
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.HclApi
@@ -38,8 +48,13 @@ import top.haicube.hcl.data.isValidServerUrl
 import top.haicube.hcl.data.normalizeServerUrl
 import top.haicube.hcl.game.GameActivity
 import top.haicube.hcl.ui.DownloadsUiState
+import top.haicube.hcl.ui.BootstrapTaskState
+import top.haicube.hcl.ui.BootstrapTaskStatus
+import top.haicube.hcl.ui.BootstrapUiState
 import top.haicube.hcl.ui.GameInstallState
+import top.haicube.hcl.ui.StatusUiState
 import top.haicube.hcl.ui.UpdateUiState
+import top.haicube.hcl.ui.initialBootstrapUiState
 import top.haicube.hcl.util.ApkInstaller
 import top.haicube.hcl.util.InstallOutcome
 import top.haicube.hcl.util.sha256Of
@@ -60,6 +75,8 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     val instances = MutableStateFlow(store.loadInstances())
     val downloads = MutableStateFlow(DownloadsUiState())
     val update = MutableStateFlow(UpdateUiState())
+    val status = MutableStateFlow(StatusUiState())
+    val bootstrap = MutableStateFlow(initialBootstrapUiState())
     val install = MutableStateFlow<GameInstallState?>(null)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
@@ -70,6 +87,12 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     private var modrinthSearchGeneration = 0
     private var loaderGeneration = 0
     private var installJob: Job? = null
+    private val installQueue = ArrayDeque<GameInstance>()
+    private var statusJob: Job? = null
+    private var lastStatusServerUrl: String? = null
+    private val statusMutex = Mutex()
+    private var bootstrapJob: Job? = null
+    private var bootstrapStarted = false
 
     init {
         viewModelScope.launch {
@@ -87,8 +110,203 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                     initialUpdateCheckStarted = true
                     checkForUpdate(manual = false)
                 }
+                if (value.serverUrl != lastStatusServerUrl) {
+                    lastStatusServerUrl = value.serverUrl
+                    startStatusLoop(value.serverUrl)
+                }
+                if (!bootstrapStarted && !value.bootstrapCompleted) {
+                    bootstrapStarted = true
+                    startBootstrap()
+                }
             }
         }
+    }
+
+    /* ---------- first-run runtime components ---------- */
+
+    private fun startBootstrap() {
+        bootstrapJob?.cancel()
+        bootstrap.value = initialBootstrapUiState().copy(running = true)
+        bootstrapJob = viewModelScope.launch {
+            try {
+                val abi = deviceAbi()
+                if (abi != "arm64-v8a") {
+                    throw IOException(
+                        "当前设备架构 ${abi.ifBlank { "未知" }} 暂不支持运行时组件；HCL 目前只提供 arm64-v8a 运行时。",
+                    )
+                }
+                val engineLayout = GameLayout(File(app.filesDir, "engine")).also { it.ensure() }
+                val downloader = Downloader()
+                val installer = RuntimeInstaller(
+                    layout = engineLayout,
+                    downloader = downloader,
+                    manifestUrl = runtimeManifestUrl(abi),
+                )
+                runBootstrapTask("manifest") {
+                    installer.manifest()
+                }
+                runBootstrapTask("graphics") {
+                    installer.installLayer(rendererId = null) { progress ->
+                        updateBootstrapProgress("graphics", progress)
+                    }
+                }
+                runBootstrapTask("java21") {
+                    installer.installJava(javaMajor = 21, abi = abi) { progress ->
+                        updateBootstrapProgress("java21", progress)
+                    }
+                }
+                runBootstrapTask("java25") {
+                    installer.installJava(javaMajor = 25, abi = abi) { progress ->
+                        updateBootstrapProgress("java25", progress)
+                    }
+                }
+                bootstrap.update { it.copy(running = false, error = null) }
+                repository.setBootstrapCompleted(true)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                bootstrap.update {
+                    it.copy(
+                        running = false,
+                        error = error.message ?: "运行时组件准备失败",
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun runBootstrapTask(
+        id: String,
+        block: suspend () -> Unit,
+    ) {
+        updateBootstrapTask(id) {
+            it.copy(status = BootstrapTaskStatus.RUNNING, progress = null, detail = null)
+        }
+        try {
+            withContext(Dispatchers.IO) { block() }
+            updateBootstrapTask(id) {
+                it.copy(status = BootstrapTaskStatus.DONE, progress = 1f, detail = "已完成")
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            updateBootstrapTask(id) {
+                it.copy(
+                    status = BootstrapTaskStatus.FAILED,
+                    detail = error.message ?: "下载失败",
+                )
+            }
+            throw error
+        }
+    }
+
+    private fun updateBootstrapTask(id: String, transform: (BootstrapTaskState) -> BootstrapTaskState) {
+        bootstrap.update { state ->
+            state.copy(
+                tasks = state.tasks.map { task ->
+                    if (task.id == id) transform(task) else task
+                },
+            )
+        }
+    }
+
+    private fun updateBootstrapProgress(id: String, progress: TransferProgress) {
+        val fraction = if (progress.totalBytes > 0) {
+            (progress.doneBytes.toFloat() / progress.totalBytes).coerceIn(0f, 1f)
+        } else {
+            null
+        }
+        updateBootstrapTask(id) { it.copy(progress = fraction) }
+    }
+
+    fun retryBootstrap() {
+        bootstrapStarted = true
+        startBootstrap()
+    }
+
+    fun skipBootstrap() {
+        viewModelScope.launch {
+            bootstrapJob?.cancel()
+            bootstrap.update { it.copy(running = false) }
+            repository.setBootstrapCompleted(true)
+        }
+    }
+
+    private fun deviceAbi(): String {
+        val abi = when (File(app.applicationInfo.nativeLibraryDir.orEmpty()).name) {
+            "arm64" -> "arm64-v8a"
+            "arm" -> "armeabi-v7a"
+            "x86_64" -> "x86_64"
+            "x86" -> "x86"
+            else -> null
+        }
+        return abi ?: Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+    }
+
+    /* ---------- server status ---------- */
+
+    private fun startStatusLoop(serverUrl: String) {
+        statusJob?.cancel()
+        statusJob = null
+        status.value = StatusUiState()
+        if (serverUrl.isBlank()) return
+        statusJob = viewModelScope.launch {
+            while (isActive) {
+                refreshStatusInternal(serverUrl, force = false, manual = false)
+                delay(STATUS_REFRESH_SECONDS * 1000L)
+            }
+        }
+    }
+
+    fun refreshStatusNow() {
+        val serverUrl = lastStatusServerUrl?.takeIf { it.isNotBlank() } ?: return
+        viewModelScope.launch {
+            refreshStatusInternal(serverUrl, force = true, manual = true)
+        }
+    }
+
+    private suspend fun refreshStatusInternal(
+        serverUrl: String,
+        force: Boolean,
+        manual: Boolean,
+    ) {
+        if (serverUrl != lastStatusServerUrl) return
+        statusMutex.withLock {
+            if (serverUrl != lastStatusServerUrl) return
+            status.update {
+                it.copy(
+                    refreshing = true,
+                    error = if (it.snapshot == null) null else it.error,
+                )
+            }
+            try {
+                val snapshot = api.getStatus(serverUrl, force)
+                if (serverUrl == lastStatusServerUrl) {
+                    status.value = StatusUiState(
+                        snapshot = snapshot,
+                        refreshing = false,
+                        error = null,
+                        lastLoadedAt = System.currentTimeMillis(),
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (serverUrl == lastStatusServerUrl) {
+                    val message = error.message ?: "无法获取服务器状态"
+                    status.update { it.copy(refreshing = false, error = message) }
+                    if (manual) notifyUser(message)
+                }
+            } finally {
+                if (serverUrl == lastStatusServerUrl) {
+                    status.update { it.copy(refreshing = false) }
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val STATUS_REFRESH_SECONDS = 30
     }
 
     /* ---------- settings ---------- */
@@ -165,7 +383,8 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         instances.value = next
         store.saveInstances(next)
         runCatching { InstancePaths.ensure(app, instance) }
-        notifyUser("已创建实例：${instance.name}")
+        enqueueInstall(instance, announce = false)
+        notifyUser("已创建实例并开始下载游戏核心：${instance.name}")
         return instance
     }
 
@@ -186,6 +405,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteInstance(id: String) {
         val target = instances.value.firstOrNull { it.id == id } ?: return
+        installQueue.removeAll { it.id == id }
         val next = instances.value.filterNot { it.id == id }
         instances.value = next
         store.saveInstances(next)
@@ -207,8 +427,8 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             notifyUser("${instance.loader} 实例缺少加载器版本")
             return
         }
-        if (installJob?.isActive == true) {
-            notifyUser("游戏文件正在下载，请等待完成后再启动")
+        if (!instance.gameInstalled) {
+            notifyUser("游戏核心尚未下载完成，请先点击“下载游戏核心”")
             return
         }
         val directory = InstancePaths.ensure(app, instance)
@@ -226,52 +446,80 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun installGameCore(instance: GameInstance) {
-        if (instance.loader !in setOf("Vanilla", "Fabric")) {
-            notifyUser("${instance.loader} 加载器文件安装暂未接入")
+        enqueueInstall(instance, announce = true)
+    }
+
+    private fun enqueueInstall(instance: GameInstance, announce: Boolean) {
+        if (instance.gameInstalled) {
+            if (announce) notifyUser("${instance.name} 的游戏核心已经下载完成")
             return
         }
+        if (instance.loader !in setOf("Vanilla", "Fabric", "Forge", "NeoForge")) {
+            if (announce) notifyUser("${instance.loader} 加载器文件安装暂未接入")
+            return
+        }
+        if (install.value?.instanceId == instance.id || installQueue.any { it.id == instance.id }) {
+            if (announce) notifyUser("${instance.name} 已在下载队列中")
+            return
+        }
+        installQueue.addLast(instance)
         if (installJob?.isActive == true) {
-            notifyUser("已有下载任务正在进行，请等待完成")
+            if (announce) notifyUser("已将 ${instance.name} 加入下载队列")
             return
         }
-        install.value = GameInstallState(
-            instanceId = instance.id,
-            instanceName = instance.name,
-            stage = "准备中",
-        )
-        installJob = viewModelScope.launch(Dispatchers.IO) {
+        installJob = viewModelScope.launch {
             try {
-                val result = MinecraftCoreInstaller(app, api).install(instance) { progress ->
-                    install.update { state ->
-                        if (state?.instanceId == instance.id) {
-                            state.copy(
-                                stage = progress.stage,
-                                current = progress.current,
-                                total = progress.total,
-                            )
-                        } else {
-                            state
+                while (true) {
+                    val queued = installQueue.removeFirstOrNull() ?: break
+                    val instance = instances.value.firstOrNull { it.id == queued.id } ?: continue
+                    if (instance.gameInstalled) continue
+                    install.value = GameInstallState(
+                        instanceId = instance.id,
+                        instanceName = instance.name,
+                        stage = "准备中",
+                    )
+                    try {
+                        val result = MinecraftCoreInstaller(app, api).install(instance) { progress ->
+                            install.update { state ->
+                                if (state?.instanceId == instance.id) {
+                                    state.copy(
+                                        stage = progress.stage,
+                                        current = progress.current,
+                                        total = progress.total,
+                                    )
+                                } else {
+                                    state
+                                }
+                            }
                         }
+                        if (instances.value.any { it.id == instance.id }) {
+                            markInstanceInstalled(instance.id)
+                            val loaderNote = when (instance.loader) {
+                                "Fabric" -> "；Fabric 加载器配置已就绪"
+                                "Forge", "NeoForge" -> "；${instance.loader} 加载器将在首次启动时安装"
+                                else -> ""
+                            }
+                            notifyUser("游戏核心已下载：Minecraft ${result.versionId}$loaderNote")
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        notifyUser(error.message ?: "下载游戏核心失败")
                     }
                 }
+            } finally {
                 install.value = null
-                if (result.loaderProfileId != null) {
-                    notifyUser(
-                        "已下载游戏核心与 Fabric 加载器（${result.loaderProfileId}）：${result.assetCount} 个资源文件；启动内核待后续接入",
-                    )
-                } else {
-                    notifyUser(
-                        "已下载游戏核心文件 Minecraft ${result.versionId}：客户端 + ${result.libraryCount} 个依赖库 + ${result.assetCount} 个资源文件",
-                    )
-                }
-            } catch (error: CancellationException) {
-                install.value = null
-                throw error
-            } catch (error: Exception) {
-                install.value = null
-                notifyUser(error.message ?: "下载游戏文件失败")
+                installJob = null
             }
         }
+    }
+
+    private fun markInstanceInstalled(id: String) {
+        val next = instances.value.map { instance ->
+            if (instance.id == id) instance.copy(gameInstalled = true) else instance
+        }
+        instances.value = next
+        store.saveInstances(next)
     }
 
     /* ---------- downloads ---------- */

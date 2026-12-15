@@ -23,6 +23,7 @@ data class AppSettings(
     val theme: String = "system",
     val accent: String = "sea",
     val updateNotifications: Boolean = false,
+    val bootstrapCompleted: Boolean = false,
 )
 
 val HCL_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
@@ -55,6 +56,7 @@ class SettingsRepository(private val context: Context) {
         val theme = stringPreferencesKey("theme")
         val accent = stringPreferencesKey("accent")
         val updateNotifications = booleanPreferencesKey("update_notifications")
+        val bootstrapCompleted = booleanPreferencesKey("bootstrap_completed")
     }
 
     val settings: Flow<AppSettings> = context.hclDataStore.data
@@ -80,6 +82,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setUpdateNotifications(value: Boolean) {
         context.hclDataStore.edit { it[Keys.updateNotifications] = value }
     }
+
+    suspend fun setBootstrapCompleted(value: Boolean) {
+        context.hclDataStore.edit { it[Keys.bootstrapCompleted] = value }
+    }
 }
 
 internal fun mapSettings(prefs: Preferences): AppSettings {
@@ -92,5 +98,6 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         theme = prefs[keys.theme].takeIf { it in HCL_THEME_IDS } ?: "system",
         accent = prefs[keys.accent].takeIf { it in HCL_ACCENT_IDS } ?: "sea",
         updateNotifications = prefs[keys.updateNotifications] ?: false,
+        bootstrapCompleted = prefs[keys.bootstrapCompleted] ?: false,
     )
 }

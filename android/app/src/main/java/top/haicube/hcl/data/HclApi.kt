@@ -100,6 +100,18 @@ class HclApi {
         }
     }
 
+    suspend fun getStatus(baseUrl: String, force: Boolean = false): StatusSnapshot {
+        val url = buildUrl(baseUrl, if (force) "/api/status?refresh=1" else "/api/status")
+        return try {
+            val text = fetchText(url)
+            HclJson.parseStatus(JSONObject(text))
+        } catch (error: ApiException) {
+            throw error
+        } catch (error: Exception) {
+            throw ApiException(0, "INVALID_RESPONSE", "服务器状态解析失败")
+        }
+    }
+
     suspend fun getMinecraftVersions(): List<MinecraftVersion> {
         val text = fetchText("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
         return runCatching {

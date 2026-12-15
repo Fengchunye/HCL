@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP } from './src/config.mjs';
 import { ReleaseService } from './src/release.mjs';
+import { StatusService } from './src/status.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
 const DEFAULT_PUBLIC_DIR = path.join(ROOT_DIR, 'public');
@@ -22,6 +23,12 @@ function readPort(value, fallback) {
   if (value === undefined || value === '') return fallback;
   const port = Number(value);
   return Number.isInteger(port) && port >= 0 && port <= 65535 ? port : fallback;
+}
+
+function readPositiveInt(value, fallback) {
+  if (value === undefined || value === '') return fallback;
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : fallback;
 }
 
 function sendJson(res, status, payload, extraHeaders = {}) {
@@ -134,11 +141,16 @@ export function createHclServer({
   env = process.env,
   publicDir = DEFAULT_PUBLIC_DIR,
   releaseService = null,
+  statusService = null,
   logger = console,
 } = {}) {
   const host = String(env.HOST || '127.0.0.1');
   const port = readPort(env.PORT, 8787);
   const release = releaseService || new ReleaseService({ publicDir, logger });
+  const status = statusService || new StatusService({
+    ttlMs: readPositiveInt(env.HCL_STATUS_TTL_MS, 25_000),
+    logger,
+  });
 
   const server = http.createServer(async (req, res) => {
     let url;
@@ -174,6 +186,15 @@ export function createHclServer({
           sendJson(res, 200, androidRelease);
           return;
         }
+        if (url.pathname === '/api/status') {
+          requireMethod(req, ['GET']);
+          const force = ['1', 'true', 'yes'].includes(
+            String(url.searchParams.get('refresh') || '').toLowerCase(),
+          );
+          const result = await status.get({ force });
+          sendJson(res, 200, result);
+          return;
+        }
         sendJson(res, 404, {
           error: { code: 'NOT_FOUND', message: '接口不存在' },
         });
@@ -183,10 +204,11 @@ export function createHclServer({
       if (url.pathname === '/') {
         requireMethod(req, ['GET']);
         sendJson(res, 200, {
-          service: 'HCL Update API',
+          service: 'HCL API',
           name: APP.name,
           version: APP.version,
           androidRelease: '/api/app/android',
+          status: '/api/status',
           health: '/api/health',
         });
         return;
@@ -271,12 +293,12 @@ async function start() {
   server.listen(config.port, config.host, () => {
     const shownHost = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host;
     console.log('');
-    console.log(`HCL Update API v${APP.version}`);
+    console.log(`HCL API v${APP.version}`);
     console.log(`Local:    http://${shownHost}:${config.port}`);
     if (config.host === '0.0.0.0' || config.host === '::') {
       for (const url of lanUrls(config.port)) console.log(`LAN:      ${url}`);
     }
-    console.log('Scope:    Android update manifest and APK downloads only');
+    console.log('Scope:    Android updates and Minecraft server status');
     console.log('');
   });
 

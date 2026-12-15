@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Dns
@@ -55,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +74,7 @@ import androidx.core.content.ContextCompat
 import top.haicube.hcl.BuildConfig
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.AppSettings
+import top.haicube.hcl.data.InstancePaths
 import top.haicube.hcl.data.isValidServerUrl
 import top.haicube.hcl.data.normalizeServerUrl
 import top.haicube.hcl.ui.UpdateUiState
@@ -82,7 +85,12 @@ import top.haicube.hcl.ui.components.SectionTitle
 import top.haicube.hcl.ui.theme.HCL_ACCENTS
 import top.haicube.hcl.ui.theme.accentSpec
 import top.haicube.hcl.util.copyToClipboard
+import top.haicube.hcl.util.DiagnosticExporter
 import top.haicube.hcl.util.openUrl
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(
@@ -91,6 +99,7 @@ fun SettingsScreen(
     update: UpdateUiState,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -126,7 +135,7 @@ fun SettingsScreen(
             ScreenHeading(
                 eyebrow = "HCL",
                 title = "设置",
-                subtitle = "外观、更新与关于",
+                subtitle = "外观、更新、诊断与关于",
             )
         }
         item {
@@ -144,6 +153,10 @@ fun SettingsScreen(
                 update = update,
                 toggleNotifications = toggleNotifications,
             )
+        }
+        item { CardGap() }
+        item {
+            DiagnosticsCard(viewModel = viewModel, scope = scope)
         }
         item { CardGap() }
         item {
@@ -294,8 +307,8 @@ private fun ServerCard(
     HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
         SectionTitle(
             icon = Icons.Filled.Dns,
-            title = "更新服务",
-            subtitle = "仅用于 APK 更新检查与下载",
+            title = "更新与状态服务",
+            subtitle = "用于 APK 更新检查与服务器状态查询",
         )
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(
@@ -309,7 +322,7 @@ private fun ServerCard(
                     if (changed && !valid && input.isNotBlank()) {
                         "请输入有效的 http(s) 地址"
                     } else {
-                        "当前只保留更新发布接口；聊天、状态与文档接口已移除"
+                        "更新与服务器状态使用同一服务地址；聊天与文档接口已移除"
                     },
                 )
             },
@@ -338,6 +351,60 @@ private fun ServerCard(
             ) {
                 Text("保存")
             }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticsCard(
+    viewModel: HclViewModel,
+    scope: CoroutineScope,
+) {
+    val context = LocalContext.current
+    HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+        SectionTitle(
+            icon = Icons.Filled.BugReport,
+            title = "诊断与日志",
+            subtitle = "排查实机启动失败",
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "游戏日志位于 Android/data/top.haicube.hcl/files/instances/<实例ID>/logs/；Android 11 及以上通常无法在文件管理器中直接看到。点击下方按钮会打包 HCL 与各实例日志，并打开系统分享面板。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "压缩包可能包含玩家名和游戏日志，请仅发送给可信的对象。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = {
+                scope.launch {
+                    val archive = withContext(Dispatchers.IO) {
+                        DiagnosticExporter.createArchive(
+                            context = context,
+                            instanceDirs = viewModel.instances.value.map { instance ->
+                                InstancePaths.directory(context, instance)
+                            },
+                        )
+                    }
+                    if (!DiagnosticExporter.shareArchive(context, archive)) {
+                        viewModel.notifyUser("没有可用的分享应用")
+                    }
+                }
+            },
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.BugReport,
+                contentDescription = null,
+                modifier = Modifier.size(17.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("导出诊断日志")
         }
     }
 }

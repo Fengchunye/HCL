@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -50,6 +52,7 @@ import top.haicube.hcl.ui.GameInstallState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
 import top.haicube.hcl.ui.components.TagChip
+import top.haicube.hcl.ui.components.loaderIcon
 
 @Composable
 fun InstancesScreen(
@@ -97,11 +100,20 @@ fun InstancesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "我的实例",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.ViewInAr,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "我的实例",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
                     Text(
                         text = if (instances.isEmpty()) {
                             "还没有创建实例"
@@ -314,6 +326,7 @@ private fun InstanceCard(
     } else {
         "${instance.loader} ${instance.loaderVersion}"
     }
+    val installed = instance.gameInstalled
     HclCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(
@@ -322,11 +335,11 @@ private fun InstanceCard(
                 modifier = Modifier.size(46.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "MC",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    Icon(
+                        imageVector = loaderIcon(instance.loader),
+                        contentDescription = "${instance.loader} 实例",
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(25.dp),
                     )
                 }
             }
@@ -370,36 +383,30 @@ private fun InstanceCard(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (instance.loader == "Vanilla" || instance.loader == "Fabric") {
-                TextButton(
-                    onClick = onInstall,
-                    enabled = !installBusy,
-                ) {
-                    Text(
-                        when {
-                            installState != null -> "下载中…"
-                            instance.loader == "Fabric" -> "下载游戏与Fabric"
-                            else -> "下载游戏核心"
-                        },
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
-            }
-            OutlinedButton(onClick = onLaunch) {
+            OutlinedButton(
+                onClick = if (installed) onLaunch else onInstall,
+                enabled = installed || !installBusy,
+            ) {
                 Icon(
-                    imageVector = Icons.Filled.PlayArrow,
+                    imageVector = if (installed) Icons.Filled.PlayArrow else Icons.Filled.Download,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("启动")
+                Text(if (installed) "启动" else "下载游戏核心")
             }
         }
         Text(
-            text = when (instance.loader) {
-                "Vanilla" -> "点击“启动”打开游戏（实验：仅原版、arm64 环境；Java 8 旧版暂不支持；触摸控制为初版）。"
-                "Fabric" -> "点击“启动”补齐 Fabric 配置并打开游戏（实验：需 Java 17+、arm64 环境；触摸控制为初版）。"
-                "Forge", "NeoForge" -> "点击“启动”首次自动安装 ${instance.loader} 加载器并打开游戏，之后复用已安装配置（实验：需 Java 17+、arm64 环境、非 SDL3 版本；触摸控制为初版）。"
+            text = when {
+                !installed -> if (installBusy) {
+                    "游戏核心正在下载或等待下载，完成后按钮会变为“启动”。"
+                } else {
+                    "游戏核心尚未下载完成，点击“下载游戏核心”可继续下载。"
+                }
+                instance.loader == "Vanilla" -> "点击“启动”打开游戏（实验：仅原版、arm64 环境；Java 8 旧版暂不支持；触摸控制为初版）。"
+                instance.loader == "Fabric" -> "点击“启动”补齐 Fabric 配置并打开游戏（实验：需 Java 17+、arm64 环境；触摸控制为初版）。"
+                instance.loader == "Forge" || instance.loader == "NeoForge" ->
+                    "点击“启动”首次自动安装 ${instance.loader} 加载器并打开游戏，之后复用已安装配置（实验：需 Java 17+、arm64 环境、非 SDL3 版本；触摸控制为初版）。"
                 else -> "当前仅原版、Fabric、Forge 与 NeoForge 实例可启动；${instance.loader} 启动尚未接入。"
             },
             modifier = Modifier.padding(top = 8.dp),

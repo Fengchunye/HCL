@@ -9,6 +9,8 @@ Third-party components and data sources currently used:
 - Fusion Pixel Font (c) TakWolf and contributors, SIL Open Font License 1.1.
 - Game version metadata and files from Mojang's public version manifest.
 - Resource metadata and files from the Modrinth API.
+- Coil 3 image loading library, copyright (C) Coil contributors, Apache-2.0.
+  https://github.com/coil-kt/coil
 - NeoForge version metadata via the official NeoForged Maven repository and
   the BMCLAPI mirror.
 - Millida Launcher for Android, copyright (C) Millida Launcher contributors,

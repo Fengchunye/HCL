@@ -24,6 +24,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +64,7 @@ import net.millida.launcher.core.runtime.runtimeManifestUrl
 import net.millida.launcher.runtime.GameKeepAliveService
 import net.millida.launcher.runtime.GameSurfaceView
 import org.lwjgl.glfw.CallbackBridge
+import top.haicube.hcl.util.DiagnosticExporter
 
 /**
  * First-stage game host. The real JVM and GL surface live in a separate
@@ -79,6 +81,7 @@ class GameActivity : ComponentActivity() {
     private lateinit var overlay: LinearLayout
     private lateinit var statusView: TextView
     private lateinit var backButton: Button
+    private lateinit var shareButton: Button
     private lateinit var controlsView: ComposeView
     private val surfaceReady = CompletableDeferred<Unit>()
     private val grabbed = MutableStateFlow(false)
@@ -90,6 +93,8 @@ class GameActivity : ComponentActivity() {
     @Volatile
     private var gameRunning = false
     private var inputSyncJob: Job? = null
+    private var activeInstanceDir: String? = null
+    private var lastFailureMessage: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -171,8 +176,14 @@ class GameActivity : ComponentActivity() {
             visibility = View.GONE
             setOnClickListener { finish() }
         }
+        shareButton = Button(this).apply {
+            text = "分享日志"
+            visibility = View.GONE
+            setOnClickListener { shareLogs() }
+        }
         overlay.addView(statusView)
         overlay.addView(backButton)
+        overlay.addView(shareButton)
         root.addView(
             overlay,
             FrameLayout.LayoutParams(
@@ -192,6 +203,7 @@ class GameActivity : ComponentActivity() {
             showError("启动参数不完整。")
             return
         }
+        activeInstanceDir = instanceDir
 
         statusView.text = "准备启动 ${instanceName.ifBlank { versionId }}"
         scope.launch {
@@ -440,7 +452,12 @@ class GameActivity : ComponentActivity() {
             throw cancelled
         } catch (error: Throwable) {
             Log.e(TAG, "Minecraft launch failed", error)
-            showError("启动失败：${error.message ?: error.javaClass.simpleName}\n日志目录：${File(instanceDir, "logs").absolutePath}")
+            recordLaunchError(instanceDir, error)
+            showError(
+                "启动失败：${error.message ?: error.javaClass.simpleName}\n" +
+                    "日志：${File(instanceDir, "logs").absolutePath}\n" +
+                    "可点击“分享日志”导出诊断压缩包。",
+            )
         }
     }
 
@@ -579,6 +596,8 @@ class GameActivity : ComponentActivity() {
             overlay.visibility = View.VISIBLE
             statusView.text = message
             backButton.visibility = View.VISIBLE
+            lastFailureMessage = message
+            shareButton.visibility = View.VISIBLE
         }
     }
 
@@ -589,6 +608,47 @@ class GameActivity : ComponentActivity() {
             overlay.visibility = View.VISIBLE
             statusView.text = message
             backButton.visibility = View.VISIBLE
+            lastFailureMessage = message
+            shareButton.visibility = View.VISIBLE
+        }
+    }
+
+    private fun recordLaunchError(instanceDir: File, error: Throwable) {
+        runCatching {
+            val logs = File(instanceDir, "logs").apply { mkdirs() }
+            File(logs, "hcl-game.log").appendText(
+                "\n[${Instant.now()}] 启动失败：${error.message ?: error.javaClass.simpleName}\n" +
+                    error.stackTraceToString() + "\n",
+            )
+        }
+    }
+
+    private fun shareLogs() {
+        val instance = activeInstanceDir?.takeIf { it.isNotBlank() }?.let(::File)
+        val message = lastFailureMessage
+        scope.launch {
+            val archive = runCatching {
+                withContext(Dispatchers.IO) {
+                    DiagnosticExporter.createArchive(
+                        context = applicationContext,
+                        instanceDirs = listOfNotNull(instance),
+                        errorMessage = message,
+                    )
+                }
+            }.getOrElse { error ->
+                runOnUiThread {
+                    statusView.text = "${statusView.text}\n无法生成日志压缩包：${error.message}"
+                }
+                return@launch
+            }
+            val shared = withContext(Dispatchers.Main.immediate) {
+                DiagnosticExporter.shareArchive(this@GameActivity, archive)
+            }
+            if (!shared) {
+                runOnUiThread {
+                    statusView.text = "${statusView.text}\n没有可用的分享应用。"
+                }
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package top.haicube.hcl.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +25,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,10 +51,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import top.haicube.hcl.HclViewModel
 import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.LoaderVersion
@@ -58,21 +69,24 @@ import top.haicube.hcl.ui.DownloadsUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
 import top.haicube.hcl.ui.components.TagChip
+import top.haicube.hcl.ui.components.loaderIcon
 
 private enum class DownloadCategory(
     val label: String,
+    val icon: ImageVector,
     val placeholderText: String? = null,
     val modrinthType: String? = null,
 ) {
-    GAME("游戏"),
+    GAME("游戏", Icons.Filled.ViewInAr),
     LOADER(
         "加载器",
-        "Fabric、Forge、NeoForge 的版本列表与安装会在启动内核移植阶段接入。当前可先在“游戏”页创建原版实例。",
+        Icons.Filled.Build,
+        "Fabric、Forge、NeoForge 的版本列表与安装；创建实例后会自动下载游戏核心。",
     ),
-    MOD("模组", modrinthType = "mod"),
-    RESOURCEPACK("材质", modrinthType = "resourcepack"),
-    SHADER("光影", modrinthType = "shader"),
-    MODPACK("整合包", modrinthType = "modpack"),
+    MOD("模组", Icons.Filled.Extension, modrinthType = "mod"),
+    RESOURCEPACK("材质", Icons.Filled.Palette, modrinthType = "resourcepack"),
+    SHADER("光影", Icons.Filled.AutoAwesome, modrinthType = "shader"),
+    MODPACK("整合包", Icons.Filled.Inventory2, modrinthType = "modpack"),
 }
 
 @Composable
@@ -80,6 +94,7 @@ fun DownloadsScreen(
     viewModel: HclViewModel,
     downloads: DownloadsUiState,
     instances: List<GameInstance>,
+    onOpenInstances: () -> Unit,
 ) {
     var category by rememberSaveable { mutableStateOf(DownloadCategory.GAME) }
     var showSnapshots by rememberSaveable { mutableStateOf(false) }
@@ -139,6 +154,7 @@ fun DownloadsScreen(
                 DownloadCategory.entries.forEach { item ->
                     CategoryChip(
                         label = item.label,
+                        icon = item.icon,
                         selected = item == category,
                         onClick = { category = item },
                     )
@@ -177,7 +193,10 @@ fun DownloadsScreen(
                         items(versions, key = { it.id }) { version ->
                             VersionCard(
                                 version = version,
-                                onCreate = { viewModel.createInstance(version) },
+                                onCreate = {
+                                    viewModel.createInstance(version)
+                                    onOpenInstances()
+                                },
                             )
                         }
                     }
@@ -277,6 +296,13 @@ fun DownloadsScreen(
                         modifier = Modifier.padding(horizontal = 20.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Build,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(21.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "加载器",
@@ -308,6 +334,7 @@ fun DownloadsScreen(
                             listOf("Fabric", "Forge", "NeoForge").forEach { loader ->
                                 CategoryChip(
                                     label = loader,
+                                    icon = loaderIcon(loader),
                                     selected = downloads.loaderType == loader,
                                     onClick = { viewModel.selectLoaderType(loader) },
                                 )
@@ -358,6 +385,7 @@ fun DownloadsScreen(
                                         gameVersion = downloads.loaderGameVersion,
                                         loaderVersion = version.version,
                                     )
+                                    onOpenInstances()
                                 },
                             )
                         }
@@ -508,6 +536,7 @@ fun DownloadsScreen(
 @Composable
 private fun CategoryChip(
     label: String,
+    icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -528,17 +557,32 @@ private fun CategoryChip(
         ),
         modifier = Modifier.clickable(onClick = onClick),
     ) {
-        Text(
-            text = label,
+        Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Text(
+                text = label,
+                modifier = Modifier.padding(start = 5.dp),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
     }
 }
 
@@ -556,11 +600,20 @@ private fun VersionListHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "游戏版本",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.ViewInAr,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(19.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "游戏版本",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
             Text(
                 text = if (downloads.loadingVersions) {
                     "正在刷新…"
@@ -587,6 +640,23 @@ private fun VersionCard(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primaryContainer,
+                        RoundedCornerShape(14.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ViewInAr,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -643,6 +713,23 @@ private fun LoaderVersionCard(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        RoundedCornerShape(14.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = loaderIcon(version.loader),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = version.version,
@@ -682,16 +769,27 @@ private fun ModrinthProjectCard(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.size(42.dp),
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = project.title.take(1).uppercase(),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                Text(
+                    text = project.title.take(1).uppercase(),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                if (!project.iconUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = project.iconUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
                     )
                 }
             }

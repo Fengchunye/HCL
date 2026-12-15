@@ -32,7 +32,8 @@ data class CoreInstallResult(
  * Downloads a Minecraft game core for an instance. Vanilla installs get the
  * version JSON, client jar, library jars and asset objects. Fabric installs
  * get the same vanilla base plus the Fabric loader profile and its libraries.
- * Loader installer processors (Forge/NeoForge) are later stages.
+ * Forge and NeoForge instances get the vanilla base files here; their loader
+ * installer and processors still run when the instance is launched.
  */
 class MinecraftCoreInstaller(
     private val context: Context,
@@ -50,6 +51,7 @@ class MinecraftCoreInstaller(
                 val profileId = installFabric(instance, root, onProgress)
                 base.copy(loaderProfileId = profileId)
             }
+            "Forge", "NeoForge" -> installVanilla(instance, root, onProgress)
             else -> throw IllegalStateException("${instance.loader} 加载器文件安装暂未接入")
         }
     }

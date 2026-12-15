@@ -48,6 +48,7 @@ class LauncherStore(context: Context) {
                         loader = item.optString("loader", "Vanilla").ifBlank { "Vanilla" },
                         loaderVersion = item.optString("loaderVersion", ""),
                         createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+                        gameInstalled = item.optBoolean("gameInstalled", false),
                     ),
                 )
             }
@@ -66,7 +67,8 @@ class LauncherStore(context: Context) {
                     .put("versionType", instance.versionType)
                     .put("loader", instance.loader)
                     .put("loaderVersion", instance.loaderVersion)
-                    .put("createdAt", instance.createdAt),
+                    .put("createdAt", instance.createdAt)
+                    .put("gameInstalled", instance.gameInstalled),
             )
         }
         prefs.edit().putString(KEY_INSTANCES, array.toString()).apply()
