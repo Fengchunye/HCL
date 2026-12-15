@@ -332,18 +332,12 @@ private fun InstanceCard(
     val installed = instance.gameInstalled
     HclCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
+            Image(
+                painter = painterResource(loaderIconRes(instance.loader)),
+                contentDescription = "${instance.loader} 实例",
                 modifier = Modifier.size(46.dp),
-            ) {
-                Image(
-                    painter = painterResource(loaderIconRes(instance.loader)),
-                    contentDescription = "${instance.loader} 实例",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
-            }
+                contentScale = ContentScale.Fit,
+            )
             Column(
                 modifier = Modifier
                     .weight(1f)

@@ -1,18 +1,17 @@
 {
   "available": true,
-  "versionCode": 25,
-  "versionName": "2.0.0-alpha.19",
-  "title": "HCL 2.0.0-alpha.19",
-  "apkUrl": "/downloads/HCL-2.0.0-alpha.19-25.apk",
-  "sha256": "906b902ec17650c0784f42c94fd3a5ec6ced3b83aa1173a502871b5a6eb48fc3",
-  "size": 21644742,
-  "publishedAt": "2026-12-15T09:47:15.524Z",
+  "versionCode": 26,
+  "versionName": "2.0.0-alpha.20",
+  "title": "HCL 2.0.0-alpha.20",
+  "apkUrl": "/downloads/HCL-2.0.0-alpha.20-26.apk",
+  "sha256": "381a339c41726b5749c262a7ec309a4a011cb90ad9d5825fbd7983cbf0c79c37",
+  "size": 21646038,
+  "publishedAt": "2026-12-15T10:20:14.623Z",
   "minVersionCode": null,
   "notes": [
-    "服务器状态页支持服务端热更新：在服务器面板修改 /opt/hcm/data/status-servers.json，保存后下次 /api/status 请求生效，无需重启 Node 服务或发布 App；无效配置会保留上一次有效列表。",
-    "状态页新增“小卡片/大卡片”切换：小卡片收起描述与 MOTD、缩小图标和间距并合并状态行；切换结果会保存在本机。",
-    "下载页草方块图标改用 PCL 同款图标（已署名），其他加载器图标不变。",
-    "设置页诊断说明补充游戏出现 HUD 后无提示退出的排查方式；该类问题需要导出 hcl-game.log 与可能的 native-crash.txt。",
-    "已知问题：Android 17 真机在 HUD 出现约 1 秒后仍可能静默退出；上一版的原生库只读加载错误已修复，本次静默退出需要新日志继续定位。"
+    "服务器状态页的切换改为纯图标按钮，在单列与双列显示之间切换；双列模式自动使用紧凑卡片，主地址复制保留，切回单列查看完整信息。",
+    "实例列表图标去掉额外圆形底色，直接显示草方块或对应加载器图标。",
+    "服务端状态列表热更新保持不变；线上数据文件与 /api/status 已验证可热加载。",
+    "已知问题：Android 17 真机在游戏 HUD 出现约 1 秒后仍可能静默退出；引擎的退出钩子直接结束游戏进程，所以没有应用内报错。请用新版复现后从设置页导出诊断日志（含 hcl-game.log / native-crash.txt）并发送。"
   ]
 }

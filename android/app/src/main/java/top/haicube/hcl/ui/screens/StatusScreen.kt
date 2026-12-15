@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,11 +75,26 @@ fun StatusScreen(
     viewModel: HclViewModel,
     state: StatusUiState,
     refreshSeconds: Int,
-    compactCards: Boolean,
-    onCompactCardsChange: (Boolean) -> Unit,
+    twoColumns: Boolean,
+    onTwoColumnsChange: (Boolean) -> Unit,
 ) {
     val snapshot = state.snapshot
     val context = LocalContext.current
+    val onCopy: (String) -> Unit = { address ->
+        val copied = copyToClipboard(
+            context,
+            "服务器地址",
+            address,
+        )
+        viewModel.notifyUser(if (copied) "已复制服务器地址" else "复制失败，请稍后再试")
+    }
+    val onOpenMap: (String) -> Unit = { url ->
+        if (!openUrl(context, url)) {
+            viewModel.notifyUser("无法打开网页地图")
+        }
+    }
+    fun serverKey(server: ServerInfo): String =
+        server.id.ifBlank { "${server.name}-${server.addresses.firstOrNull()?.address}" }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -146,30 +162,52 @@ fun StatusScreen(
             ServerListHeading(
                 snapshot = snapshot,
                 refreshSeconds = refreshSeconds,
-                compact = compactCards,
-                onToggleCompact = { onCompactCardsChange(!compactCards) },
+                twoColumns = twoColumns,
+                onToggleColumns = { onTwoColumnsChange(!twoColumns) },
             )
         }
 
-        items(snapshot.servers, key = { it.id.ifBlank { "${it.name}-${it.addresses.firstOrNull()?.address}" } }) { server ->
-            ServerCard(
-                server = server,
-                compact = compactCards,
-                onCopy = { address ->
-                    val copied = copyToClipboard(
-                        context,
-                        "服务器地址",
-                        address,
-                    )
-                    viewModel.notifyUser(if (copied) "已复制服务器地址" else "复制失败，请稍后再试")
-                },
-                onOpenMap = { url ->
-                    if (!openUrl(context, url)) {
-                        viewModel.notifyUser("无法打开网页地图")
+        if (twoColumns) {
+            items(
+                items = snapshot.servers.chunked(2),
+                key = { row -> row.joinToString("|") { serverKey(it) } },
+            ) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    row.forEach { server ->
+                        ServerCard(
+                            server = server,
+                            compact = true,
+                            modifier = Modifier.weight(1f),
+                            onCopy = onCopy,
+                            onOpenMap = onOpenMap,
+                        )
                     }
-                },
-            )
-            Spacer(Modifier.height(if (compactCards) 8.dp else 12.dp))
+                    if (row.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        } else {
+            items(
+                items = snapshot.servers,
+                key = { serverKey(it) },
+            ) { server ->
+                ServerCard(
+                    server = server,
+                    compact = false,
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    onCopy = onCopy,
+                    onOpenMap = onOpenMap,
+                )
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
@@ -350,8 +388,8 @@ private fun StatusHero(snapshot: StatusSnapshot) {
 private fun ServerListHeading(
     snapshot: StatusSnapshot,
     refreshSeconds: Int,
-    compact: Boolean,
-    onToggleCompact: () -> Unit,
+    twoColumns: Boolean,
+    onToggleColumns: () -> Unit,
 ) {
     val refreshText = if (refreshSeconds <= 0) {
         "自动刷新已关闭"
@@ -377,13 +415,19 @@ private fun ServerListHeading(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TextButton(
-            onClick = onToggleCompact,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+        IconButton(
+            onClick = onToggleColumns,
+            modifier = Modifier
+                .size(40.dp)
+                .background(
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                    RoundedCornerShape(14.dp),
+                ),
         ) {
-            Text(
-                text = if (compact) "切换为大卡片" else "切换为小卡片",
-                fontWeight = FontWeight.Bold,
+            Icon(
+                imageVector = if (twoColumns) Icons.Filled.ViewAgenda else Icons.Filled.ViewModule,
+                contentDescription = if (twoColumns) "切换为单列显示" else "切换为双列显示",
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -395,15 +439,15 @@ private fun ServerCard(
     compact: Boolean,
     onCopy: (String) -> Unit,
     onOpenMap: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val extra = hclExtraColors()
-    val context = LocalContext.current
     val icon = remember(server.icon) { decodeServerIcon(server.icon) }
     var expanded by rememberSaveable(server.id) { mutableStateOf(false) }
     val primaryAddress = server.addresses.firstOrNull { it.primary } ?: server.addresses.firstOrNull()
 
     HclCard(
-        modifier = Modifier.padding(horizontal = 20.dp),
+        modifier = modifier,
         contentPadding = PaddingValues(if (compact) 12.dp else 16.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -448,25 +492,29 @@ private fun ServerCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    StatusPill(
-                        text = if (server.online) "在线" else "离线",
-                        color = if (server.online) extra.success else MaterialTheme.colorScheme.error,
-                        background = if (server.online) {
-                            extra.successContainer.copy(alpha = 0.85f)
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.80f)
-                        },
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (server.type.isNotBlank()) {
-                        TagChip(server.type.uppercase())
+                    if (!compact) {
+                        StatusPill(
+                            text = if (server.online) "在线" else "离线",
+                            color = if (server.online) extra.success else MaterialTheme.colorScheme.error,
+                            background = if (server.online) {
+                                extra.successContainer.copy(alpha = 0.85f)
+                            } else {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.80f)
+                            },
+                        )
                     }
-                    server.tags.take(if (compact) 1 else 2).forEach { tag -> TagChip(tag) }
+                }
+                if (!compact) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (server.type.isNotBlank()) {
+                            TagChip(server.type.uppercase())
+                        }
+                        server.tags.take(2).forEach { tag -> TagChip(tag) }
+                    }
                 }
             }
         }
@@ -570,7 +618,7 @@ private fun ServerCard(
                 onCopy = onCopy,
             )
         }
-        if (server.addresses.isNotEmpty()) {
+        if (!compact && server.addresses.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -620,7 +668,7 @@ private fun ServerCard(
                 )
             }
         }
-        if (expanded) {
+        if (!compact && expanded) {
             server.addresses.forEach { address ->
                 Spacer(Modifier.height(6.dp))
                 Row(

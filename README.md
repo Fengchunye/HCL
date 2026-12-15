@@ -6,12 +6,12 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.19-android.apk](releases/HCL-2.0.0-alpha.19-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.19`（versionCode `25`）
+- **APK（2.0 alpha）**：[releases/HCL-2.0.0-alpha.20-android.apk](releases/HCL-2.0.0-alpha.20-android.apk)
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.0-alpha.20`（versionCode `26`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.19）
+## 当前状态（2.0.0-alpha.20）
 
 HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-alpha.16 完成了完整的身份迁移：Android 包名与 namespace 改为 `top.haicube.hcl`，应用源码包、类名、偏好设置、资源与 HUD 组件统一为 HCL；GitHub 仓库改为 `Fengchunye/HCL`，更新服务迁至 `https://hcl.fengchunye.top`，加载器缓存标记改为 `.hcl-loader-profile.txt`，发布产物统一命名为 `HCL-...`。由于包名变化，本版本不能覆盖升级旧 HCM（`top.haicube.hcm`）；旧版设置、实例数据和加载器缓存不会迁移，需要在 HCL 中重新配置。
 
@@ -20,6 +20,8 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 2.0.0-alpha.18 根据真机日志修复了 Android 17（API 37）上启动游戏失败的问题：运行时原生库在加载前现在是只读的，避免 `Attempt to load writable file`（根因是 `libpojavexec.so` 位于可写目录）。启动游戏时改为屏幕中心显示转圈，不再显示左侧状态文字；应用内社徽使用白底；下载页的游戏图标改为草方块，Fabric/Forge/NeoForge 使用各自图标；状态页移除了模组服并将“哈皮列车”更正为“哈比列车”；设置页移除了更新与状态服务地址栏。
 
 2.0.0-alpha.19 将服务器状态页的服务器列表改为服务端热更新：可直接在服务器面板修改 `/opt/hcm/data/status-servers.json`，保存后下一次 `/api/status` 请求就会使用新配置，无需重启 Node 服务或发布新版 App；状态页新增“小卡片 / 大卡片”切换；草方块图标改用 PCL 同款图标；设置页的诊断导出说明补充了游戏出现 HUD 后静默退出的排查方式。
+
+2.0.0-alpha.20 根据使用反馈，把状态页的卡片大小切换改为单列/双列布局切换，按钮改为纯图标；双列显示时自动使用紧凑卡片。实例卡片图标去掉额外的圆形底色，直接显示草方块或加载器图标。Android 17 真机在 HUD 出现后静默退出的问题仍需要实例日志继续定位。
 
 上一轮完成了游戏世界内触摸控制验收：Forge 1.18.2 在模拟器测试构建中进入扁平测试世界，游戏抓取鼠标后 HUD 自动切换到视角模式，虚拟摇杆移动、触屏视角与 HUD Esc 暂停均已验证；具体玩家数据记录见下方“世界内触摸验收记录”。这仍是实验版本，面向 arm64-v8a、Java 17+ 的 GLFW 版本（约 Minecraft 1.17–1.21.11）；Java 8 旧版（1.16.5 及更早）与 SDL3（26.3+）尚未接入，**arm64 真机验收、世界内跳跃/蹲下/攻击/使用按钮与文本输入（软键盘）仍待完成**。
 
@@ -33,7 +35,8 @@ HCL 是接入开源启动引擎的 Minecraft Java 版 Android 启动器。2.0.0-
 - 创建实例后自动开始下载游戏核心：原版下载版本 JSON、客户端 JAR、按 Linux 规则筛选的 Mojang 依赖库、资源索引与资源对象到实例目录；Fabric 额外下载对应的 Fabric loader profile JSON 与加载器依赖库；Forge/NeoForge 先下载原版基础文件，加载器安装包与处理器仍在首次启动时处理。下载过程中显示阶段与进度，实例卡片的按钮在完成前显示“下载游戏核心”，完成后变为“启动”。
 - 首次进入且尚未准备运行时，先显示清单式准备页面，逐项下载并显示进度：运行时清单、GLFW 桥接与默认渲染器、Java 21 运行时、Java 25 运行时；游戏客户端、资源文件和加载器仍按实例下载。
 - 下载页与实例页补充了图标：游戏版本与“游戏”分类使用 PCL 同款草方块；Fabric、Forge、NeoForge 使用各自的官方图标；实例卡片和 Modrinth 项目也显示对应图标。应用内社徽统一使用白底。
-- 服务器状态页支持“小卡片 / 大卡片”切换：小卡片会缩小图标和间距，收起描述与 MOTD，并用一行显示在线人数、延迟和版本；线路展开、复制地址和网页地图入口保留。切换结果保存在本机设置中。
+- 实例卡片图标去掉额外的圆形底色，直接显示草方块或各加载器图标。
+- 服务器状态页支持单列/双列显示切换：使用“服务器列表”右侧的纯图标按钮；双列模式自动使用紧凑卡片（缩小图标和间距，收起标签、描述、MOTD、全部线路与网页地图入口，并用一行显示在线人数、延迟和版本），主地址复制仍可用，切回单列可查看完整信息。切换结果保存在本机设置中。
 - 下载页已接入真实数据：
   - Mojang 版本清单（正式版 / 快照）；
   - Fabric、Forge、NeoForge 加载器版本列表（Fabric Meta、Forge/NeoForge Maven 元数据，支持更换 Minecraft 版本），可创建带加载器信息的实例；
@@ -93,7 +96,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.19`（versionCode 25）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.20`（versionCode 26）。正式发布前需要配置固定 release keystore。
 
 注意：在当前 Windows 环境下，Gradle 项目路径包含非 ASCII 字符会导致 NDK/CMake 编译 C++ 时崩溃；构建引擎运行时模块时请把仓库放在纯 ASCII 路径下。
 
@@ -167,8 +170,8 @@ curl http://127.0.0.1:8787/api/status
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.0-alpha.19-android.apk \
-  --version-code 25 --version-name 2.0.0-alpha.19 \
+  --apk releases/HCL-2.0.0-alpha.20-android.apk \
+  --version-code 26 --version-name 2.0.0-alpha.20 \
   --notes "更新内容"
 ```
 

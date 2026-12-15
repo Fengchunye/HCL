@@ -131,8 +131,8 @@ private fun HclAppContent(viewModel: HclViewModel) {
                             viewModel = viewModel,
                             state = status,
                             refreshSeconds = HclViewModel.STATUS_REFRESH_SECONDS,
-                            compactCards = settings.statusCompactCards,
-                            onCompactCardsChange = viewModel::setStatusCompactCards,
+                            twoColumns = settings.statusTwoColumns,
+                            onTwoColumnsChange = viewModel::setStatusTwoColumns,
                         )
                         HclTab.SETTINGS -> SettingsScreen(
                             viewModel = viewModel,

@@ -24,7 +24,7 @@ data class AppSettings(
     val accent: String = "sea",
     val updateNotifications: Boolean = false,
     val bootstrapCompleted: Boolean = false,
-    val statusCompactCards: Boolean = false,
+    val statusTwoColumns: Boolean = false,
 )
 
 val HCL_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
@@ -58,7 +58,7 @@ class SettingsRepository(private val context: Context) {
         val accent = stringPreferencesKey("accent")
         val updateNotifications = booleanPreferencesKey("update_notifications")
         val bootstrapCompleted = booleanPreferencesKey("bootstrap_completed")
-        val statusCompactCards = booleanPreferencesKey("status_compact_cards")
+        val statusTwoColumns = booleanPreferencesKey("status_two_columns")
     }
 
     val settings: Flow<AppSettings> = context.hclDataStore.data
@@ -89,8 +89,8 @@ class SettingsRepository(private val context: Context) {
         context.hclDataStore.edit { it[Keys.bootstrapCompleted] = value }
     }
 
-    suspend fun setStatusCompactCards(value: Boolean) {
-        context.hclDataStore.edit { it[Keys.statusCompactCards] = value }
+    suspend fun setStatusTwoColumns(value: Boolean) {
+        context.hclDataStore.edit { it[Keys.statusTwoColumns] = value }
     }
 }
 
@@ -105,6 +105,6 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         accent = prefs[keys.accent].takeIf { it in HCL_ACCENT_IDS } ?: "sea",
         updateNotifications = prefs[keys.updateNotifications] ?: false,
         bootstrapCompleted = prefs[keys.bootstrapCompleted] ?: false,
-        statusCompactCards = prefs[keys.statusCompactCards] ?: false,
+        statusTwoColumns = prefs[keys.statusTwoColumns] ?: false,
     )
 }

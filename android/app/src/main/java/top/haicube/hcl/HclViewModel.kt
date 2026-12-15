@@ -337,8 +337,8 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setUpdateNotifications(value) }
     }
 
-    fun setStatusCompactCards(value: Boolean) {
-        viewModelScope.launch { repository.setStatusCompactCards(value) }
+    fun setStatusTwoColumns(value: Boolean) {
+        viewModelScope.launch { repository.setStatusTwoColumns(value) }
     }
 
     /* ---------- account ---------- */
