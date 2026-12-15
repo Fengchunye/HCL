@@ -49,6 +49,7 @@ object HclJson {
                 runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
             },
             minVersionCode = root.intOrNull("minVersionCode"),
+            githubApkUrl = root.strOrNull("githubApkUrl")?.takeIf { it.isNotBlank() },
         )
     }
 

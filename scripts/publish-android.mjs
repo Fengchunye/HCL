@@ -44,6 +44,7 @@ Options:
   --notes <text>          Release note; repeat for multiple notes
   --notes-file <path>     Read release notes from a UTF-8 text file (one per line)
   --min-version-code <n>  Optional minimum version allowed to update in-app
+  --github-apk-url <url>  Override the default GitHub Releases APK URL
   --help                  Show this help
 `);
 }
@@ -57,6 +58,7 @@ function parseArgs(argv) {
     notes: [],
     notesFile: '',
     minVersionCode: '',
+    githubApkUrl: '',
     help: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -74,6 +76,7 @@ function parseArgs(argv) {
     else if (argument === '--notes') options.notes.push(next());
     else if (argument === '--notes-file') options.notesFile = next();
     else if (argument === '--min-version-code') options.minVersionCode = next();
+    else if (argument === '--github-apk-url') options.githubApkUrl = next();
     else throw new Error(`Unknown option: ${argument}`);
   }
   return options;
@@ -125,6 +128,8 @@ function main() {
   const fileName = `HCL-${safeName(versionName)}-${versionCode}.apk`;
   const target = path.join(DOWNLOADS_DIR, fileName);
   copyFileSync(apkPath, target);
+  const githubApkUrl = String(options.githubApkUrl || "").trim()
+    || `https://github.com/Fengchunye/HCL/releases/download/v${encodeURIComponent(versionName)}/${encodeURIComponent(`HCL-${safeName(versionName)}-android.apk`)}`;
 
   const manifest = {
     available: true,
@@ -137,6 +142,7 @@ function main() {
     publishedAt: new Date().toISOString(),
     minVersionCode,
     notes: cleanedNotes,
+    githubApkUrl,
   };
   writeFileSync(MANIFEST_FILE, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   console.log(`[publish-android] Published v${versionName} (versionCode ${versionCode})`);

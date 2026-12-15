@@ -73,12 +73,14 @@ curl -fsS http://127.0.0.1:8787/api/status
 
 Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/downloads/` 提供。**不要只替换 APK 而忘记更新清单。**
 
+清单同时提供 `githubApkUrl`：客户端优先从 GitHub Releases 下载更新包，连接或读取超时后回退到 `apkUrl` 对应的服务器文件。`npm run publish:android` 默认按 `v<versionName>` 标签和 `HCL-<versionName>-android.apk` 资源名生成该地址，必要时可用 `--github-apk-url` 覆盖。
+
 在本地构建 APK 后：
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.2-android.apk \
-  --version-code 36 --version-name 2.0.2 \
+  --apk releases/HCL-2.0.3-android.apk \
+  --version-code 37 --version-name 2.0.3 \
   --notes "更新说明"
 ```
 
@@ -92,7 +94,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.2-36.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.3-37.apk
 ```
 
 注意：

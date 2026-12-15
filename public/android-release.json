@@ -1,16 +1,16 @@
 {
   "available": true,
-  "versionCode": 36,
-  "versionName": "2.0.2",
-  "title": "HCL 2.0.2",
-  "apkUrl": "/downloads/HCL-2.0.2-36.apk",
-  "sha256": "d5dda621016feac343f0bca72367548dba3ba72fcb4317b1da844125489546b6",
-  "size": 21887874,
-  "publishedAt": "2026-12-15T16:37:13.111Z",
+  "versionCode": 37,
+  "versionName": "2.0.3",
+  "title": "HCL 2.0.3",
+  "apkUrl": "/downloads/HCL-2.0.3-37.apk",
+  "sha256": "a402a0b30e5b19a1ea63b81b01d5ad674d12b5110fcada03c6512d0a35f18db3",
+  "size": 21889258,
+  "publishedAt": "2026-12-15T16:46:15.160Z",
   "minVersionCode": null,
   "notes": [
-    "下载页去掉版本卡片上的“点击此版本直接安装”提示文字，以及 Modrinth 结果上方的说明文字。",
-    "Modrinth 搜索新增筛选器：可按相关度/下载量/最近更新/最新发布排序，填写 Minecraft 版本，选择 Fabric/Forge/NeoForge/Quilt 或 Iris/OptiFine 加载器，并从 Modrinth 动态分类中筛选。",
-    "已启用筛选数量会显示在“筛选”按钮上，可一键清除筛选；搜索、结果为空与重试都会沿用当前筛选条件。"
-  ]
+    "应用更新包优先从 GitHub Releases 下载，连接或读取超时后自动回退到更新服务器；更新清单新增 githubApkUrl，并继续做 SHA-256 校验。",
+    "账号头像去掉圆角，改为方形皮肤头像。"
+  ],
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.3/HCL-2.0.3-android.apk"
 }

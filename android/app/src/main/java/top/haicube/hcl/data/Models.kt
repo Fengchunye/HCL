@@ -10,6 +10,7 @@ data class AndroidRelease(
     val notes: List<String>,
     val publishedAt: Long?,
     val minVersionCode: Int?,
+    val githubApkUrl: String? = null,
 )
 
 enum class AccountKind(

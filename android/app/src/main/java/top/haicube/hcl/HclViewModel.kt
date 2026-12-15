@@ -1423,8 +1423,12 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         if (release.versionCode <= BuildConfig.VERSION_CODE) return
         if (update.value.downloading) return
         val baseUrl = settings.value.serverUrl
-        val url = api.resolveUrl(baseUrl, release.apkUrl)
-        if (url == null) {
+        val fallbackUrl = api.resolveUrl(baseUrl, release.apkUrl)
+        val githubUrl = release.githubApkUrl
+            ?.takeIf { it.isNotBlank() }
+            ?.let { api.resolveUrl(baseUrl, it) }
+        val updateUrls = listOfNotNull(githubUrl, fallbackUrl).distinct()
+        if (updateUrls.isEmpty()) {
             update.value = update.value.copy(error = "更新地址无效")
             return
         }
@@ -1436,59 +1440,81 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             downloadedFile = null,
         )
         viewModelScope.launch {
-            try {
-                val directory = File(app.filesDir, "updates").also { it.mkdirs() }
-                val file = File(directory, "hcl-${release.versionCode}.apk")
-                val expectedHash = release.sha256
-                if (file.isFile && (expectedHash == null || sha256Of(file).equals(expectedHash, true))) {
-                    if (generation == serverGeneration) {
-                        update.value = update.value.copy(
-                            downloading = false,
-                            progress = 1f,
-                            downloadedFile = file.absolutePath,
-                        )
-                    }
-                    return@launch
+            val directory = File(app.filesDir, "updates").also { it.mkdirs() }
+            val file = File(directory, "hcl-${release.versionCode}.apk")
+            val expectedHash = release.sha256
+            if (file.isFile && (expectedHash == null || sha256Of(file).equals(expectedHash, true))) {
+                if (generation == serverGeneration) {
+                    update.value = update.value.copy(
+                        downloading = false,
+                        progress = 1f,
+                        downloadedFile = file.absolutePath,
+                    )
                 }
-                file.delete()
-                var lastPercent = -1
-                api.downloadApk(url, file) { downloaded, total ->
-                    val percent = if (total != null && total > 0) {
-                        ((downloaded * 100) / total).toInt()
-                    } else {
-                        -1
+                return@launch
+            }
+            try {
+                updateUrls.forEachIndexed { index, url ->
+                    if (generation != serverGeneration) {
+                        file.delete()
+                        return@launch
                     }
-                    if (percent != lastPercent) {
-                        lastPercent = percent
-                        val fraction = if (total != null && total > 0) {
-                            (downloaded.toFloat() / total).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                        viewModelScope.launch {
-                            if (generation == serverGeneration && update.value.downloading) {
-                                update.value = update.value.copy(progress = fraction)
+                    file.delete()
+                    update.value = update.value.copy(progress = 0f, error = null)
+                    var lastPercent = -1
+                    try {
+                        api.downloadApk(url, file) { downloaded, total ->
+                            val percent = if (total != null && total > 0) {
+                                ((downloaded * 100) / total).toInt()
+                            } else {
+                                -1
+                            }
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                val fraction = if (total != null && total > 0) {
+                                    (downloaded.toFloat() / total).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                                viewModelScope.launch {
+                                    if (generation == serverGeneration && update.value.downloading) {
+                                        update.value = update.value.copy(progress = fraction)
+                                    }
+                                }
                             }
                         }
+                    } catch (error: CancellationException) {
+                        file.delete()
+                        throw error
+                    } catch (error: Exception) {
+                        file.delete()
+                        if (index == updateUrls.lastIndex) throw error
+                        // GitHub timed out or failed: continue with the update server.
+                        return@forEachIndexed
                     }
-                }
-                if (generation != serverGeneration) {
-                    file.delete()
+                    if (generation != serverGeneration) {
+                        file.delete()
+                        return@launch
+                    }
+                    if (expectedHash != null) {
+                        val actual = sha256Of(file)
+                        if (!actual.equals(expectedHash, ignoreCase = true)) {
+                            file.delete()
+                            if (index == updateUrls.lastIndex) {
+                                throw IllegalStateException("安装包校验失败，请稍后重试")
+                            }
+                            // A broken primary download falls back to the next source too.
+                            return@forEachIndexed
+                        }
+                    }
+                    update.value = update.value.copy(
+                        downloading = false,
+                        progress = 1f,
+                        downloadedFile = file.absolutePath,
+                        error = null,
+                    )
                     return@launch
                 }
-                if (expectedHash != null) {
-                    val actual = sha256Of(file)
-                    if (!actual.equals(expectedHash, ignoreCase = true)) {
-                        file.delete()
-                        throw IllegalStateException("安装包校验失败，请稍后重试")
-                    }
-                }
-                update.value = update.value.copy(
-                    downloading = false,
-                    progress = 1f,
-                    downloadedFile = file.absolutePath,
-                    error = null,
-                )
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

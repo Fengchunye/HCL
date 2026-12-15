@@ -46,6 +46,18 @@ class HclApi {
         .callTimeout(0, TimeUnit.MILLISECONDS)
         .build()
 
+    /**
+     * Used for app updates. A bounded connect/read timeout lets the caller fall back to the
+     * update server when GitHub Releases is unreachable or stalls, without imposing a total
+     * deadline on large but progressing downloads.
+     */
+    private val updateDownloadClient: OkHttpClient = client.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
     fun buildUrl(baseUrl: String, path: String): String {
         if (path.startsWith("http://") || path.startsWith("https://")) return path
         return baseUrl.trimEnd('/') + "/" + path.trimStart('/')
@@ -523,7 +535,8 @@ class HclApi {
         }
     }
 
-    suspend fun downloadFile(
+    private suspend fun downloadWithClient(
+        client: OkHttpClient,
         url: String,
         destination: File,
         onProgress: (downloaded: Long, total: Long?) -> Unit,
@@ -534,7 +547,7 @@ class HclApi {
             .header("User-Agent", userAgent)
             .build()
         try {
-            downloadClient.newCall(request).execute().use { response ->
+            client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw parseError(response)
                 val body = response.body ?: throw ApiException(
                     0,
@@ -564,9 +577,15 @@ class HclApi {
         }
     }
 
+    suspend fun downloadFile(
+        url: String,
+        destination: File,
+        onProgress: (downloaded: Long, total: Long?) -> Unit,
+    ) = downloadWithClient(downloadClient, url, destination, onProgress)
+
     suspend fun downloadApk(
         url: String,
         destination: File,
         onProgress: (downloaded: Long, total: Long?) -> Unit,
-    ) = downloadFile(url, destination, onProgress)
+    ) = downloadWithClient(updateDownloadClient, url, destination, onProgress)
 }
