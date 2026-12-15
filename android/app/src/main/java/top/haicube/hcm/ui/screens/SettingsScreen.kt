@@ -531,7 +531,7 @@ private fun AboutCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "第三方组件：Fusion Pixel Font（SIL OFL 1.1）。Minecraft 是其各自权利人的商标，本应用为非官方粉丝作品。",
+            text = "第三方组件：Fusion Pixel Font（SIL OFL 1.1）。项目代码以 GPL-3.0 发布，详见仓库 LICENSE 与 NOTICE。Minecraft 是其各自权利人的商标，本应用为非官方粉丝作品。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -1,6 +1,7 @@
 package top.haicube.hcm.ui
 
 import top.haicube.hcm.data.AndroidRelease
+import top.haicube.hcm.data.LoaderVersion
 import top.haicube.hcm.data.MinecraftVersion
 import top.haicube.hcm.data.ModrinthProject
 
@@ -36,4 +37,9 @@ data class DownloadsUiState(
     val searchedQuery: String = "",
     val downloadingProjectId: String? = null,
     val downloadProgress: Float? = null,
+    val loaderType: String = "Fabric",
+    val loaderGameVersion: String = "",
+    val loaderVersions: List<LoaderVersion> = emptyList(),
+    val loadingLoaders: Boolean = false,
+    val loaderError: String? = null,
 )

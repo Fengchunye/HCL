@@ -300,6 +300,11 @@ private fun InstanceCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val loaderLabel = if (instance.loaderVersion.isBlank()) {
+        instance.loader
+    } else {
+        "${instance.loader} ${instance.loaderVersion}"
+    }
     HcmCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(
@@ -329,7 +334,7 @@ private fun InstanceCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "Minecraft ${instance.minecraftVersion} · ${instance.loader}",
+                    text = "Minecraft ${instance.minecraftVersion} · $loaderLabel",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -348,7 +353,7 @@ private fun InstanceCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TagChip(versionTypeLabel(instance.versionType))
             Spacer(Modifier.width(8.dp))
-            TagChip(instance.loader)
+            TagChip(loaderLabel)
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = onLaunch) {
                 Icon(

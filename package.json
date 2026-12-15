@@ -1,6 +1,6 @@
 {
   "name": "haicube-mobile",
-  "version": "2.0.0-alpha.1",
+  "version": "2.0.0-alpha.2",
   "private": true,
   "description": "HaiCubeMobile (HCM) — 海立方 Minecraft 社的 Android Minecraft Java 版启动器",
   "type": "module",
@@ -13,5 +13,6 @@
     "test": "node --test",
     "publish:android": "node scripts/publish-android.mjs"
   },
-  "dependencies": {}
+  "dependencies": {},
+  "license": "GPL-3.0-only"
 }

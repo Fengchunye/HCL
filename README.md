@@ -1,16 +1,17 @@
 # HaiCubeMobile（HCM）
 
-> 海立方 Minecraft 社的 Minecraft Java 版启动器（Android 原生）。原生 Kotlin + Jetpack Compose + Material 3。
+> 海立方 Minecraft 社的 Minecraft Java 版启动器（Android 原生）。原生 Kotlin + Jetpack Compose + Material 3。采用 GPL-3.0。
 
 <img src="branding/emblem.png" width="96" alt="HaiCubeMobile">
 
 - **GitHub**：[Fengchunye/HaiCubeMobile](https://github.com/Fengchunye/HaiCubeMobile)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeMobile/releases)
-- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.1-android.apk](releases/HaiCubeMobile-2.0.0-alpha.1-android.apk)
-- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.1`（versionCode `7`）
+- **APK（2.0 alpha）**：[releases/HaiCubeMobile-2.0.0-alpha.2-android.apk](releases/HaiCubeMobile-2.0.0-alpha.2-android.apk)
+- **包名 / 版本**：`top.haicube.hcm`，`2.0.0-alpha.2`（versionCode `8`）
+- **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
-## 当前状态（2.0.0-alpha.1）
+## 当前状态（2.0.0-alpha.2）
 
 项目正在从“社区助手”重做为完整的 Minecraft Java 版启动器。当前是第一个可安装的界面/下载阶段，**尚未接入启动内核**，还不是能直接启动游戏的完整启动器。
 
@@ -22,6 +23,7 @@
 - 本地实例管理：从 Mojang 版本列表选择版本创建实例，实例信息持久化到本机。
 - 下载页已接入真实数据：
   - Mojang 版本清单（正式版 / 快照）；
+  - Fabric、Forge、NeoForge 加载器版本列表（Fabric Meta、Forge/NeoForge Maven 元数据，支持更换 Minecraft 版本），可创建带加载器信息的实例；
   - Modrinth 的模组、材质包、光影和整合包搜索与文件下载；API 29+ 保存到系统 `Download/HCM/`。
 - 继续保留原有 APK 更新检查、SHA-256 校验、安装器和后台更新通知。
 - HCM Node 服务端已缩减为**仅发布 Android 更新**：`/`、`/api/health`、`/api/app/android`、`/downloads/*`。
@@ -29,10 +31,12 @@
 **进行中**
 
 - 接入 GPL-3.0 开源启动内核（来源：ZalithLauncher2 / 其启动核心）并改造为 HCM 的界面和实例目录结构。
-- 游戏文件与依赖安装、Fabric/Forge/NeoForge 加载器列表与安装、Modrinth 资源安装到实例、真正的“启动游戏”。
+- 游戏文件与依赖安装、Fabric/Forge/NeoForge 加载器文件安装、Modrinth 资源安装到实例、真正的“启动游戏”。
 - Microsoft OAuth 登录（需要你提供一个注册在 Azure 的公开客户端 Client ID）。
 
-> 启动内核移植完成后，项目会整体切换到 **GPL-3.0** 并保留上游版权声明。当前仓库尚未包含 GPL 代码，`LICENSE` 暂时仍是 MIT。
+> 项目已切换到 **GPL-3.0** 并保留上游版权声明。当前仓库尚未包含上游启动引擎代码；后续移植 ZalithLauncher2 / PojavLauncher 生态的引擎，并继续保留其版权与许可声明。独立的 mc-launcher-core 抽取版目前 `LaunchCore.create()` 仍未实现，暂不能直接作为依赖使用。
+
+启动引擎的调研结论与分阶段移植计划见 [docs/engine-port.md](docs/engine-port.md)。
 
 ## 截图
 
@@ -44,7 +48,11 @@
 | --- |
 | ![Modrinth](docs/screenshots/android/launcher-modrinth.png) |
 
-> 截图来自 Android 15 模拟器上的 2.0.0-alpha.1 开发构建。
+| 下载 · 加载器版本 |
+| --- |
+| ![加载器](docs/screenshots/android/launcher-loaders.png) |
+
+> 截图来自 Android 15 模拟器上的 2.0.0-alpha.2 开发构建。
 
 ## 构建 Android
 
@@ -60,7 +68,7 @@ cd android
 ./gradlew assembleRelease        # 当前使用 debug 签名，用于侧载测试
 ```
 
-产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.1`（versionCode 7）。正式发布前需要配置固定 release keystore。
+产物在 `android/app/build/outputs/apk/`。当前源码版本号是 `2.0.0-alpha.2`（versionCode 8）。正式发布前需要配置固定 release keystore。
 
 默认更新服务地址是 `https://hcm.fengchunye.top`，换服务端时：
 
@@ -101,8 +109,8 @@ curl http://127.0.0.1:8787/api/app/android
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HaiCubeMobile-2.0.0-alpha.1-android.apk \
-  --version-code 7 --version-name 2.0.0-alpha.1 \
+  --apk releases/HaiCubeMobile-2.0.0-alpha.2-android.apk \
+  --version-code 8 --version-name 2.0.0-alpha.2 \
   --notes "更新内容"
 ```
 
@@ -134,4 +142,4 @@ Minecraft 是其各自权利人的商标，本项目为非官方粉丝作品。
 
 ## 许可证
 
-当前仓库代码仍采用 [MIT](LICENSE)。在引入 GPL-3.0 启动内核代码时将按计划整体切换为 GPL-3.0。
+本项目代码采用 [GPL-3.0](LICENSE)。上游项目、字体和数据来源见 [NOTICE](NOTICE)。更早的 1.x 版本采用 MIT，历史版本不受影响。

@@ -1,17 +1,17 @@
 {
   "available": true,
-  "versionCode": 7,
-  "versionName": "2.0.0-alpha.1",
-  "title": "HaiCubeMobile 2.0.0-alpha.1",
-  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.1-7.apk",
-  "sha256": "3ce04336aa725ecb7e3976161f716c1af95b1a30f278ac546964c9b992efe902",
-  "size": 15793546,
-  "publishedAt": "2026-12-14T23:56:06.536Z",
+  "versionCode": 8,
+  "versionName": "2.0.0-alpha.2",
+  "title": "HaiCubeMobile 2.0.0-alpha.2",
+  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.2-8.apk",
+  "sha256": "71c9b02ad916392bfe4c2994ba106eda040485acfeb60821c694e86b9e8096bf",
+  "size": 15809930,
+  "publishedAt": "2026-12-15T00:18:23.008Z",
   "minVersionCode": null,
   "notes": [
-    "界面重做为启动器：首页实例管理与顶部离线账号，第二页为下载页。",
-    "下载页接入 Mojang 版本列表与 Modrinth 模组/材质/光影/整合包搜索下载。",
-    "移除网页版、聊天、状态、内置帮助与 ProxyChat 桥接，服务端仅保留更新发布。",
-    "2.0 alpha：启动内核、游戏/加载器安装和微软登录尚未接入。"
+    "下载页新增 Fabric、Forge、NeoForge 加载器版本列表，可切换 Minecraft 版本并创建带加载器信息的实例。",
+    "NeoForge 版本元数据在直连不可用时自动回退到 BMCLAPI 镜像。",
+    "项目许可证切换为 GPL-3.0-only，并补充 NOTICE 与引擎移植计划 docs/engine-port.md。",
+    "启动内核、游戏/加载器文件安装、资源安装到实例和微软登录仍待后续版本。"
   ]
 }

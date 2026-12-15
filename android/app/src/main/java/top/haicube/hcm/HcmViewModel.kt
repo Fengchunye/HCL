@@ -58,6 +58,7 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
     private var serverGeneration = 0
     private var initialUpdateCheckStarted = false
     private var modrinthSearchGeneration = 0
+    private var loaderGeneration = 0
 
     init {
         viewModelScope.launch {
@@ -128,10 +129,18 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         loaderVersion: String = "",
     ): GameInstance {
         val existingNames = instances.value.map { it.name }.toSet()
-        var name = version.id
+        var name = if (loader == "Vanilla") {
+            version.id
+        } else {
+            "${version.id}-$loader"
+        }
         var suffix = 2
         while (name in existingNames) {
-            name = "${version.id} (${suffix++})"
+            name = if (loader == "Vanilla") {
+                "${version.id} (${suffix++})"
+            } else {
+                "${version.id}-$loader (${suffix++})"
+            }
         }
         val instance = GameInstance(
             id = UUID.randomUUID().toString(),
@@ -146,6 +155,21 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
         store.saveInstances(next)
         notifyUser("已创建实例：${instance.name}")
         return instance
+    }
+
+    fun createLoaderInstance(
+        loader: String,
+        gameVersion: String,
+        loaderVersion: String,
+    ) {
+        val version = downloads.value.versions.firstOrNull { it.id == gameVersion }
+            ?: MinecraftVersion(
+                id = gameVersion,
+                type = "release",
+                releaseTime = "",
+                url = "",
+            )
+        createInstance(version, loader = loader, loaderVersion = loaderVersion)
     }
 
     fun deleteInstance(id: String) {
@@ -182,6 +206,76 @@ class HcmViewModel(application: Application) : AndroidViewModel(application) {
                 downloads.value = downloads.value.copy(
                     loadingVersions = false,
                     versionsError = error.message ?: "加载 Minecraft 版本失败",
+                )
+            }
+        }
+    }
+
+    fun ensureLoaderDefaults() {
+        val state = downloads.value
+        if (state.loaderGameVersion.isNotBlank()) {
+            if (state.loaderVersions.isEmpty() && !state.loadingLoaders && state.loaderError == null) {
+                loadLoaderVersions()
+            }
+            return
+        }
+        if (!state.versionsLoaded) return
+        val defaultVersion = state.versions.firstOrNull { it.latest && it.type == "release" }?.id
+            ?: state.versions.firstOrNull { it.type == "release" }?.id
+            ?: return
+        downloads.value = state.copy(loaderGameVersion = defaultVersion)
+        loadLoaderVersions()
+    }
+
+    fun selectLoaderType(loader: String) {
+        if (loader !in listOf("Fabric", "Forge", "NeoForge")) return
+        if (downloads.value.loaderType == loader) return
+        downloads.value = downloads.value.copy(
+            loaderType = loader,
+            loaderVersions = emptyList(),
+            loaderError = null,
+        )
+        loadLoaderVersions()
+    }
+
+    fun selectLoaderGameVersion(gameVersion: String) {
+        if (gameVersion.isBlank()) return
+        downloads.value = downloads.value.copy(
+            loaderGameVersion = gameVersion,
+            loaderVersions = emptyList(),
+            loaderError = null,
+        )
+        loadLoaderVersions()
+    }
+
+    fun loadLoaderVersions() {
+        val state = downloads.value
+        val loader = state.loaderType
+        val gameVersion = state.loaderGameVersion
+        if (gameVersion.isBlank()) return
+        val generation = ++loaderGeneration
+        downloads.value = state.copy(
+            loadingLoaders = true,
+            loaderVersions = emptyList(),
+            loaderError = null,
+        )
+        viewModelScope.launch {
+            try {
+                val versions = api.getLoaderVersions(loader, gameVersion)
+                if (generation != loaderGeneration) return@launch
+                downloads.value = downloads.value.copy(
+                    loadingLoaders = false,
+                    loaderVersions = versions,
+                    loaderError = null,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation != loaderGeneration) return@launch
+                downloads.value = downloads.value.copy(
+                    loadingLoaders = false,
+                    loaderVersions = emptyList(),
+                    loaderError = error.message ?: "加载器版本加载失败",
                 )
             }
         }

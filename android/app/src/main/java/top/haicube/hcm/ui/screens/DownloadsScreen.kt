@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.haicube.hcm.HcmViewModel
+import top.haicube.hcm.data.LoaderVersion
 import top.haicube.hcm.data.MinecraftVersion
 import top.haicube.hcm.data.ModrinthProject
 import top.haicube.hcm.ui.DownloadsUiState
@@ -77,12 +80,20 @@ fun DownloadsScreen(
     var category by rememberSaveable { mutableStateOf(DownloadCategory.GAME) }
     var showSnapshots by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var showVersionPicker by rememberSaveable { mutableStateOf(false) }
     val modrinthType = category.modrinthType
 
     LaunchedEffect(category) {
         when {
-            category == DownloadCategory.GAME -> viewModel.loadMinecraftVersions()
+            category == DownloadCategory.GAME || category == DownloadCategory.LOADER -> {
+                viewModel.loadMinecraftVersions()
+            }
             modrinthType != null -> viewModel.searchModrinth(modrinthType, query)
+        }
+    }
+    LaunchedEffect(category, downloads.versionsLoaded) {
+        if (category == DownloadCategory.LOADER && downloads.versionsLoaded) {
+            viewModel.ensureLoaderDefaults()
         }
     }
 
@@ -248,34 +259,149 @@ fun DownloadsScreen(
                     HcmCard(
                         modifier = Modifier.padding(horizontal = 20.dp),
                     ) {
-                        Text(
-                            text = category.label,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = category.placeholderText.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        TagChip("下一阶段接入")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "加载器",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                )
+                                Text(
+                                    text = if (downloads.loaderGameVersion.isBlank()) {
+                                        "正在准备 Minecraft 版本…"
+                                    } else {
+                                        "Minecraft ${downloads.loaderGameVersion}"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(
+                                onClick = { showVersionPicker = true },
+                                enabled = downloads.versions.isNotEmpty(),
+                            ) {
+                                Text("更改版本")
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf("Fabric", "Forge", "NeoForge").forEach { loader ->
+                                CategoryChip(
+                                    label = loader,
+                                    selected = downloads.loaderType == loader,
+                                    onClick = { viewModel.selectLoaderType(loader) },
+                                )
+                            }
+                        }
                     }
+                }
+                item {
+                    Text(
+                        text = "显示 ${downloads.loaderType} 最新 20 个版本；创建实例会保存加载器类型与版本。",
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                when {
+                    downloads.loaderGameVersion.isBlank() -> {
+                        item { LoadingCard("正在准备 Minecraft 版本列表…") }
+                    }
+                    downloads.loadingLoaders -> {
+                        item { LoadingCard("正在获取 ${downloads.loaderType} 加载器版本…") }
+                    }
+                    downloads.loaderError != null -> {
+                        item {
+                            ErrorCard(
+                                message = downloads.loaderError ?: "未知错误",
+                                onRetry = { viewModel.loadLoaderVersions() },
+                            )
+                        }
+                    }
+                    downloads.loaderVersions.isEmpty() -> {
+                        item {
+                            MessageCard(
+                                "Minecraft ${downloads.loaderGameVersion} 没有找到 ${downloads.loaderType} 版本。",
+                            )
+                        }
+                    }
+                    else -> {
+                        items(
+                            downloads.loaderVersions,
+                            key = { "${it.loader}-${it.gameVersion}-${it.version}" },
+                        ) { version ->
+                            LoaderVersionCard(
+                                version = version,
+                                onCreate = {
+                                    viewModel.createLoaderInstance(
+                                        loader = downloads.loaderType,
+                                        gameVersion = downloads.loaderGameVersion,
+                                        loaderVersion = version.version,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        text = "当前只完成加载器版本浏览与实例创建；加载器文件安装、游戏本体安装和启动内核会在后续阶段接入。",
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
+    }
 
-        if (category == DownloadCategory.LOADER) {
-            item {
-                Text(
-                    text = "加载器、游戏文件安装与启动内核会在后续阶段逐步接入。",
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+    if (showVersionPicker) {
+        val releases = downloads.versions.filter { it.type == "release" }
+        AlertDialog(
+            onDismissRequest = { showVersionPicker = false },
+            title = { Text("选择 Minecraft 版本") },
+            text = {
+                if (releases.isEmpty()) {
+                    Text("版本列表不可用，请先在“游戏”页刷新。")
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                        items(releases, key = { it.id }) { version ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.selectLoaderGameVersion(version.id)
+                                        showVersionPicker = false
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = version.id,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    if (version.latest) {
+                                        Spacer(Modifier.width(6.dp))
+                                        TagChip("最新正式版")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showVersionPicker = false }) {
+                    Text("关闭")
+                }
+            },
+        )
     }
 }
 
@@ -394,6 +520,42 @@ private fun VersionCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Button(
+                onClick = onCreate,
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("创建实例")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoaderVersionCard(
+    version: LoaderVersion,
+    onCreate: () -> Unit,
+) {
+    HcmCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = version.version,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TagChip(version.loader)
+                    TagChip(if (version.stable) "稳定版" else "测试版")
                 }
             }
             Spacer(Modifier.width(6.dp))
