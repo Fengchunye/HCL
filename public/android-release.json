@@ -1,17 +1,17 @@
 {
   "available": true,
-  "versionCode": 19,
-  "versionName": "2.0.0-alpha.13",
-  "title": "HaiCubeMobile 2.0.0-alpha.13",
-  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.13-19.apk",
-  "sha256": "1ee1afeb7d4ca90512d475df5f76f0bbc32e185df1310b3e977f3b223958c5b4",
+  "versionCode": 20,
+  "versionName": "2.0.0-alpha.14",
+  "title": "HaiCubeMobile 2.0.0-alpha.14",
+  "apkUrl": "/downloads/HaiCubeMobile-2.0.0-alpha.14-20.apk",
+  "sha256": "2b00f401715bb2d4f8d58ee31069ae0fac0943d7d5c033213e176dcefb8a6788",
   "size": 21232754,
-  "publishedAt": "2026-12-15T04:25:17.843Z",
+  "publishedAt": "2026-12-15T04:42:55.832Z",
   "minVersionCode": null,
   "notes": [
-    "Forge/NeoForge 加载器安装成功后把 profile 版本、Minecraft/加载器版本写入实例目录的 .hcm-loader-profile.txt；后续启动在 profile 可解析且处理器生成文件完整时复用，不再启动 :installer 处理器进程。",
-    "在 Android 15 x86_64 + ARM 原生转译模拟器测试构建中，全新实例完成 Minecraft 1.20.1 + NeoForge 47.1.106 冷启动：下载基础游戏文件与加载器、运行处理器、进入首次引导/标题画面；第二次启动未启动处理器进程，缓存文件 mtime 不变，日志出现 Launching target 'forgeclient' 与 NeoForge v47.1.106 Initialized。",
-    "该轮模拟器宿主网络直连 maven.neoforged.net 不稳定，测试构建临时强制加载器请求走 Millida 镜像；正式代码未改动下载优先级，仍是直连优先、失败后回退镜像。测试仍使用仅针对 ARM 转译环境的临时 JVM/环境补丁，不包含在发布 APK 中。",
-    "Node 测试 4 项通过；release 构建成功，versionCode 19 / versionName 2.0.0-alpha.13，签名证书与此前版本一致。真实 arm64 验收、Forge 二次启动与处理器产物缺失后的重装、游戏世界内触摸、Java 8（1.16.5 及更早）、SDL3（26.3+）与微软登录仍待后续阶段。"
+    "本轮完成游戏世界内触摸控制验收并更新 README/引擎文档；未新增引擎功能，应用行为与 alpha.13 相同，仅版本号与文档更新。",
+    "在 Android 15 x86_64 + ARM 原生转译模拟器的测试构建中，Forge 1.18.2 进入预生成的扁平测试世界：游戏抓取鼠标后 HUD 自动从光标模式切到视角模式并显示摇杆/动作键；长按摇杆前进、横滑改变视角后按 HUD Esc 打开暂停菜单并切回光标模式。",
+    "退出保存后解析玩家数据：Pos=[-5.5,-60,13.968270118330127]、Rotation=[19.35000228881836,0]，相对世界出生点 [0,-60,0] 水平移动约 15 格、偏航约 19.35°。测试使用宿主机预生成世界、手工预置的 Forge 加载器缓存标记和仅用于模拟器的临时 JVM 补丁，这些均不包含在发布 APK 中。",
+    "世界内跳跃/蹲下/攻击/使用按钮、软键盘输入与真实 arm64 手感仍待逐项验证；Forge 二次启动、处理器产物缺失后的重装、Java 8（1.16.5 及更早）、SDL3（26.3+）与微软登录仍待后续阶段。Node 测试 4 项通过；release 构建成功，versionCode 20，签名证书与此前版本一致。"
   ]
 }
