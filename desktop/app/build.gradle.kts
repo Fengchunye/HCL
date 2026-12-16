@@ -67,7 +67,7 @@ fun xmlAttribute(value: String): String = value
 
 fun prepareHclInstallerResources() {
     installerResourceBuildDir.mkdirs()
-    listOf("win-banner.bmp", "win-dialog.bmp").forEach { name ->
+    listOf("win-banner.bmp", "win-dialog.bmp", "ShortcutPromptDlg.wxs").forEach { name ->
         project.file("src/main/resources/installer/$name")
             .copyTo(File(installerResourceBuildDir, name), overwrite = true)
     }
@@ -92,7 +92,7 @@ tasks.withType(AbstractJvmToolOperationTask::class.java).configureEach {
         freeArgs.add(installerResourceBuildDir.absolutePath)
         inputs.files(
             project.fileTree(installerResourceSourceDir) {
-                include("main.wxs", "*.bmp")
+                include("*.wxs", "*.bmp")
             },
         ).withPropertyName("hclInstallerResources")
         doFirst { prepareHclInstallerResources() }
