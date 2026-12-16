@@ -5,8 +5,8 @@
  *
  * Usage:
  *   npm run publish:windows -- \
- *     --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.12.exe \
- *     --version-code 46 --version-name 2.0.12 --notes "Windows 桌面版"
+ *     --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.13.exe \
+ *     --version-code 47 --version-name 2.0.13 --notes "Windows 桌面版"
  */
 import { createHash } from "node:crypto";
 import {
@@ -34,7 +34,7 @@ Usage:
 Required:
   --exe <path>            Built EXE installer (relative to the repository root or absolute)
   --version-code <n>      Positive integer matching the app's update version code
-  --version-name <text>   Version name matching the app (for example 2.0.12)
+  --version-name <text>   Version name matching the app (for example 2.0.13)
 
 Options:
   --title <text>          Release title (default "HaiCubeLauncher <versionName>")

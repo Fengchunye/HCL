@@ -1,18 +1,18 @@
 {
   "available": true,
-  "versionCode": 46,
-  "versionName": "2.0.12",
-  "title": "HaiCubeLauncher 2.0.12",
-  "exeUrl": "/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe",
-  "sha256": "989ed0768ed1ce559ea8f9215d4a1d1b2249fcd2a72233eb8d97e389431503db",
-  "size": 119819264,
-  "publishedAt": "2026-12-16T07:42:28.362Z",
+  "versionCode": 47,
+  "versionName": "2.0.13",
+  "title": "HaiCubeLauncher 2.0.13",
+  "exeUrl": "/downloads/HaiCubeLauncher-2.0.13-windows-x64.exe",
+  "sha256": "65da89f5fc3e0977d042834c6a71e5ebfe361d0ad4f6ff7bb26d0480de962819",
+  "size": 120396800,
+  "publishedAt": "2026-12-16T08:25:59.925Z",
   "minVersionCode": null,
   "notes": [
-    "安装程序由 MSI 改为 EXE；应用、安装程序、安装目录和快捷方式均使用 HaiCubeLauncher 全称。2.0.11 及更早版本需要手动运行一次新安装程序，之后版本可继续使用内置更新。",
-    "安装向导提供创建桌面快捷方式和开始菜单快捷方式的选项。",
-    "下载页补齐 Android 版已有内容：加载器版本、Modrinth 模组、材质、光影和整合包，支持搜索筛选、安装到实例、仅下载以及本地 .mrpack 导入。",
-    "账号页和首页不再显示“自动获取/自动同步官方皮肤”的宣传文案。"
+    "导入实例支持逐项复选框、全选/取消全选和批量导入。",
+    "实例列表不再显示或区分外部导入标记，删除提示统一为实例删除。",
+    "设置页新增实例文件夹路径（.minecraft、其上级目录或 versions 文件夹），并可一键从路径导入所有实例。",
+    "安装程序 EXE 图标为白底圆形社徽，安装向导使用同主题白蓝横幅、欢迎和完成画面。"
   ],
-  "githubExeUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe"
+  "githubExeUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.13/HaiCubeLauncher-2.0.13-windows-x64.exe"
 }

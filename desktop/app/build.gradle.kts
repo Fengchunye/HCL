@@ -39,7 +39,7 @@ compose.desktop {
             modules("java.management", "jdk.management")
             targetFormats(TargetFormat.Exe)
             packageName = "HaiCubeLauncher"
-            packageVersion = "2.0.12"
+            packageVersion = "2.0.13"
             description = "HaiCubeLauncher for Windows"
             vendor = "HaiCube"
             copyright = "© HaiCube"
@@ -49,10 +49,35 @@ compose.desktop {
                 shortcut = true
                 upgradeUuid = "6f87332a-2b33-4c8b-95c8-f0d5e700a3a2"
                 perUserInstall = true
+                // White circular club emblem, used for the app and installer icon.
                 iconFile.set(project.file("src/main/resources/branding/hcl.ico"))
             }
         }
     }
+}
+
+val installerResourceSourceDir = project.file("src/main/resources/installer")
+val installerResourceBuildDir = layout.buildDirectory.dir("compose/installer-resources").get().asFile
+
+fun xmlAttribute(value: String): String = value
+    .replace("&", "&amp;")
+    .replace("\"", "&quot;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+
+fun prepareHclInstallerResources() {
+    installerResourceBuildDir.mkdirs()
+    listOf("win-banner.bmp", "win-dialog.bmp").forEach { name ->
+        project.file("src/main/resources/installer/$name")
+            .copyTo(File(installerResourceBuildDir, name), overwrite = true)
+    }
+    val banner = xmlAttribute(File(installerResourceBuildDir, "win-banner.bmp").absolutePath)
+    val dialog = xmlAttribute(File(installerResourceBuildDir, "win-dialog.bmp").absolutePath)
+    val template = project.file("src/main/resources/installer/main.wxs").readText()
+    val generated = template
+        .replace("@HCL_INSTALLER_BANNER@", banner)
+        .replace("@HCL_INSTALLER_DIALOG@", dialog)
+    File(installerResourceBuildDir, "main.wxs").writeText(generated)
 }
 
 tasks.withType(AbstractJvmToolOperationTask::class.java).configureEach {
@@ -60,5 +85,16 @@ tasks.withType(AbstractJvmToolOperationTask::class.java).configureEach {
         // jpackage's EXE installer can show the two shortcut choices, but the
         // Compose DSL has no dedicated property for this flag.
         freeArgs.add("--win-shortcut-prompt")
+        // Keep the installer branding in a resource directory: jpackage uses
+        // the generated main.wxs, which points at the white circular emblem
+        // banner and welcome/finish artwork.
+        freeArgs.add("--resource-dir")
+        freeArgs.add(installerResourceBuildDir.absolutePath)
+        inputs.files(
+            project.fileTree(installerResourceSourceDir) {
+                include("main.wxs", "*.bmp")
+            },
+        ).withPropertyName("hclInstallerResources")
+        doFirst { prepareHclInstallerResources() }
     }
 }

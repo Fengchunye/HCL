@@ -75,6 +75,14 @@ class DesktopStore(rootOverride: File? = null) {
     fun instanceDir(instance: DesktopInstance): File =
         instance.gameDir.takeIf { it.isNotBlank() }?.let(::File) ?: File(instanceRoot, instance.id)
 
+    /** True when the instance directory belongs to this HCL data root and can be deleted with the instance. */
+    fun ownsInstanceDir(instance: DesktopInstance): Boolean {
+        if (instance.gameDir.isBlank()) return true
+        return runCatching {
+            instanceDir(instance).canonicalFile.startsWith(instanceRoot.canonicalFile)
+        }.getOrDefault(false)
+    }
+
     fun ensureInstanceDir(instance: DesktopInstance): File {
         val directory = instanceDir(instance)
         directory.mkdirs()

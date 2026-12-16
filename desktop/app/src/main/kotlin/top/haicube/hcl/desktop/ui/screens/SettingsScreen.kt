@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.io.File
 import kotlin.math.roundToInt
 import top.haicube.hcl.desktop.DesktopBuildInfo
 import top.haicube.hcl.desktop.LauncherController
@@ -39,6 +44,7 @@ import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
 import top.haicube.hcl.desktop.game.AutoMemory
+import top.haicube.hcl.desktop.game.MinecraftInstallationScanner
 import top.haicube.hcl.desktop.ui.HCL_ACCENTS
 import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.HclCard
@@ -231,6 +237,54 @@ fun SettingsScreen(controller: LauncherController) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "如果版本要求的 Java 主版本没有安装，HCL 会从 Adoptium 下载对应的 Windows x64 Temurin JRE，并验证 SHA-256。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        SettingsCard("实例导入") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = settings.instanceFolderPath,
+                    onValueChange = { path ->
+                        controller.updateSettings { it.copy(instanceFolderPath = path) }
+                    },
+                    label = { Text("实例文件夹路径") },
+                    placeholder = { Text("选择 .minecraft 或 versions 文件夹") },
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                val current = settings.instanceFolderPath.trim()
+                                    .takeIf { it.isNotEmpty() }
+                                    ?.let(::File)
+                                    ?.takeIf { it.isDirectory }
+                                val chosen = chooseMinecraftDirectory(
+                                    current ?: MinecraftInstallationScanner.defaultMinecraftDir(),
+                                )
+                                if (chosen != null) {
+                                    controller.updateSettings {
+                                        it.copy(instanceFolderPath = chosen.absolutePath)
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Filled.FolderOpen, contentDescription = "选择实例文件夹")
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Button(onClick = {
+                    controller.importAllMinecraftProfiles(settings.instanceFolderPath)
+                }) {
+                    Text("从路径导入所有实例")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "支持 .minecraft、包含 .minecraft 的文件夹，或其中的 versions 文件夹；旁边的按钮会导入其中所有版本实例。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

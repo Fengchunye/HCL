@@ -25,8 +25,9 @@ data class MinecraftInstallation(
 
 /**
  * Finds launcher-created `.minecraft` installations and reads the profile JSON
- * files under `versions/`. Only existing version folders are returned; HCL can
- * use their original JSON and game files without copying the whole directory.
+ * files under `versions/`. The selected folder may be the game directory, the
+ * folder containing `.minecraft`, or the `versions` folder itself. Only existing
+ * version folders are returned; HCL uses their original game files directly.
  */
 object MinecraftInstallationScanner {
     private val json = Json {
@@ -51,13 +52,27 @@ object MinecraftInstallationScanner {
      */
     fun detect(selection: File): MinecraftInstallation? {
         if (!selection.isDirectory) return null
-        val gameDir = sequenceOf(selection, File(selection, ".minecraft"))
-            .firstOrNull { File(it, "versions").isDirectory }
-            ?: return null
+        val gameDir = resolveGameDir(selection) ?: return null
         val canonical = runCatching { gameDir.canonicalFile }.getOrDefault(gameDir.absoluteFile)
         val profiles = scanProfiles(canonical)
         if (profiles.isEmpty()) return null
         return MinecraftInstallation(canonical, profiles)
+    }
+
+    private fun resolveGameDir(selection: File): File? {
+        sequenceOf(selection, File(selection, ".minecraft"))
+            .firstOrNull { File(it, "versions").isDirectory }
+            ?.let { return it }
+        // A versions folder itself can be chosen as the instance folder path.
+        if (
+            selection.name.equals("versions", ignoreCase = true) &&
+            selection.listFiles().orEmpty().any { child ->
+                child.isDirectory && File(child, "${child.name}.json").isFile
+            }
+        ) {
+            return selection.parentFile
+        }
+        return null
     }
 
     private data class RawProfile(

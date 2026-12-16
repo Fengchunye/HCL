@@ -74,6 +74,7 @@
 - **2026-12 2.0.10 验证**：设备代码返回后自动写入剪贴板并打开 Microsoft 登录页（模拟器验证 Chrome 自动启动）；登录后通过 Minecraft profile API 或公开 session profile 端点获取官方皮肤，经 PNG 校验后保存为头像，并为微软账号增加 `autoSkin` 标记——登录时同步，应用启动时只补齐缺少的头像，手动选择皮肤或默认头像后不再自动覆盖，重新登录恢复同步。公开 session profile 端点要求带连字符的 UUID（裸 32 位 UUID 返回 HTTP 400），已修正。光标模式下按下“左键/右键”并拖动同一根手指会通过 `CursorTouchpadHooks` 移动自由光标，同时保持鼠标按键按下，覆盖背包/合成界面的按住拖动；视角模式下动作十字格“攻击/使用”键的按住拖动视角已用假输入事件复测仍有效。验证：调试包注入公开 Notch UUID 的模拟微软账号，成功下载官方皮肤并生成头像；模拟器的左/右键滑动持续产生 `cursorPosition` 且鼠标键保持按下；`npm test` 20/20，Release 构建通过。真实 Microsoft 账号的完整登录到游戏链路仍需真机验收。
 - **2026-12 2.0.11 验证**：Android 背景与卡片表面颜色改为由所选强调色派生，Release APK 在纯 ASCII 路径下构建通过。Windows 桌面版同版本加入 `.minecraft` 导入、HaiCubeLauncher 标题栏、DWM 窗口圆角、首次启动居中与窗口位置记忆、移除最大化、自动/手动内存；在独立数据目录中验证导入测试版本直接启动（Java 17，手动/自动 Xmx 均生效）、移除导入不删除原文件夹、文件选择器回退、标题栏与位置恢复，以及 MSI 静默安装和卸载。`npm test` 22/22。
 - **2026-12 2.0.12 验证**：Android 各页顶部品牌从 HCL 改为 HaiCubeLauncher。Windows 安装器改为 EXE，应用、安装程序、安装目录和快捷方式使用 HaiCubeLauncher 全称；安装向导提供桌面和开始菜单快捷方式选项，已用独立测试产品验证创建与卸载清理。下载页补齐加载器与 Modrinth 模组、材质、光影、整合包：验证 Fabric 加载器版本列表、模组搜索/筛选/详情、Sodium 安装到 Fabric 1.21.1 实例，以及本地 `.mrpack` 导入和覆盖文件写入。`npm test` 22/22；Android Release APK 与 Windows EXE 构建通过。
+- **2026-12 2.0.13 验证**：Windows 导入实例加入逐项复选框、全选/取消全选和多选批量导入；实例列表不再显示导入标记，删除提示统一为实例删除。设置页新增实例文件夹路径（支持 `.minecraft`、其上级目录或其中的 `versions` 文件夹）和“从路径导入所有实例”按钮；在独立数据目录中验证全选/取消全选、单项导入、导入全部以及跳过已存在版本。安装程序 EXE 图标使用白底圆形社徽，WiX 安装向导的横幅、欢迎和完成画面改为同主题白蓝画面。Android 桌面显示名改为 HaiCubeLauncher。`npm test` 22/22；Android Release APK（versionCode 47）与 Windows EXE 构建通过。
 
 **Java 8/17+ 原版/Fabric/Forge/NeoForge 版本在 arm64 真机上的实际游戏启动仍待验证。**
 

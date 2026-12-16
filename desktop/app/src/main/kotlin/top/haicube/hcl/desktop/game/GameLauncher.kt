@@ -53,8 +53,8 @@ class GameLauncher(
         settings: DesktopSettings,
         onProgress: (stage: String, fraction: Float?) -> Unit,
     ): GameLaunchResult = withContext(Dispatchers.IO) {
-        val imported = instance.imported
-        if (!imported) {
+        val hasExistingProfile = instance.launchVersionId.isNotBlank()
+        if (!hasExistingProfile) {
             if (instance.loader !in setOf("Vanilla", "Fabric", "Forge", "NeoForge")) {
                 throw IOException("暂不支持加载器：${instance.loader}")
             }
@@ -63,8 +63,8 @@ class GameLauncher(
             }
         }
         val instanceDir = store.instanceDir(instance)
-        if (imported && !instanceDir.isDirectory) {
-            throw IOException("导入的 .minecraft 文件夹不存在：${instanceDir.absolutePath}")
+        if (instance.gameDir.isNotBlank() && !instanceDir.isDirectory) {
+            throw IOException("实例文件夹不存在：${instanceDir.absolutePath}")
         }
         val layout = GameLayout(instanceDir).also { it.ensure() }
         val downloader = Downloader(source = DownloadSource.fromId(settings.downloadSource))
@@ -82,8 +82,8 @@ class GameLauncher(
             return found
         }
 
-        var actualVersionId = if (imported) instance.launchVersionId else instance.minecraftVersion
-        if (!imported) when (instance.loader) {
+        var actualVersionId = if (hasExistingProfile) instance.launchVersionId else instance.minecraftVersion
+        if (!hasExistingProfile) when (instance.loader) {
             "Vanilla" -> Unit
             "Fabric" -> {
                 onProgress("安装 Fabric 加载器配置…", null)

@@ -2,24 +2,24 @@
 
 HCL 的 Windows x64 桌面启动器，使用 Compose Desktop，界面包含自绘标题栏和左侧固定竖排 dock。Minecraft 安装、加载器安装、Java 运行时管理、账号逻辑和启动内核复用 [`android/engine/core`](../android/engine/core)，桌面层只负责 Windows 进程、原生 DLL、DPAPI 凭据存储和界面。
 
-当前版本：`2.0.12`，与 Android 版版本号一致。应用、标题栏、安装程序、安装目录和快捷方式名称使用 HaiCubeLauncher 全称。
+当前版本：`2.0.13`，与 Android 版版本号一致。应用、标题栏、安装程序、安装目录和快捷方式名称使用 HaiCubeLauncher 全称。
 
-> 2.0.12 起 Windows 安装程序由 MSI 改为 EXE。2.0.11 及更早版本的内置更新器无法自动切换到 EXE 渠道，请手动运行一次 2.0.12 安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`。
+> 2.0.12 起 Windows 安装程序由 MSI 改为 EXE。2.0.11 及更早版本的内置更新器无法自动切换到 EXE 渠道，请手动运行一次 2.0.12 或更新版安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`。
 
 ## 功能
 
 - **标题栏与窗口**：无系统标题栏的自绘标题栏，显示 HaiCubeLauncher 品牌和白底圆形社徽，支持拖动、最小化和关闭；不提供最大化按钮或双击最大化。主窗口使用 Windows 11 DWM 圆角，首次启动时在工作区居中显示，之后记住上次所在位置并保存到 `desktop/window.json`。
 - **左侧 dock**：首页、账号、下载、状态、设置五页，底部显示当前账号。
-- **首页**：账号概览、实例列表、新建实例、从 `.minecraft` 导入实例、选择实例、启动/安装并启动、删除实例；操作进度显示在右上角，提示显示在底部。导入时会检测 `%APPDATA%\.minecraft`（也可手动选择包含 `.minecraft` 的文件夹），读取 `versions/<版本>/<版本>.json`，识别原版 / Fabric / Forge / NeoForge 和基础 Minecraft 版本，直接复用原 `.minecraft` 而不复制文件；移除导入实例记录不会删除原文件夹。
+- **首页**：账号概览、实例列表、新建实例、导入实例、选择实例、启动/安装并启动、删除实例；操作进度显示在右上角，提示显示在底部。导入时会读取实例文件夹路径中的 `.minecraft`、其上级目录或 `versions` 文件夹，解析 `versions/<版本>/<版本>.json` 并识别原版 / Fabric / Forge / NeoForge 和基础 Minecraft 版本；导入对话框支持逐项复选框、全选和清空，可一次导入多个版本。导入后的实例与其他实例统一显示和管理，不再展示“导入”标记，也不区分外部来源。
 - **账号**：添加、切换、删除离线账号；Microsoft 官方设备代码登录（自动复制一次性代码并打开 `https://www.microsoft.com/link`）；登录后自动从 Minecraft 官方档案同步皮肤。账号头像为无圆角的方形皮肤头像。Microsoft 访问令牌和刷新令牌使用当前 Windows 用户的 DPAPI 加密保存（`%APPDATA%\HCL\desktop\secrets`），启动前自动校验和续期。
 - **下载**：支持 Mojang 游戏版本、Fabric / Forge / NeoForge 加载器版本，以及 Modrinth 模组、材质、光影和整合包。可按关键词搜索，并按游戏版本、加载器、分类和排序筛选；项目详情按游戏版本分组显示版本，可选择兼容实例安装、仅下载，或在整合包页导入本地 `.mrpack`。
-- **实例**：Minecraft 版本 + Vanilla / Fabric / Forge / NeoForge 加载器；新建实例首次启动自动安装游戏文件、依赖库、资源和加载器；导入实例直接使用 `.minecraft/versions` 中已有的版本描述启动，所需缺失文件仍会补齐。
+- **实例**：Minecraft 版本 + Vanilla / Fabric / Forge / NeoForge 加载器；新建实例首次启动自动安装游戏文件、依赖库、资源和加载器；导入的版本直接使用 `.minecraft/versions` 中已有的版本描述启动，所需缺失文件仍会补齐。
 - **Java**：自动发现 `JAVA_HOME`、系统 Java、常见安装目录和 `%APPDATA%\HCL\desktop\java`；缺少版本要求的 Java 时，从 Adoptium 下载 Windows x64 Temurin JRE，校验 SHA-256 后解压。下载失败时回退到本机可接受的 Java。
 - **下载源**：官方源 / BMCLAPI 镜像；镜像失败自动回退官方源。
 - **状态**：从 `{serverUrl}/api/status` 读取 HCL 服务器状态、玩家数、版本和延迟。
 - **内存**：可在设置中选择自动分配或手动设置。自动模式按本机物理内存的约四分之一设置游戏堆上限（四舍五入到 512 MB，限制 1–8 GB）；手动模式使用 1–16 GB 滑块。
 - **更新**：设置页不再提供服务端地址编辑，改为与 Android 同款的应用更新检查：手动检查、每次打开/每天/每周/每月自动检查、更新说明弹窗、从 GitHub Releases 下载并回退更新服务器、SHA-256 校验和启动 EXE 安装程序。
-- **设置**：深色主题、强调色、自动/手动内存、下载源、Java 路径、应用更新、打开数据目录。
+- **设置**：深色主题、强调色、自动/手动内存、下载源、Java 路径、实例文件夹路径及“从路径导入所有实例”按钮、应用更新、打开数据目录。
 
 ## 当前范围与限制
 
@@ -69,7 +69,7 @@ $env:HCL_DESKTOP_HOME = "D:\HCL-Desktop-Data"
 .\gradlew.bat :app:packageExe
 ```
 
-Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.12.exe`。安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项；使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。
+Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.13.exe`。安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项；使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。安装程序和向导使用白底圆形社徽图标，并通过 `src/main/resources/installer/` 中的 `main.wxs` 模板、`win-banner.bmp` 和 `win-dialog.bmp` 覆盖 WiX 默认向导横幅与欢迎/完成画面。
 
 ## 数据布局
 
@@ -79,7 +79,7 @@ Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；
 desktop/accounts.json / settings.json / instances.json   桌面端记录
 desktop/window.json                              上次关闭/移动时的窗口位置（Dp）
 instances/<id>/                                 每个实例独立的版本、依赖库、资源、存档和日志
-（导入实例）                                     直接使用原 .minecraft 目录，不复制到 instances/
+（路径导入的实例）                               直接使用现有游戏目录，不复制到 instances/
 desktop/java/                                   自动下载的 Temurin JRE
 desktop/cache/                                  下载缓存
 desktop/secrets/                                DPAPI 加密的令牌文件
@@ -101,3 +101,5 @@ desktop/skins/                                  官方皮肤头像缓存
 - 自动/手动内存模式、手动滑块、设置页应用更新检查卡片与自动检查频率
 - 2.0.12 便携版（`HaiCubeLauncher.exe`）在独立数据目录中验证下载页：Fabric 加载器版本列表、Modrinth 模组搜索/详情/筛选、Sodium 0.8.15 安装到 Fabric 1.21.1 实例，以及本地 `.mrpack` 的模组下载与覆盖文件写入
 - 2.0.12 EXE 安装程序通过独立测试产品验证：桌面/开始菜单快捷方式选项同时出现并默认勾选、安装后两处快捷方式均创建、卸载后清理；最终安装文件名为 `HaiCubeLauncher-2.0.12.exe`
+- 2.0.13 便携版（独立数据目录）验证：导入实例的复选框、全选/取消全选、单项选择和批量导入；实例列表不再显示“导入”标记；设置页的实例文件夹路径和“从路径导入所有实例”按钮可导入剩余版本并跳过已有版本
+- 2.0.13 安装程序构建通过：EXE 图标为白底圆形社徽；WiX 安装向导使用同主题的横幅、欢迎和完成画面；安装包名称与版本为 `HaiCubeLauncher-2.0.13.exe`

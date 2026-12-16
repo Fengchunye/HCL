@@ -1,5 +1,6 @@
 package top.haicube.hcl.desktop.data
 
+import java.io.File
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -36,13 +37,11 @@ data class DesktopInstance(
     val loaderVersion: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val gameInstalled: Boolean = false,
-    /** Absolute .minecraft directory for an instance imported from disk. */
+    /** Existing game directory for an instance whose game files live outside the HCL data root. */
     val gameDir: String = "",
-    /** Version profile inside [gameDir] to launch directly, bypassing loader installation. */
+    /** Existing version profile id in [gameDir], when the instance launches a profile already on disk. */
     val launchVersionId: String = "",
-) {
-    val imported: Boolean get() = gameDir.isNotBlank() && launchVersionId.isNotBlank()
-}
+)
 
 @Serializable
 data class DesktopWindowPosition(
@@ -62,7 +61,15 @@ data class DesktopSettings(
     val selectedInstanceId: String = "",
     val updateCheckInterval: String = UPDATE_CHECK_DEFAULT,
     val lastUpdateCheckAt: Long = 0L,
+    /** Folder containing Minecraft version profiles used by "import all instances". */
+    val instanceFolderPath: String = defaultInstanceFolderPath(),
 )
+
+fun defaultInstanceFolderPath(): String {
+    val appData = System.getenv("APPDATA")?.trim().orEmpty()
+    if (appData.isEmpty()) return ""
+    return File(appData, ".minecraft").takeIf { it.isDirectory }?.absolutePath.orEmpty()
+}
 
 const val MEMORY_MODE_AUTO = "auto"
 const val MEMORY_MODE_MANUAL = "manual"

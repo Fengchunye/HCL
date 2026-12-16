@@ -71,16 +71,24 @@ fun HomeScreen(
         if (detected == null) {
             controller.notifyUser("未检测到可导入的 .minecraft 版本")
         } else {
+            controller.updateSettings { it.copy(instanceFolderPath = detected.gameDir.absolutePath) }
             importInstallation = detected
         }
     }
 
     val openImport: () -> Unit = {
-        val detected = MinecraftInstallationScanner.detectDefault()
+        val configured = settings.instanceFolderPath.trim()
+            .takeIf { it.isNotEmpty() }
+            ?.let(::File)
+        val detected = configured?.let(MinecraftInstallationScanner::detect)
+            ?: MinecraftInstallationScanner.detectDefault()
         if (detected != null) {
             importInstallation = detected
         } else {
-            pickMinecraftFolder(MinecraftInstallationScanner.defaultMinecraftDir()?.parentFile)
+            pickMinecraftFolder(
+                configured?.takeIf { it.isDirectory }
+                    ?: MinecraftInstallationScanner.defaultMinecraftDir()?.parentFile,
+            )
         }
     }
 
@@ -198,13 +206,9 @@ fun HomeScreen(
     }
     deleteTarget?.let { target ->
         ConfirmDialog(
-            title = if (target.imported) "移除导入实例" else "删除实例",
-            message = if (target.imported) {
-                "从 HCL 列表移除“${target.name}”？不会删除原 .minecraft 文件夹及其中的模组、存档和配置。"
-            } else {
-                "将删除“${target.name}”以及它的实例文件夹（包括模组、存档和配置）。"
-            },
-            confirmLabel = if (target.imported) "移除" else "删除",
+            title = "删除实例",
+            message = "从 HCL 移除“${target.name}”？如果实例文件夹由 HCL 管理，其中的模组、存档和配置也会一并删除。",
+            confirmLabel = "删除",
             onConfirm = {
                 controller.deleteInstance(target.id)
                 deleteTarget = null
@@ -218,7 +222,7 @@ fun HomeScreen(
             installation = installation,
             onDismiss = { importInstallation = null },
             onChooseOther = {
-                pickMinecraftFolder(importInstallation?.gameDir?.parentFile)
+                pickMinecraftFolder(importInstallation?.gameDir)
             },
         )
     }
@@ -307,10 +311,6 @@ private fun InstanceCard(
                         Spacer(Modifier.width(8.dp))
                         Badge("当前")
                     }
-                    if (instance.imported) {
-                        Spacer(Modifier.width(6.dp))
-                        Badge("导入")
-                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -330,7 +330,6 @@ private fun InstanceCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = when {
-                        instance.imported -> "由 .minecraft 导入 · 原文件夹不会被删除"
                         instance.gameInstalled -> "游戏文件已安装"
                         else -> "首次启动时自动安装游戏文件"
                     },

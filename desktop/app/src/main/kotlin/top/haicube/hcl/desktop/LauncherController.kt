@@ -62,6 +62,7 @@ import top.haicube.hcl.desktop.game.GameLauncher
 import top.haicube.hcl.desktop.game.JavaRuntimeManager
 import top.haicube.hcl.desktop.game.MicrosoftSkinService
 import top.haicube.hcl.desktop.game.MinecraftInstallation
+import top.haicube.hcl.desktop.game.MinecraftInstallationScanner
 import top.haicube.hcl.desktop.game.MinecraftProfile
 import top.haicube.hcl.desktop.update.WindowsUpdater
 
@@ -92,8 +93,8 @@ data class DesktopUpdateState(
 )
 
 object DesktopBuildInfo {
-    const val VERSION = "2.0.12"
-    const val VERSION_CODE = 46
+    const val VERSION = "2.0.13"
+    const val VERSION_CODE = 47
     const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
     const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
 
@@ -698,41 +699,74 @@ class LauncherController(
         return true
     }
 
-    fun importMinecraftProfile(
+    fun importAllMinecraftProfiles(path: String): Int {
+        val raw = path.trim()
+        if (raw.isEmpty()) {
+            notify("请先设置实例文件夹路径")
+            return 0
+        }
+        val installation = MinecraftInstallationScanner.detect(File(raw))
+        if (installation == null) {
+            notify("该路径下没有可导入的 Minecraft 实例")
+            return 0
+        }
+        updateSettings { it.copy(instanceFolderPath = installation.gameDir.absolutePath) }
+        return importMinecraftProfiles(installation, installation.profiles)
+    }
+
+    fun importMinecraftProfiles(
         installation: MinecraftInstallation,
-        profile: MinecraftProfile,
-    ): Boolean {
+        profiles: List<MinecraftProfile>,
+    ): Int {
+        if (profiles.isEmpty()) {
+            notify("请选择要导入的实例")
+            return 0
+        }
         val source = runCatching { installation.gameDir.canonicalPath }
             .getOrDefault(installation.gameDir.absolutePath)
-        val duplicate = instances.value.any { existing ->
-            existing.imported &&
-                existing.launchVersionId == profile.versionId &&
+        val existingIds = instances.value
+            .filter { it.launchVersionId.isNotBlank() }
+            .filter { existing ->
                 runCatching { File(existing.gameDir).canonicalPath }
                     .getOrDefault(existing.gameDir)
                     .equals(source, ignoreCase = true)
+            }
+            .mapTo(HashSet()) { it.launchVersionId }
+        val requested = profiles.distinctBy { it.versionId }
+        val fresh = requested
+            .filterNot { it.versionId in existingIds }
+        if (fresh.isEmpty()) {
+            notify("所选版本已经在实例列表中")
+            return 0
         }
-        if (duplicate) {
-            notify("这个版本已经在 HCL 实例列表中")
-            return false
+        val now = System.currentTimeMillis()
+        val created = fresh.map { profile ->
+            val name = profile.versionId.trim().take(48)
+            DesktopInstance(
+                id = UUID.randomUUID().toString(),
+                name = name.ifEmpty { "Minecraft ${profile.minecraftVersion}" },
+                minecraftVersion = profile.minecraftVersion,
+                versionType = profile.versionType,
+                loader = profile.loader,
+                loaderVersion = profile.loaderVersion,
+                createdAt = now,
+                gameInstalled = true,
+                gameDir = installation.gameDir.absolutePath,
+                launchVersionId = profile.versionId,
+            )
         }
-        val name = profile.versionId.trim().take(48)
-        val instance = DesktopInstance(
-            id = UUID.randomUUID().toString(),
-            name = name.ifEmpty { "Minecraft ${profile.minecraftVersion}" },
-            minecraftVersion = profile.minecraftVersion,
-            versionType = profile.versionType,
-            loader = profile.loader,
-            loaderVersion = profile.loaderVersion,
-            gameInstalled = true,
-            gameDir = installation.gameDir.absolutePath,
-            launchVersionId = profile.versionId,
-        )
-        val next = instances.value + instance
+        val next = instances.value + created
         instances.value = next
         store.saveInstances(next)
-        updateSettings { it.copy(selectedInstanceId = instance.id) }
-        notify("已导入 .minecraft 实例：${instance.name}")
-        return true
+        updateSettings { it.copy(selectedInstanceId = created.last().id) }
+        val skipped = requested.size - created.size
+        notify(
+            when {
+                skipped > 0 -> "已导入 ${created.size} 个实例，跳过 $skipped 个已在列表中的版本"
+                else -> "已导入 ${created.size} 个实例"
+            },
+        )
+        return created.size
     }
 
     fun deleteInstance(id: String) {
@@ -743,10 +777,10 @@ class LauncherController(
         if (settings.value.selectedInstanceId == id) {
             updateSettings { it.copy(selectedInstanceId = next.firstOrNull()?.id.orEmpty()) }
         }
-        if (!target.imported) {
+        if (store.ownsInstanceDir(target)) {
             runCatching { store.instanceDir(target).deleteRecursively() }
         }
-        notify(if (target.imported) "已从列表移除导入实例：${target.name}" else "已删除实例：${target.name}")
+        notify("已删除实例：${target.name}")
     }
 
     fun launchInstance(id: String) {
