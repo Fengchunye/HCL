@@ -56,7 +56,7 @@ Minecraft Java Edition 的新第三方应用需要经过官方 allow list 审核
 - 第 1 步得到的 Application (client) ID；
 - 目录（租户）ID；
 - 与 Azure 账户一致的常用联系邮箱；
-- 项目地址（例如 `https://github.com/Fengchunye/HCL`）；
+- 项目地址（例如 `https://github.com/Fengchunye/HaiCubeLauncher`）；
 - 简短说明：这是一个开源的 Minecraft Java Edition Android 启动器，
   玩家使用自己的 Microsoft 账户登录并启动自己拥有的游戏，不提供盗版或共享账号。
 

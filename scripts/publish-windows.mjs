@@ -138,7 +138,7 @@ function main() {
   copyFileSync(exePath, target);
   try { chmodSync(target, 0o666); } catch {}
   const githubExeUrl = String(options.githubExeUrl || "").trim()
-    || `https://github.com/Fengchunye/HCL/releases/download/v${encodeURIComponent(versionName)}/${encodeURIComponent(fileName)}`;
+    || `https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v${encodeURIComponent(versionName)}/${encodeURIComponent(fileName)}`;
   let portable = null;
   if (options.portableZip) {
     const portablePath = path.resolve(ROOT, options.portableZip);

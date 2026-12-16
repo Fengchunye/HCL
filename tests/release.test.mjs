@@ -16,7 +16,7 @@ test("normalizeAndroidRelease validates the update manifest", () => {
     versionCode: 7,
     versionName: "1.2.3",
     apkUrl: "/downloads/hcl.apk",
-    githubApkUrl: "https://github.com/Fengchunye/HCL/releases/download/v1.2.3/HCL-1.2.3-android.apk",
+    githubApkUrl: "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v1.2.3/HCL-1.2.3-android.apk",
     sha256: "A".repeat(64),
     size: 12345.6,
     minVersionCode: 5,
@@ -29,7 +29,7 @@ test("normalizeAndroidRelease validates the update manifest", () => {
   assert.equal(valid.apkUrl, "/downloads/hcl.apk");
   assert.equal(
     valid.githubApkUrl,
-    "https://github.com/Fengchunye/HCL/releases/download/v1.2.3/HCL-1.2.3-android.apk",
+    "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v1.2.3/HCL-1.2.3-android.apk",
   );
   assert.equal(valid.sha256, "a".repeat(64));
   assert.equal(valid.size, 12346);
@@ -76,11 +76,11 @@ test("normalizeWindowsRelease validates the update manifest", () => {
     versionCode: 46,
     versionName: "2.0.12",
     exeUrl: "/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe",
-    githubExeUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe",
+    githubExeUrl: "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe",
     sha256: "B".repeat(64),
     size: 2048,
     portableUrl: "/downloads/HaiCubeLauncher-2.0.12-windows-x64-portable.zip",
-    githubPortableUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64-portable.zip",
+    githubPortableUrl: "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64-portable.zip",
     portableSha256: "C".repeat(64),
     portableSize: 4096,
     minVersionCode: 44,
@@ -91,13 +91,13 @@ test("normalizeWindowsRelease validates the update manifest", () => {
   assert.equal(valid.versionCode, 46);
   assert.equal(valid.versionName, "2.0.12");
   assert.equal(valid.exeUrl, "/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe");
-  assert.equal(valid.githubExeUrl, "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe");
+  assert.equal(valid.githubExeUrl, "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe");
   assert.equal(valid.sha256, "b".repeat(64));
   assert.equal(valid.size, 2048);
   assert.equal(valid.portableUrl, "/downloads/HaiCubeLauncher-2.0.12-windows-x64-portable.zip");
   assert.equal(
     valid.githubPortableUrl,
-    "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64-portable.zip",
+    "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64-portable.zip",
   );
   assert.equal(valid.portableSha256, "c".repeat(64));
   assert.equal(valid.portableSize, 4096);

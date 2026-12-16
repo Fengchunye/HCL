@@ -2,12 +2,13 @@
 
 > 海立方 Minecraft 社的 Minecraft Java 版启动器。Android 版使用 Kotlin + Jetpack Compose + Material 3；Windows 桌面版基于同一内核，使用 Compose Desktop。
 
-<img src="https://raw.githubusercontent.com/Fengchunye/HCL/main/branding/emblem-white-circle.png?v=20261216" width="112" alt="HCL 社徽（白底）">
+<img src="https://raw.githubusercontent.com/Fengchunye/HaiCubeLauncher/main/branding/emblem-white-circle.png?v=20261216" width="112" alt="HaiCubeLauncher 社徽（白底）">
 
-- **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
-- **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
+- **GitHub 仓库**：[Fengchunye/HaiCubeLauncher](https://github.com/Fengchunye/HaiCubeLauncher)
+- **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeLauncher/releases)
 - **APK（2.0 正式版）**：[releases/HCL-2.0.15-android.apk](releases/HCL-2.0.15-android.apk)
 - **Windows 桌面版**：[desktop/](desktop/)（Compose Desktop + 共享 `android/engine/core`）
+- **Windows 当前版本**：`2.0.15`（EXE 安装包 / 免安装便携 ZIP）
 - **Android 桌面显示名**：`HaiCubeLauncher`
 - **包名 / 版本**：`top.haicube.hcl`，`2.0.15`（versionCode `49`）
 - **许可证**：[GPL-3.0](LICENSE)
@@ -15,7 +16,9 @@
 
 ## 简介
 
-HCL 基于 Millida Launcher 的开源 Android 启动内核，提供 Minecraft Java 版的实例管理、资源下载、Microsoft/离线账号与启动。当前正式版支持 Java 8/17/21/25 的原版、Fabric、Forge 与 NeoForge 实例（旧版本兼容性随版本而异）；旧版 1.x（HCM）的数据不会迁移。
+**HaiCubeLauncher** 是海立方 Minecraft 社的 Minecraft Java 版启动器。Android 版基于 Millida Launcher 的开源启动内核，Windows 桌面版使用 Compose Desktop 并复用同一启动内核。
+
+支持 Java 8/17/21/25 的 Vanilla、Fabric、Forge 与 NeoForge 实例（旧版本兼容性随版本而异），提供离线账号与 Microsoft 设备代码登录、官方皮肤同步、实例内容管理、Mojang 与 Modrinth 资源下载；Windows 桌面版还提供内嵌 3D 皮肤管理、系统托盘菜单和 2.0.15 起的免安装应用内更新。旧版 1.x（HCM）的数据不会迁移。
 
 开发与移植记录见 [docs/engine-port.md](docs/engine-port.md)，微软登录接入说明见 [docs/microsoft-login.md](docs/microsoft-login.md)。
 

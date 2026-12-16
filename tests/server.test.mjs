@@ -33,7 +33,7 @@ const windowsRelease = {
   versionCode: 46,
   versionName: "2.0.12",
   exeUrl: "/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe",
-  githubExeUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe",
+  githubExeUrl: "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe",
   sha256: "b".repeat(64),
   size: 54321,
   title: "HaiCubeLauncher 2.0.12",

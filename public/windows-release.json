@@ -15,9 +15,9 @@
     "托盘右键菜单重新设计，采用与整体配色一致的圆角卡片、强调色和社徽。",
     "更新失败时会尝试由内置更新助手回滚并重启旧版本。"
   ],
-  "githubExeUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.15/HaiCubeLauncher-2.0.15-windows-x64.exe",
+  "githubExeUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.15/HaiCubeLauncher-2.0.15-windows-x64.exe",
   "portableUrl": "/downloads/HaiCubeLauncher-2.0.15-windows-x64-portable.zip",
   "portableSha256": "c81f0c99a1e9c4e34a8e73118acd4496a1e7ea0bd4059501dfb4107e89050845",
   "portableSize": 118600793,
-  "githubPortableUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.15/HaiCubeLauncher-2.0.15-windows-x64-portable.zip"
+  "githubPortableUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.15/HaiCubeLauncher-2.0.15-windows-x64-portable.zip"
 }

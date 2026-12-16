@@ -134,7 +134,7 @@ function main() {
   copyFileSync(apkPath, target);
   try { chmodSync(target, 0o666); } catch {}
   const githubApkUrl = String(options.githubApkUrl || "").trim()
-    || `https://github.com/Fengchunye/HCL/releases/download/v${encodeURIComponent(versionName)}/${encodeURIComponent(`HCL-${safeName(versionName)}-android.apk`)}`;
+    || `https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v${encodeURIComponent(versionName)}/${encodeURIComponent(`HCL-${safeName(versionName)}-android.apk`)}`;
 
   const manifest = {
     available: true,
