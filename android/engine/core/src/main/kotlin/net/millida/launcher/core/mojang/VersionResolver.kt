@@ -35,6 +35,8 @@ data class ResolvedLibrary(
      * server, and the phone's build of it differs from the published checksum.
      */
     val produced: Boolean = false,
+    /** A jar carrying only platform native libraries, extracted before launch. */
+    val native: Boolean = false,
 )
 
 data class ResolvedVersion(
@@ -173,12 +175,47 @@ class VersionResolver(
         val root = chain.last()
         val leaf = chain.first()
         val parents = chain.asReversed()
+        val windows = host.osName.equals("windows", ignoreCase = true)
 
         var lwjglVersion = ""
         val libraries = LinkedHashMap<String, ResolvedLibrary>()
         for (meta in parents) {
             for (library in meta.libraries) {
                 if (!Rules.allowed(library.rules, host)) continue
+                if (windows) {
+                    val nativeTemplate = library.natives[host.osName]
+                    if (library.natives.isNotEmpty()) {
+                        if (nativeTemplate != null) {
+                            val classifier = nativeTemplate.replace("\${arch}", archBits())
+                            resolveNativeLibrary(library, classifier)?.let { native ->
+                                libraries["${Maven.coordinateWithoutVersion(library.name)}:$classifier"] = native
+                            }
+                        }
+                        // A few old libraries have both classes and natives; the
+                        // classifier-only entry above must not hide the class jar.
+                        // Libraries with no main artifact (jinput-platform, twitch)
+                        // must not get a made-up download that would 404 at launch.
+                        if (library.downloads?.artifact != null) {
+                            resolveLibrary(library)?.let { resolved ->
+                                libraries[Maven.coordinateWithoutVersion(library.name)] = resolved
+                            }
+                        }
+                        if (library.name.startsWith("org.lwjgl", ignoreCase = true)) {
+                            lwjglVersion = Maven.versionOf(library.name).ifEmpty { lwjglVersion }
+                        }
+                        continue
+                    }
+                    val classifier = Maven.classifierOf(library.name)
+                    if (classifier.startsWith("natives") && !desktopNativeClassifier(classifier)) continue
+                    if (classifier.startsWith("natives") && Maven.groupArtifact(library.name).startsWith("org.lwjgl")) {
+                        lwjglVersion = Maven.versionOf(library.name).ifEmpty { lwjglVersion }
+                    }
+                    resolveLibrary(library)?.let { resolved ->
+                        libraries[Maven.coordinateWithoutVersion(library.name)] =
+                            if (classifier.startsWith("natives")) resolved.copy(native = true) else resolved
+                    }
+                    continue
+                }
                 // Old format: one entry with a map of per-system native bundles.
                 if (library.natives.isNotEmpty()) continue
                 // New format (26.x): natives are separate entries carrying a
@@ -221,6 +258,59 @@ class VersionResolver(
             logging = parents.mapNotNull { it.logging["client"] }.lastOrNull { it.file != null },
             releaseTime = root.releaseTime,
             sdlWindow = SdlLaunch.versionNeedsSdl(parents.flatMap { meta -> meta.libraries.map { it.name } }),
+        )
+    }
+
+    /**
+     * The official manifest lists every Windows native classifier for the same
+     * OS; only the classifier matching this x64 process may be used. A launch
+     * with 32-bit or arm64 DLLs fails with an unsatisfied link error much later.
+     */
+    private fun desktopNativeClassifier(classifier: String): Boolean {
+        if (!host.osName.equals("windows", ignoreCase = true)) return true
+        val lower = classifier.lowercase()
+        if (!lower.startsWith("natives-")) return true
+        if (!lower.contains("windows")) return false
+        val suffix = lower.removePrefix("natives-windows").trimStart('-')
+        return suffix.isEmpty() || suffix == "64" || suffix == "x86_64" || suffix == "amd64"
+    }
+
+    private fun archBits(): String = when (host.osArch.lowercase()) {
+        "x86_64", "amd64" -> "64"
+        "x86" -> "32"
+        else -> ""
+    }
+
+    /** The old `natives` map points at one classifier per desktop OS. */
+    private fun resolveNativeLibrary(library: Library, classifier: String): ResolvedLibrary? {
+        val artifact = library.downloads?.classifiers?.get(classifier)
+        val coordinate = "${library.name}:$classifier"
+        val path = artifact?.path ?: runCatching { Maven.pathOf(coordinate) }.getOrNull() ?: return null
+        if (installerProduced(library)) {
+            return ResolvedLibrary(
+                name = coordinate,
+                path = path,
+                url = "",
+                sha1 = artifact?.sha1,
+                size = artifact?.size ?: 0,
+                produced = true,
+                native = true,
+            )
+        }
+        val declared = when {
+            !artifact?.url.isNullOrEmpty() -> artifact.url
+            !library.url.isNullOrEmpty() -> library.url.trimEnd('/') + "/" + path
+            else -> MOJANG_LIBRARIES_URL + path
+        }
+        val url = loaderMavenFor(library.name, declared, path)
+        if (url.isEmpty()) return null
+        return ResolvedLibrary(
+            name = coordinate,
+            path = path,
+            url = url,
+            sha1 = artifact?.sha1,
+            size = artifact?.size ?: 0,
+            native = true,
         )
     }
 

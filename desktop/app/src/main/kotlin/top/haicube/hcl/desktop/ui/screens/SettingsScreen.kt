@@ -1,0 +1,319 @@
+package top.haicube.hcl.desktop.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import top.haicube.hcl.desktop.DesktopBuildInfo
+import top.haicube.hcl.desktop.LauncherController
+import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
+import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
+import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
+import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
+import top.haicube.hcl.desktop.game.AutoMemory
+import top.haicube.hcl.desktop.ui.HCL_ACCENTS
+import top.haicube.hcl.desktop.ui.Badge
+import top.haicube.hcl.desktop.ui.HclCard
+import top.haicube.hcl.desktop.ui.PageHeader
+import top.haicube.hcl.desktop.ui.UpdateSettingsCard
+
+@Composable
+fun SettingsScreen(controller: LauncherController) {
+    val settings by controller.settings.collectAsState()
+    var javaPath by remember(settings.javaPath) { mutableStateOf(settings.javaPath) }
+    var memoryGb by remember(settings.memoryMb) { mutableStateOf(settings.memoryMb / 1024f) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        PageHeader(
+            title = "设置",
+            subtitle = "HaiCubeLauncher 设置；更改会立即保存到本机。",
+        )
+        Spacer(Modifier.height(16.dp))
+
+        SettingsCard("外观") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("深色主题", fontWeight = FontWeight.Bold)
+                    Text(
+                        "界面使用深色配色，适合夜间启动游戏。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.darkTheme,
+                    onCheckedChange = { checked ->
+                        controller.updateSettings { it.copy(darkTheme = checked) }
+                    },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("强调色", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HCL_ACCENTS.forEach { accent ->
+                    val selected = settings.accentId == accent.id
+                    Surface(
+                        onClick = {
+                            controller.updateSettings { it.copy(accentId = accent.id) }
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) accent.color else MaterialTheme.colorScheme.surfaceContainer,
+                        border = if (selected) BorderStroke(1.dp, accent.color) else null,
+                    ) {
+                        Text(
+                            text = accent.name,
+                            color = if (selected) {
+                                if (accent.color.luminanceSimple() > 0.56f) {
+                                    androidx.compose.ui.graphics.Color.Black
+                                } else {
+                                    androidx.compose.ui.graphics.Color.White
+                                }
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        SettingsCard("Minecraft 启动") {
+            val manualMemory = settings.memoryMode == MEMORY_MODE_MANUAL
+            val totalMb = AutoMemory.systemMemoryMb()
+            val recommendedMb = AutoMemory.recommendedMb(totalMb)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("内存上限", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = if (manualMemory) {
+                            "手动设置：${AutoMemory.formatMb(settings.memoryMb)}；每次启动使用该堆上限。"
+                        } else {
+                            buildString {
+                                append("自动分配：")
+                                append(AutoMemory.formatMb(recommendedMb))
+                                if (totalMb != null) {
+                                    append("（本机物理内存约 ")
+                                    append((totalMb + 511) / 1024)
+                                    append(" GB）")
+                                }
+                                append("；每次启动时按本机内存重新计算。")
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Badge(if (manualMemory) "手动" else "自动")
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MemoryModeChoice(
+                    label = "自动分配",
+                    selected = !manualMemory,
+                    onClick = {
+                        controller.updateSettings { it.copy(memoryMode = MEMORY_MODE_AUTO) }
+                    },
+                )
+                MemoryModeChoice(
+                    label = "手动设置",
+                    selected = manualMemory,
+                    onClick = {
+                        controller.updateSettings { it.copy(memoryMode = MEMORY_MODE_MANUAL) }
+                    },
+                )
+            }
+            if (manualMemory) {
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Slider(
+                        value = memoryGb.coerceIn(1f, 16f),
+                        onValueChange = { memoryGb = it },
+                        onValueChangeFinished = {
+                            controller.updateSettings {
+                                it.copy(
+                                    memoryMb = (memoryGb.roundToInt() * 1024)
+                                        .coerceIn(MEMORY_MIN_MB, MEMORY_MAX_MB),
+                                )
+                            }
+                        },
+                        valueRange = 1f..16f,
+                        steps = 14,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = "${memoryGb.roundToInt()} GB",
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(64.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("下载源", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (settings.downloadSource == "official") {
+                    Button(onClick = {}) { Text("官方源") }
+                } else {
+                    OutlinedButton(onClick = {
+                        controller.updateSettings { it.copy(downloadSource = "official") }
+                    }) { Text("官方源") }
+                }
+                if (settings.downloadSource == "bmclapi") {
+                    Button(onClick = {}) { Text("BMCLAPI 镜像") }
+                } else {
+                    OutlinedButton(onClick = {
+                        controller.updateSettings { it.copy(downloadSource = "bmclapi") }
+                    }) { Text("BMCLAPI 镜像") }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "镜像覆盖 Mojang 版本清单、客户端、依赖库、资源和 Fabric 元数据，失败时会自动回退官方源。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        SettingsCard("Java 运行时") {
+            Text("自定义 Java 路径（留空自动检测/下载）", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = javaPath,
+                    onValueChange = { javaPath = it },
+                    singleLine = true,
+                    placeholder = { Text("例如 C:\\Program Files\\Java\\jdk-25\\bin\\java.exe") },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Button(onClick = {
+                    controller.updateSettings { it.copy(javaPath = javaPath.trim()) }
+                }) {
+                    Text("保存")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "如果版本要求的 Java 主版本没有安装，HCL 会从 Adoptium 下载对应的 Windows x64 Temurin JRE，并验证 SHA-256。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        UpdateSettingsCard(controller)
+        Spacer(Modifier.height(12.dp))
+
+        SettingsCard("数据目录") {
+            Text(
+                text = controller.dataRoot.absolutePath,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = controller::openDataFolder) {
+                Text("打开数据目录")
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "accounts.json、settings.json、实例目录和 Java 运行时都在上面这个目录中；登录令牌单独保存在 Windows DPAPI 加密文件中。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "HaiCubeLauncher ${DesktopBuildInfo.VERSION} · 基于 Millida Launcher 开源内核",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    HclCard(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun MemoryModeChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+    ) {
+        Text(
+            text = label,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+        )
+    }
+}
+
+private fun androidx.compose.ui.graphics.Color.luminanceSimple(): Float =
+    0.2126f * red + 0.7152f * green + 0.0722f * blue

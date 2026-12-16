@@ -31,7 +31,7 @@ data class LaunchSpec(
     val gameArgs: List<String>,
     val gameDir: File,
 ) {
-    fun classpathString(): String = classpath.joinToString(":") { it.absolutePath }
+    fun classpathString(): String = classpath.joinToString(File.pathSeparator) { it.absolutePath }
 }
 
 object MillidaModToken {
@@ -100,8 +100,8 @@ class LaunchSpecBuilder(private val layout: GameLayout) {
             "launcher_version" to request.launcherVersion,
             "natives_directory" to nativesDir.absolutePath,
             "library_directory" to layout.libraries.absolutePath,
-            "classpath_separator" to ":",
-            "classpath" to classpath.joinToString(":") { it.absolutePath },
+            "classpath_separator" to File.pathSeparator,
+            "classpath" to classpath.joinToString(File.pathSeparator) { it.absolutePath },
             "user_properties" to "{}",
         )
 

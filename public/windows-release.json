@@ -1,0 +1,18 @@
+{
+  "available": true,
+  "versionCode": 45,
+  "versionName": "2.0.11",
+  "title": "HCL 2.0.11",
+  "msiUrl": "/downloads/HCL-2.0.11-windows-x64.msi",
+  "sha256": "1a20bec950c55581bfd0af7367ddae18f16d6af951a7858a81c4981cfd7f8143",
+  "size": 118825372,
+  "publishedAt": "2026-12-16T06:27:11.353Z",
+  "minVersionCode": null,
+  "notes": [
+    "首页新增“导入实例”：检测 %APPDATA%\\.minecraft 或手动选择包含 .minecraft 的文件夹，读取 versions 中的原版 / Fabric / Forge / NeoForge 配置并直接复用原文件夹；移除导入记录不会删除 .minecraft。",
+    "自绘标题栏改为 HaiCubeLauncher，去掉 Windows 桌面版文字；移除最大化按钮和双击最大化；主窗口使用 Windows 11 圆角，首次启动居中，之后记住窗口位置。",
+    "内存上限支持自动分配和 1–16 GB 手动设置，启动时分别使用自动推荐值或手动值。",
+    "与 Android 同步：深色/浅色主题的背景和卡片颜色跟随所选强调色。"
+  ],
+  "githubMsiUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.11/HCL-2.0.11-windows-x64.msi"
+}

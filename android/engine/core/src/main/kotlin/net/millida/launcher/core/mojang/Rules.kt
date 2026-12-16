@@ -15,6 +15,12 @@ data class HostProfile(
             osVersion = "5.15",
             features = emptySet(),
         )
+        val WINDOWS_X64 = HostProfile(
+            osName = "windows",
+            osArch = "x86_64",
+            osVersion = "10.0",
+            features = setOf("has_custom_resolution"),
+        )
     }
 }
 

@@ -13,6 +13,7 @@ const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
 const DEFAULT_PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 const MIME_TYPES = new Map([
   ['.apk', 'application/vnd.android.package-archive'],
+  ['.msi', 'application/x-msi'],
 ]);
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -205,6 +206,18 @@ export function createHclServer({
           sendJson(res, 200, androidRelease);
           return;
         }
+        if (url.pathname === '/api/app/windows') {
+          requireMethod(req, ['GET']);
+          const windowsRelease = release.getWindows();
+          if (!windowsRelease) {
+            sendJson(res, 404, {
+              error: { code: 'NOT_FOUND', message: '尚未发布 Windows 版本' },
+            });
+            return;
+          }
+          sendJson(res, 200, windowsRelease);
+          return;
+        }
         if (url.pathname === '/api/status') {
           requireMethod(req, ['GET']);
           const force = ['1', 'true', 'yes'].includes(
@@ -233,6 +246,7 @@ export function createHclServer({
           name: APP.name,
           version: APP.version,
           androidRelease: '/api/app/android',
+          windowsRelease: '/api/app/windows',
           status: '/api/status',
           health: '/api/health',
         });
@@ -323,7 +337,7 @@ async function start() {
     if (config.host === '0.0.0.0' || config.host === '::') {
       for (const url of lanUrls(config.port)) console.log(`LAN:      ${url}`);
     }
-    console.log('Scope:    Android updates and Minecraft server status');
+    console.log('Scope:    Android/Windows updates and Minecraft server status');
     if (config.statusConfigFile) {
       console.log(`Status:   ${config.statusConfigFile} (hot reload)`);
     }

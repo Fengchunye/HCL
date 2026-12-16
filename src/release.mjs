@@ -52,9 +52,50 @@ export function normalizeAndroidRelease(raw) {
   });
 }
 
+export function normalizeWindowsRelease(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const versionCode = Number(raw.versionCode);
+  if (!Number.isInteger(versionCode) || versionCode <= 0) return null;
+  const versionName = cleanText(raw.versionName, 32) || `1.0.${versionCode}`;
+  const msiUrl = typeof raw.msiUrl === 'string'
+    && (/^https?:\/\//i.test(raw.msiUrl.trim()) || raw.msiUrl.trim().startsWith('/'))
+    ? raw.msiUrl.trim().slice(0, 500)
+    : null;
+  if (!msiUrl) return null;
+  const githubMsiUrl = typeof raw.githubMsiUrl === 'string'
+    && /^https?:\/\//i.test(raw.githubMsiUrl.trim())
+    ? raw.githubMsiUrl.trim().slice(0, 500)
+    : null;
+  const notes = Array.isArray(raw.notes)
+    ? raw.notes
+      .filter((note) => typeof note === 'string' && note.trim())
+      .map((note) => cleanText(note, 400))
+      .slice(0, 24)
+    : [];
+  const sha256 = typeof raw.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(raw.sha256.trim())
+    ? raw.sha256.trim().toLowerCase()
+    : null;
+  const size = Number(raw.size);
+  const minVersionCode = Number(raw.minVersionCode);
+  return Object.freeze({
+    available: true,
+    versionCode,
+    versionName,
+    msiUrl,
+    githubMsiUrl,
+    sha256,
+    size: Number.isFinite(size) && size > 0 ? Math.round(size) : null,
+    publishedAt: normalizeDate(raw.publishedAt, null),
+    title: cleanText(raw.title, 120) || `HCL ${versionName}`,
+    notes,
+    minVersionCode: Number.isInteger(minVersionCode) && minVersionCode > 0 ? minVersionCode : null,
+  });
+}
+
 export class ReleaseService {
   constructor({ publicDir, logger = console } = {}) {
     this.androidFile = path.join(publicDir, 'android-release.json');
+    this.windowsFile = path.join(publicDir, 'windows-release.json');
     this.logger = logger;
   }
 
@@ -65,6 +106,18 @@ export class ReleaseService {
     } catch (error) {
       if (error?.code !== 'ENOENT') {
         this.logger?.warn?.('[release] Could not read android-release.json:', error?.message || error);
+      }
+      return null;
+    }
+  }
+
+  getWindows() {
+    try {
+      const raw = JSON.parse(readFileSync(this.windowsFile, 'utf8'));
+      return normalizeWindowsRelease(raw);
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        this.logger?.warn?.('[release] Could not read windows-release.json:', error?.message || error);
       }
       return null;
     }

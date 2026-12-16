@@ -15,6 +15,11 @@ android/app/build/
 android/engine/*/build/
 android/engine/*/.cxx/
 android/engine/*/.kotlin/
+desktop/.gradle/
+desktop/.kotlin/
+desktop/build/
+desktop/app/build/
+desktop/app/.kotlin/
 android/local.properties
 *.jks
 *.keystore

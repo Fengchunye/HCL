@@ -54,6 +54,12 @@ private val LocalHclExtraColors = staticCompositionLocalOf {
 
 private fun mix(a: Color, b: Color, amount: Float): Color = lerp(a, b, amount)
 
+private fun lightSurface(accent: AccentSpec, amount: Float): Color =
+    mix(accent.color, Color.White, amount)
+
+private fun darkSurface(accent: AccentSpec, amount: Float): Color =
+    mix(accent.color, Color(0xFF0B0D10), amount)
+
 private fun extrasFor(accent: AccentSpec, dark: Boolean): HclExtraColors {
     return if (dark) {
         HclExtraColors(
@@ -90,11 +96,11 @@ private fun lightScheme(accent: AccentSpec) = lightColorScheme(
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFE1E1FF),
     onTertiaryContainer = Color(0xFF191A42),
-    background = Color(0xFFEEF3FB),
+    background = lightSurface(accent, 0.92f),
     onBackground = Color(0xFF101A26),
-    surface = Color(0xFFF8FBFF),
+    surface = lightSurface(accent, 0.96f),
     onSurface = Color(0xFF101A26),
-    surfaceVariant = Color(0xFFDCE5F1),
+    surfaceVariant = lightSurface(accent, 0.84f),
     onSurfaceVariant = Color(0xFF414D5D),
     error = Color(0xFFBA1A1A),
     onError = Color.White,
@@ -106,13 +112,13 @@ private fun lightScheme(accent: AccentSpec) = lightColorScheme(
     inverseSurface = Color(0xFF28313E),
     inverseOnSurface = Color(0xFFECF1F9),
 ).copy(
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF2F7FD),
-    surfaceContainer = Color(0xFFEAF1FA),
-    surfaceContainerHigh = Color(0xFFE3EBF6),
-    surfaceContainerHighest = Color(0xFFDCE5F1),
-    surfaceBright = Color(0xFFF8FBFF),
-    surfaceDim = Color(0xFFD7E0EE),
+    surfaceContainerLowest = lightSurface(accent, 1f),
+    surfaceContainerLow = lightSurface(accent, 0.94f),
+    surfaceContainer = lightSurface(accent, 0.91f),
+    surfaceContainerHigh = lightSurface(accent, 0.88f),
+    surfaceContainerHighest = lightSurface(accent, 0.85f),
+    surfaceBright = lightSurface(accent, 0.98f),
+    surfaceDim = lightSurface(accent, 0.86f),
 )
 
 private fun darkScheme(accent: AccentSpec, pureBlack: Boolean = false) = darkColorScheme(
@@ -129,11 +135,11 @@ private fun darkScheme(accent: AccentSpec, pureBlack: Boolean = false) = darkCol
     onTertiary = Color(0xFF292D4D),
     tertiaryContainer = Color(0xFF40446A),
     onTertiaryContainer = Color(0xFFDFE0FF),
-    background = Color(0xFF07101C),
+    background = darkSurface(accent, 0.93f),
     onBackground = Color(0xFFDDE5F0),
-    surface = Color(0xFF0B1624),
+    surface = darkSurface(accent, 0.91f),
     onSurface = Color(0xFFDDE5F0),
-    surfaceVariant = Color(0xFF283445),
+    surfaceVariant = darkSurface(accent, 0.82f),
     onSurfaceVariant = Color(0xFFB9C5D6),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
@@ -145,13 +151,13 @@ private fun darkScheme(accent: AccentSpec, pureBlack: Boolean = false) = darkCol
     inverseSurface = Color(0xFFDDE5F0),
     inverseOnSurface = Color(0xFF28313E),
 ).copy(
-    surfaceContainerLowest = Color(0xFF050B14),
-    surfaceContainerLow = Color(0xFF0D1927),
-    surfaceContainer = Color(0xFF112031),
-    surfaceContainerHigh = Color(0xFF1A2A3D),
-    surfaceContainerHighest = Color(0xFF25364B),
-    surfaceBright = Color(0xFF2E3E54),
-    surfaceDim = Color(0xFF09121E),
+    surfaceContainerLowest = darkSurface(accent, 0.96f),
+    surfaceContainerLow = darkSurface(accent, 0.88f),
+    surfaceContainer = darkSurface(accent, 0.85f),
+    surfaceContainerHigh = darkSurface(accent, 0.81f),
+    surfaceContainerHighest = darkSurface(accent, 0.76f),
+    surfaceBright = darkSurface(accent, 0.69f),
+    surfaceDim = darkSurface(accent, 0.95f),
 ).let { scheme ->
     // OLED users often want the page and every card to stop emitting light.
     if (pureBlack) {

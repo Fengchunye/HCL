@@ -1,13 +1,14 @@
 # HaiCubeLauncher
 
-> 海立方 Minecraft 社的 Minecraft Java 版 Android 启动器。Kotlin + Jetpack Compose + Material 3。
+> 海立方 Minecraft 社的 Minecraft Java 版启动器。Android 版使用 Kotlin + Jetpack Compose + Material 3；Windows 桌面版基于同一内核，使用 Compose Desktop。
 
 <img src="https://raw.githubusercontent.com/Fengchunye/HCL/main/branding/emblem-white-circle.png?v=20261216" width="112" alt="HCL 社徽（白底）">
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 正式版）**：[releases/HCL-2.0.10-android.apk](releases/HCL-2.0.10-android.apk)
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.10`（versionCode `44`）
+- **APK（2.0 正式版）**：[releases/HCL-2.0.11-android.apk](releases/HCL-2.0.11-android.apk)
+- **Windows 桌面版**：[desktop/](desktop/)（Compose Desktop + 共享 `android/engine/core`）
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.11`（versionCode `45`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
@@ -17,7 +18,30 @@ HCL 基于 Millida Launcher 的开源 Android 启动内核，提供 Minecraft Ja
 
 开发与移植记录见 [docs/engine-port.md](docs/engine-port.md)，微软登录接入说明见 [docs/microsoft-login.md](docs/microsoft-login.md)。
 
+## Windows 桌面版
+
+Windows 版采用 Compose Desktop，与 Android 版共享 `android/engine/core`。界面使用白底圆形社徽、自绘标题栏与左侧竖排 dock，包含首页、账号、下载、状态与设置；支持离线账号与 Microsoft 设备代码登录（令牌由 Windows DPAPI 保护）、官方皮肤同步、实例管理，以及 Vanilla / Fabric / Forge / NeoForge 的 Minecraft 安装与启动。首页可以检测 `.minecraft` 并导入其中的版本配置，直接复用原文件夹，不复制游戏文件；导入实例的识别、启动路径和移除保护均在桌面端处理。标题栏显示 HaiCubeLauncher，主窗口带 Windows 圆角、首次启动居中并记忆位置，不提供最大化。程序会自动查找 Java 8/17/21/25，缺失时从 Adoptium 下载 Windows x64 Temurin JRE 并校验 SHA-256；下载源可选官方源或 BMCLAPI。游戏内存上限可在自动分配（本机物理内存约 1/4）或手动 1–16 GB 之间切换，设置页通过与 Android 相同的 HCL 更新服务检查 Windows 安装包更新。
+
+构建与运行：
+
+```powershell
+cd desktop
+.\gradlew.bat :app:run
+```
+
+打包 Windows 安装器（Compose 插件会自动准备 WiX）：
+
+```powershell
+.\gradlew.bat :app:packageMsi
+```
+
+如果仓库路径包含非 ASCII 字符，请先把相关源码复制到纯 ASCII 路径再打包；`jlink` / `jpackage` 在 Windows 上无法正确处理这种输出路径。
+
+详细说明、功能范围与已知限制见 [desktop/README.md](desktop/README.md)。
+
 ## 功能
+
+以下功能为 Android 版；Windows 桌面版见上一节。
 
 - **页面**：首页、下载、状态、设置四页，可点击底栏或左右滑动切换；应用存活期间保留各页状态，直到彻底退出。
 - **首页**：账号入口、单行实例列表、悬浮启动胶囊（右侧选择版本）和实例设置；实例中可启用/禁用、删除、添加模组、光影、资源包和存档，并显示文件图标。
@@ -54,11 +78,11 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.10`（versionCode `44`）。
+产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.11`（versionCode `45`）。
 
 注意：Windows 下项目路径包含非 ASCII 字符会导致 NDK/CMake 编译失败，构建引擎模块时请使用纯 ASCII 路径。
 
-默认更新服务地址为 `https://hcl.fengchunye.top`，可通过 `-PhclDefaultServerUrl=https://hcl.example.com` 覆盖。
+默认更新服务地址为 `https://hcl.fengchunye.top`，可通过 `-PhclDefaultServerUrl=https://hcl.example.com` 覆盖。Windows 版使用同一个服务，开发时可设置 `HCL_DESKTOP_SERVER_URL` 临时覆盖。
 
 ## 服务端
 
@@ -75,8 +99,9 @@ npm test
 | `GET` | `/` | API 信息 |
 | `GET` | `/api/health` | 健康检查 |
 | `GET` | `/api/app/android` | Android 更新清单 |
+| `GET` | `/api/app/windows` | Windows 更新清单 |
 | `GET` | `/api/status` | 服务器状态 |
-| `GET`/`HEAD` | `/downloads/<file>` | APK 下载 |
+| `GET`/`HEAD` | `/downloads/<file>` | APK / MSI 下载 |
 
 线上地址：`https://hcl.fengchunye.top`。部署说明见 [deploy/README.md](deploy/README.md)。
 
@@ -86,18 +111,30 @@ npm test
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.10-android.apk \
-  --version-code 44 --version-name 2.0.10 \
+  --apk releases/HCL-2.0.11-android.apk \
+  --version-code 45 --version-name 2.0.11 \
   --notes "更新内容"
 ```
+
+发布 Windows 更新：
+
+```bash
+npm run publish:windows -- \
+  --msi desktop/app/build/compose/binaries/main/msi/HCL-2.0.11.msi \
+  --version-code 45 --version-name 2.0.11 \
+  --notes "更新内容"
+```
+
+Windows 更新清单写入 `public/windows-release.json`。客户端优先从 GitHub Releases 下载 MSI，连接或读取失败后回退到更新服务器，并校验 SHA-256。
 
 ## 目录结构
 
 ```
 android/       Android 客户端、启动内核（core/runtime）与原生模块
+desktop/       Windows 桌面启动器（Compose Desktop，共享 android/engine/core）
 src/           更新清单解析、服务器状态查询与热更新配置
 data/          status-servers.json
-public/        android-release.json 与 APK 下载目录
+public/        android-release.json、windows-release.json 与安装包下载目录
 deploy/        systemd、Nginx/Caddy 配置与部署文档
 tests/         Node 测试
 ```
@@ -105,6 +142,7 @@ tests/         Node 测试
 ## 第三方组件与致谢
 
 - 字体：Fusion Pixel（SIL OFL 1.1）。
+- Windows 桌面界面：Compose Multiplatform（Apache-2.0）、JNA（Apache-2.0 / LGPL-2.1 双许可）。
 - 数据来源：Mojang、Fabric、Forge、NeoForge、Modrinth API。
 - 图片加载：[Coil 3](https://coil-kt.github.io/coil/)（Apache-2.0）。
 - 加载器图标：Fabric、Forge、NeoForge 官方素材，仅用于标识对应加载器；草方块与默认史蒂夫/艾利克斯皮肤纹理来自 [PCL](https://github.com/Meloong-Git/PCL)。

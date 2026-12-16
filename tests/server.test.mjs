@@ -28,6 +28,20 @@ const androidRelease = {
   minVersionCode: null,
 };
 
+const windowsRelease = {
+  available: true,
+  versionCode: 7,
+  versionName: "2.0.10",
+  msiUrl: "/downloads/HCL-2.0.10-windows-x64.msi",
+  githubMsiUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.10/HCL-2.0.10-windows-x64.msi",
+  sha256: "b".repeat(64),
+  size: 54321,
+  title: "HCL 2.0.10",
+  notes: ["Windows 更新"],
+  publishedAt: "2026-12-16T00:00:00.000Z",
+  minVersionCode: null,
+};
+
 test("API exposes health, Android release and server status; chat/web are gone", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "hcl-server-"));
   try {
@@ -41,7 +55,10 @@ test("API exposes health, Android release and server status; chat/web are gone",
     const instance = createHclServer({
       env: {},
       publicDir: directory,
-      releaseService: { getAndroid: () => androidRelease },
+      releaseService: {
+        getAndroid: () => androidRelease,
+        getWindows: () => windowsRelease,
+      },
       statusService: { get: async ({ force }) => ({ ...statusSnapshot, forced: force }) },
       logger: quietLogger,
     });
@@ -51,6 +68,7 @@ test("API exposes health, Android release and server status; chat/web are gone",
       assert.equal(root.service, "HCL API");
       assert.equal(root.name, "HCL");
       assert.equal(root.androidRelease, "/api/app/android");
+      assert.equal(root.windowsRelease, "/api/app/windows");
       assert.equal(root.status, "/api/status");
 
       const health = await fetch(`${base}/api/health`);
@@ -64,6 +82,8 @@ test("API exposes health, Android release and server status; chat/web are gone",
 
       const android = await (await fetch(`${base}/api/app/android`)).json();
       assert.deepEqual(android, androidRelease);
+      const windows = await (await fetch(`${base}/api/app/windows`)).json();
+      assert.deepEqual(windows, windowsRelease);
 
       const status = await (await fetch(`${base}/api/status`)).json();
       assert.equal(status.serverCount, 1);

@@ -1,0 +1,98 @@
+package top.haicube.hcl.desktop.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class DesktopAccountKind(val label: String) {
+    OFFLINE("离线账号"),
+    MICROSOFT("微软账号"),
+}
+
+@Serializable
+enum class SkinVariant(val label: String) {
+    STEVE("史蒂夫"),
+    ALEX("艾利克斯"),
+}
+
+@Serializable
+data class DesktopAccount(
+    val id: String,
+    val nick: String,
+    val uuid: String,
+    val kind: DesktopAccountKind,
+    val xuid: String = "",
+    val addedAt: Long = System.currentTimeMillis(),
+    val autoSkin: Boolean = false,
+    val skinVariant: SkinVariant = SkinVariant.STEVE,
+)
+
+@Serializable
+data class DesktopInstance(
+    val id: String,
+    val name: String,
+    val minecraftVersion: String,
+    val versionType: String = "release",
+    val loader: String = "Vanilla",
+    val loaderVersion: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val gameInstalled: Boolean = false,
+    /** Absolute .minecraft directory for an instance imported from disk. */
+    val gameDir: String = "",
+    /** Version profile inside [gameDir] to launch directly, bypassing loader installation. */
+    val launchVersionId: String = "",
+) {
+    val imported: Boolean get() = gameDir.isNotBlank() && launchVersionId.isNotBlank()
+}
+
+@Serializable
+data class DesktopWindowPosition(
+    val x: Float,
+    val y: Float,
+)
+
+@Serializable
+data class DesktopSettings(
+    val darkTheme: Boolean = false,
+    val accentId: String = "sea",
+    val memoryMode: String = MEMORY_MODE_AUTO,
+    val memoryMb: Int = 4096,
+    val downloadSource: String = "official",
+    val javaPath: String = "",
+    val activeAccountId: String = "",
+    val selectedInstanceId: String = "",
+    val updateCheckInterval: String = UPDATE_CHECK_DEFAULT,
+    val lastUpdateCheckAt: Long = 0L,
+)
+
+const val MEMORY_MODE_AUTO = "auto"
+const val MEMORY_MODE_MANUAL = "manual"
+const val MEMORY_MIN_MB = 1024
+const val MEMORY_MAX_MB = 16384
+
+const val UPDATE_CHECK_LAUNCH = "launch"
+const val UPDATE_CHECK_DAILY = "daily"
+const val UPDATE_CHECK_WEEKLY = "weekly"
+const val UPDATE_CHECK_MONTHLY = "monthly"
+const val UPDATE_CHECK_DEFAULT = UPDATE_CHECK_DAILY
+
+val UPDATE_CHECK_INTERVALS = listOf(
+    UPDATE_CHECK_LAUNCH,
+    UPDATE_CHECK_DAILY,
+    UPDATE_CHECK_WEEKLY,
+    UPDATE_CHECK_MONTHLY,
+)
+
+@Serializable
+data class DesktopWindowsRelease(
+    val available: Boolean = true,
+    val versionCode: Int = 0,
+    val versionName: String = "",
+    val title: String = "",
+    val msiUrl: String = "",
+    val sha256: String? = null,
+    val size: Long? = null,
+    val publishedAt: String? = null,
+    val minVersionCode: Int? = null,
+    val notes: List<String> = emptyList(),
+    val githubMsiUrl: String? = null,
+)

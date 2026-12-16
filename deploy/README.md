@@ -1,6 +1,6 @@
 # 部署到 VPS
 
-HCL 服务端负责**发布 Android 更新清单与 APK 下载**，以及提供**海立方 Minecraft 服务器状态**。原来的网页版、聊天、Web Push 和 ProxyChat 桥接已移除。
+HCL 服务端负责**发布 Android / Windows 更新清单与安装包下载**，以及提供**海立方 Minecraft 服务器状态**。原来的网页版、聊天、Web Push 和 ProxyChat 桥接已移除。
 
 ```
 Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCL Node :8787（仅本机）
@@ -22,8 +22,9 @@ Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCL Node :8787
 | `GET` | `/` | API 信息 JSON |
 | `GET` | `/api/health` | 健康检查 |
 | `GET` | `/api/app/android` | Android 更新清单 |
+| `GET` | `/api/app/windows` | Windows 更新清单 |
 | `GET` | `/api/status` | 海立方 Minecraft 服务器状态（`?refresh=1` 强制刷新） |
-| `GET`/`HEAD` | `/downloads/<file>` | APK 下载，带 ETag 与 `Content-Length` |
+| `GET`/`HEAD` | `/downloads/<file>` | APK / MSI 下载，带 ETag 与 `Content-Length` |
 
 `/api/meta`、`/api/chat/*`、`/api/push/*`、`/api/admin/*` 均返回 JSON 404。
 
@@ -79,8 +80,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.10-android.apk \
-  --version-code 44 --version-name 2.0.10 \
+  --apk releases/HCL-2.0.11-android.apk \
+  --version-code 45 --version-name 2.0.11 \
   --notes "更新说明"
 ```
 
@@ -94,7 +95,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.10-44.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.11-45.apk
 ```
 
 注意：
@@ -102,6 +103,33 @@ curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.10-44.apk
 - 新 APK 必须使用与旧版相同的签名；当前本地 release 构建仍使用 debug keystore 签名，正式分发前应换成固定 release keystore。
 - `versionCode` 必须大于当前版本，否则 Android 不会覆盖安装。
 - `publish:android` 会计算 SHA-256，客户端下载后会再次校验。
+
+## 发布 Windows 更新
+
+Windows 更新由 `/opt/hcm/public/windows-release.json` 和 `/opt/hcm/public/downloads/` 提供。先在 Windows 开发机打包（打包路径建议使用纯 ASCII 路径）：
+
+```powershell
+cd desktop
+.\gradlew.bat :app:packageMsi
+```
+
+然后在仓库根目录生成清单并复制 MSI：
+
+```bash
+npm run publish:windows -- \
+  --msi desktop/app/build/compose/binaries/main/msi/HCL-2.0.11.msi \
+  --version-code 45 --version-name 2.0.11 \
+  --notes "更新说明"
+```
+
+把 `public/windows-release.json` 和 `public/downloads/HCL-<version>-windows-x64.msi` 同步到 VPS，并部署最新的 `server.mjs`、`src/` 与 `package*.json`，重启 `hcm` 后验证：
+
+```bash
+curl -fsS https://hcl.fengchunye.top/api/app/windows
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.11-windows-x64.msi
+```
+
+客户端版本代码由 `desktop/.../LauncherController.kt` 的 `DesktopBuildInfo.VERSION_CODE` 决定；发布新版本时它必须大于线上清单中的版本代码，客户端才会提示更新。客户端优先从 `githubMsiUrl` 下载 MSI，失败时回退到清单的 `msiUrl`，下载后校验 SHA-256。
 
 ## 状态页热更新
 

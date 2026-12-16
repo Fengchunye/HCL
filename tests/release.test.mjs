@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   ReleaseService,
   normalizeAndroidRelease,
+  normalizeWindowsRelease,
 } from "../src/release.mjs";
 
 const quietLogger = { info() {}, warn() {}, error() {} };
@@ -65,6 +66,63 @@ test("ReleaseService reads android-release.json when present", async () => {
     assert.equal(android.versionCode, 3);
     assert.equal(android.versionName, "3.0.0");
     assert.equal(android.apkUrl, "/downloads/app.apk");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("normalizeWindowsRelease validates the update manifest", () => {
+  const valid = normalizeWindowsRelease({
+    versionCode: 45,
+    versionName: "2.0.11",
+    msiUrl: "/downloads/HCL-2.0.11-windows-x64.msi",
+    githubMsiUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.11/HCL-2.0.11-windows-x64.msi",
+    sha256: "B".repeat(64),
+    size: 2048,
+    minVersionCode: 44,
+    notes: ["Windows fix"],
+    publishedAt: "2026-12-16T00:00:00Z",
+  });
+  assert.equal(valid.available, true);
+  assert.equal(valid.versionCode, 45);
+  assert.equal(valid.versionName, "2.0.11");
+  assert.equal(valid.msiUrl, "/downloads/HCL-2.0.11-windows-x64.msi");
+  assert.equal(valid.githubMsiUrl, "https://github.com/Fengchunye/HCL/releases/download/v2.0.11/HCL-2.0.11-windows-x64.msi");
+  assert.equal(valid.sha256, "b".repeat(64));
+  assert.equal(valid.size, 2048);
+  assert.equal(valid.minVersionCode, 44);
+  assert.deepEqual(valid.notes, ["Windows fix"]);
+
+  assert.equal(normalizeWindowsRelease(null), null);
+  assert.equal(normalizeWindowsRelease({ versionCode: 0, msiUrl: "/x.msi" }), null);
+  assert.equal(normalizeWindowsRelease({ versionCode: 2 }), null);
+  assert.equal(
+    normalizeWindowsRelease({ versionCode: 2, versionName: "2.0", msiUrl: "javascript:alert(1)" }),
+    null,
+  );
+});
+
+test("ReleaseService reads windows-release.json when present", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "hcl-release-"));
+  try {
+    const service = new ReleaseService({
+      publicDir: directory,
+      logger: quietLogger,
+    });
+    assert.equal(service.getWindows(), null);
+    await writeFile(
+      path.join(directory, "windows-release.json"),
+      JSON.stringify({
+        versionCode: 9,
+        versionName: "2.0.11",
+        msiUrl: "/downloads/app.msi",
+        notes: ["windows"],
+      }),
+    );
+    const windows = service.getWindows();
+    assert.equal(windows.versionCode, 9);
+    assert.equal(windows.versionName, "2.0.11");
+    assert.equal(windows.msiUrl, "/downloads/app.msi");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

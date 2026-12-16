@@ -1,0 +1,100 @@
+# HCL Windows 桌面版
+
+HCL 的 Windows x64 桌面启动器，使用 Compose Desktop，界面包含自绘标题栏和左侧固定竖排 dock。Minecraft 安装、加载器安装、Java 运行时管理、账号逻辑和启动内核复用 [`android/engine/core`](../android/engine/core)，桌面层只负责 Windows 进程、原生 DLL、DPAPI 凭据存储和界面。
+
+当前版本：`2.0.11`，与 Android 版版本号一致。
+
+## 功能
+
+- **标题栏与窗口**：无系统标题栏的自绘标题栏，显示 HaiCubeLauncher 品牌和白底圆形社徽，支持拖动、最小化和关闭；不提供最大化按钮或双击最大化。主窗口使用 Windows 11 DWM 圆角，首次启动时在工作区居中显示，之后记住上次所在位置并保存到 `desktop/window.json`。
+- **左侧 dock**：首页、账号、下载、状态、设置五页，底部显示当前账号。
+- **首页**：账号概览、实例列表、新建实例、从 `.minecraft` 导入实例、选择实例、启动/安装并启动、删除实例；操作进度显示在右上角，提示显示在底部。导入时会检测 `%APPDATA%\.minecraft`（也可手动选择包含 `.minecraft` 的文件夹），读取 `versions/<版本>/<版本>.json`，识别原版 / Fabric / Forge / NeoForge 和基础 Minecraft 版本，直接复用原 `.minecraft` 而不复制文件；移除导入实例记录不会删除原文件夹。
+- **账号**：添加、切换、删除离线账号；Microsoft 官方设备代码登录（自动复制一次性代码并打开 `https://www.microsoft.com/link`）；登录后自动从 Minecraft 官方档案同步皮肤。账号头像为无圆角的方形皮肤头像。Microsoft 访问令牌和刷新令牌使用当前 Windows 用户的 DPAPI 加密保存（`%APPDATA%\HCL\desktop\secrets`），启动前自动校验和续期。
+- **下载**：读取 Mojang 版本清单，搜索/筛选版本，并基于选定版本创建实例。
+- **实例**：Minecraft 版本 + Vanilla / Fabric / Forge / NeoForge 加载器；新建实例首次启动自动安装游戏文件、依赖库、资源和加载器；导入实例直接使用 `.minecraft/versions` 中已有的版本描述启动，所需缺失文件仍会补齐。
+- **Java**：自动发现 `JAVA_HOME`、系统 Java、常见安装目录和 `%APPDATA%\HCL\desktop\java`；缺少版本要求的 Java 时，从 Adoptium 下载 Windows x64 Temurin JRE，校验 SHA-256 后解压。下载失败时回退到本机可接受的 Java。
+- **下载源**：官方源 / BMCLAPI 镜像；镜像失败自动回退官方源。
+- **状态**：从 `{serverUrl}/api/status` 读取 HCL 服务器状态、玩家数、版本和延迟。
+- **内存**：可在设置中选择自动分配或手动设置。自动模式按本机物理内存的约四分之一设置游戏堆上限（四舍五入到 512 MB，限制 1–8 GB）；手动模式使用 1–16 GB 滑块。
+- **更新**：设置页不再提供服务端地址编辑，改为与 Android 同款的应用更新检查：手动检查、每次打开/每天/每周/每月自动检查、更新说明弹窗、从 GitHub Releases 下载并回退更新服务器、SHA-256 校验和启动 MSI 安装程序。
+- **设置**：深色主题、强调色、自动/手动内存、下载源、Java 路径、应用更新、打开数据目录。
+
+## 当前范围与限制
+
+- Windows 桌面版当前不包含 Android 版的 Modrinth 资源浏览/下载、实例重命名与实例设置页、手动皮肤编辑、崩溃日志导出和内嵌触控键位。这些功能以后可按需迁移。
+- 自动更新检查在 HCL 运行期间执行，没有安装后台 Windows 服务；关闭 HCL 后不会在后台检查。
+- 只在 Windows x64 上开发和验证。
+- Microsoft 完整登录需要真实的 Microsoft/Minecraft 正版账号；设备代码申请、DPAPI 存取、官方皮肤同步和令牌刷新代码已实现，但自动测试环境无法完成真实账号的端到端登录，发布前应使用具备 Java 版授权的账号人工登录一次。
+- 旧版本 Minecraft 的兼容性随版本而异；游戏安装与启动复用 Android 版内核的能力。
+
+## 构建与运行
+
+要求：
+
+- Windows 10/11 x64
+- JDK 17 或更新版本（完整 JDK；打包时需包含 `jmods`；已验证 JDK 25）
+- 首次构建需要网络下载 Gradle 依赖
+
+```powershell
+cd desktop
+.\gradlew.bat :app:run
+```
+
+界面使用 Compose Desktop，首次运行会创建 `%APPDATA%\HCL` 数据目录。也可以用环境变量 `HCL_DESKTOP_HOME` 指定全新数据目录：
+
+```powershell
+$env:HCL_DESKTOP_HOME = "D:\HCL-Desktop-Data"
+.\gradlew.bat :app:run
+```
+
+开发时可使用 `HCL_DESKTOP_SERVER_URL` 临时覆盖固定的更新/状态服务地址；正式版本不向用户显示服务端地址设置。
+
+## 打包
+
+> 打包注意：Windows 上的 `jlink` / `jpackage` 在读取含非 ASCII 字符的输出路径时会失败（本项目遇到的是 jlink 报“目录已存在”/路径解析异常）。`run` 和普通编译不受影响；如果仓库所在路径包含中文，请先把 `desktop/`、`android/engine/core/` 和 `android/engine/processors/` 复制到纯 ASCII 路径（例如 `C:\HCL`）再执行下面的打包命令。
+
+生成便携应用目录（不依赖 WiX）：
+
+```powershell
+.\gradlew.bat :app:createDistributable
+```
+
+产物位于 `app/build/compose/binaries/main/app/`。
+
+生成 MSI 安装包：
+
+```powershell
+.\gradlew.bat :app:packageMsi
+```
+
+Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/msi/HCL-2.0.11.msi`。MSI 使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。
+
+## 数据布局
+
+默认根目录是 `%APPDATA%\HCL`（可用 `HCL_DESKTOP_HOME` 覆盖）：
+
+```
+desktop/accounts.json / settings.json / instances.json   桌面端记录
+desktop/window.json                              上次关闭/移动时的窗口位置（Dp）
+instances/<id>/                                 每个实例独立的版本、依赖库、资源、存档和日志
+（导入实例）                                     直接使用原 .minecraft 目录，不复制到 instances/
+desktop/java/                                   自动下载的 Temurin JRE
+desktop/cache/                                  下载缓存
+desktop/secrets/                                DPAPI 加密的令牌文件
+desktop/skins/                                  官方皮肤头像缓存
+```
+
+## 验证记录
+
+通过真实安装、真实启动和窗口截图验证：
+
+- Minecraft 1.20.1：Vanilla、Fabric 0.20.1、Forge 47.4.29、NeoForge 1.20.1-47.1.106
+- Minecraft 1.8.9：Vanilla、Forge 11.15.1.2318（Java 8 路径）
+- 自动发现 Java 8/17/21/25；Adoptium API 与 Temurin 17 JRE 的 HTTP/1.1 重试下载和 SHA-256 校验
+- 设备代码申请（Client ID 使用 HCL 已获批准的公共客户端）、Mojang session profile 皮肤同步、DPAPI 加解密
+- 左侧 dock、账号、创建实例、版本选择、进度提示和启动后写入游戏日志
+- 自绘标题栏拖动、最小化、关闭和窗口缩放；无最大化按钮/双击最大化；窗口圆角；首次启动居中并记住窗口位置；白底圆形图标；方形头像
+- `.minecraft` 检测与实例导入，导入实例保留原文件夹，移除后仍可使用；通过一个只在导入的 `.minecraft` 中运行的测试版本验证直接启动路径
+- 深色/浅色主题切换与强调色切换（卡片和页面背景随强调色变化）
+- 自动/手动内存模式、手动滑块、设置页应用更新检查卡片与自动检查频率
+- 2.0.11 便携版与 MSI 静默安装/卸载；安装后的 `HCL.exe` 可启动并读取独立数据目录中的实例

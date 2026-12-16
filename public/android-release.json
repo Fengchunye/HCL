@@ -1,17 +1,15 @@
 {
   "available": true,
-  "versionCode": 44,
-  "versionName": "2.0.10",
-  "title": "HCL 2.0.10",
-  "apkUrl": "/downloads/HCL-2.0.10-44.apk",
-  "sha256": "04bfc66b7739466de8eac682f6e32f9968d12e4cb17e2df11603337ab057dc69",
-  "size": 22546626,
-  "publishedAt": "2026-12-15T20:09:44.699Z",
+  "versionCode": 45,
+  "versionName": "2.0.11",
+  "title": "HCL 2.0.11",
+  "apkUrl": "/downloads/HCL-2.0.11-45.apk",
+  "sha256": "b3cbbf03ba362fa8af62839b060bf2a5eb15f6ae488c31a1fed9ce1e57e2e1ae",
+  "size": 22548338,
+  "publishedAt": "2026-12-16T06:27:11.131Z",
   "minVersionCode": null,
   "notes": [
-    "Microsoft 登录自动复制设备代码并打开登录页；登录后自动获取官方 Minecraft 皮肤作为头像，未手动设置头像的账号会在启动时补齐。",
-    "修复 Microsoft 会话皮肤接口需要带连字符 UUID 的问题；手动选择皮肤或默认头像后会保留用户选择，重新登录可恢复自动同步。",
-    "光标模式下按住左键/右键并拖动同一根手指可以移动自由光标，便于在背包和合成界面按住拖动；视角模式下攻击/使用键按住拖动视角保留。"
+    "深色/浅色主题的背景与卡片表面颜色改为跟随所选强调色，修复深色模式和切换强调色后卡片仍偏蓝的问题。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.10/HCL-2.0.10-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.11/HCL-2.0.11-android.apk"
 }

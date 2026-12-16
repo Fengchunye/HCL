@@ -1,0 +1,811 @@
+package top.haicube.hcl.desktop
+
+import java.awt.Desktop
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.io.File
+import java.io.IOException
+import java.net.URI
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import net.millida.launcher.core.GameLayout
+import net.millida.launcher.core.account.DeviceCodePrompt
+import net.millida.launcher.core.account.DevicePoll
+import net.millida.launcher.core.account.GameSession
+import net.millida.launcher.core.account.MicrosoftAuth
+import net.millida.launcher.core.account.MicrosoftSignInRequired
+import net.millida.launcher.core.account.OfflineAuth
+import net.millida.launcher.core.http.DownloadSource
+import net.millida.launcher.core.http.Downloader
+import net.millida.launcher.core.loader.ForgeVersions
+import net.millida.launcher.core.loader.LoaderMirror
+import net.millida.launcher.core.loader.LoaderVersion
+import net.millida.launcher.core.loader.MetaLoaderInstaller
+import net.millida.launcher.core.loader.NeoForgeVersions
+import net.millida.launcher.core.mojang.HostProfile
+import net.millida.launcher.core.mojang.VersionManifest
+import net.millida.launcher.core.mojang.VersionResolver
+import top.haicube.hcl.desktop.data.DesktopAccount
+import top.haicube.hcl.desktop.data.DesktopAccountKind
+import top.haicube.hcl.desktop.data.DesktopInstance
+import top.haicube.hcl.desktop.data.DesktopSettings
+import top.haicube.hcl.desktop.data.DesktopStore
+import top.haicube.hcl.desktop.data.DesktopVault
+import top.haicube.hcl.desktop.data.DesktopWindowsRelease
+import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
+import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
+import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
+import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
+import top.haicube.hcl.desktop.data.UPDATE_CHECK_DAILY
+import top.haicube.hcl.desktop.data.UPDATE_CHECK_DEFAULT
+import top.haicube.hcl.desktop.data.UPDATE_CHECK_INTERVALS
+import top.haicube.hcl.desktop.data.UPDATE_CHECK_LAUNCH
+import top.haicube.hcl.desktop.data.UPDATE_CHECK_MONTHLY
+import top.haicube.hcl.desktop.data.UPDATE_CHECK_WEEKLY
+import top.haicube.hcl.desktop.game.GameLauncher
+import top.haicube.hcl.desktop.game.JavaRuntimeManager
+import top.haicube.hcl.desktop.game.MicrosoftSkinService
+import top.haicube.hcl.desktop.game.MinecraftInstallation
+import top.haicube.hcl.desktop.game.MinecraftProfile
+import top.haicube.hcl.desktop.update.WindowsUpdater
+
+data class DesktopMicrosoftLoginState(
+    val starting: Boolean = false,
+    val userCode: String? = null,
+    val verificationUri: String = "",
+    val error: String? = null,
+)
+
+data class DesktopOperationState(
+    val title: String,
+    val stage: String,
+    val progress: Float? = null,
+    val running: Boolean = true,
+    val error: String? = null,
+)
+
+data class DesktopUpdateState(
+    val checking: Boolean = false,
+    val latest: DesktopWindowsRelease? = null,
+    val available: Boolean = false,
+    val dialogVisible: Boolean = false,
+    val downloading: Boolean = false,
+    val progress: Float = 0f,
+    val downloadedFile: String? = null,
+    val error: String? = null,
+)
+
+object DesktopBuildInfo {
+    const val VERSION = "2.0.11"
+    const val VERSION_CODE = 45
+    const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
+    const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
+
+    /** The update/status service is fixed; HCL_DESKTOP_SERVER_URL exists only for development. */
+    val serverUrl: String
+        get() = System.getenv("HCL_DESKTOP_SERVER_URL")
+            ?.trim()
+            ?.trimEnd('/')
+            ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+            ?: DEFAULT_SERVER_URL
+}
+
+/**
+ * Application-wide state for the Windows launcher. It deliberately owns no
+ * Compose objects so every long-running operation (login, Java download, game
+ * installation) can be tested without the UI.
+ */
+class LauncherController(
+    private val store: DesktopStore = DesktopStore(),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+) {
+    private val vault = DesktopVault(store.vaultDir)
+    private val microsoftAuth = MicrosoftAuth(Downloader.shared(), DesktopBuildInfo.MICROSOFT_CLIENT_ID)
+    private val skinService = MicrosoftSkinService(store)
+    private val javaManager = JavaRuntimeManager(store)
+    private val gameLauncher = GameLauncher(store, javaManager)
+    private val updater = WindowsUpdater(store)
+    private val refreshLock = Mutex()
+    private val skinSyncs = mutableSetOf<String>()
+    private var loginJob: Job? = null
+
+    val settings = MutableStateFlow(store.loadSettings())
+    val accounts = MutableStateFlow(store.loadAccounts())
+    val instances = MutableStateFlow(store.loadInstances())
+    val login = MutableStateFlow<DesktopMicrosoftLoginState?>(null)
+    val operation = MutableStateFlow<DesktopOperationState?>(null)
+    val update = MutableStateFlow(DesktopUpdateState())
+    val skinRevision = MutableStateFlow(0L)
+    val events = MutableSharedFlow<String>(extraBufferCapacity = 32)
+
+    init {
+        normalizeSelections()
+        accounts.value
+            .filter { it.kind == DesktopAccountKind.MICROSOFT && it.autoSkin && !store.skinFile(it.id).isFile }
+            .forEach { account -> startMicrosoftSkinSync(account, null, replaceExisting = false) }
+        startUpdateScheduler()
+    }
+
+    fun activeAccount(): DesktopAccount? =
+        accounts.value.firstOrNull { it.id == settings.value.activeAccountId }
+
+    fun activeInstance(): DesktopInstance? =
+        instances.value.firstOrNull { it.id == settings.value.selectedInstanceId }
+
+    fun skinFileFor(account: DesktopAccount): File? =
+        if (account.kind == DesktopAccountKind.MICROSOFT) store.skinFile(account.id) else null
+
+    fun openDataFolder() {
+        runCatching {
+            store.root.mkdirs()
+            Desktop.getDesktop().open(store.root)
+        }.onFailure {
+            notify("无法打开数据目录：${it.message ?: "未知错误"}")
+        }
+    }
+
+    val dataRoot: File get() = store.root
+    val serverUrl: String get() = DesktopBuildInfo.serverUrl
+
+    fun checkForUpdate(manual: Boolean = false) {
+        if (update.value.checking || update.value.downloading) return
+        update.value = update.value.copy(checking = true, error = null)
+        scope.launch {
+            try {
+                val release = updater.fetchLatest(DesktopBuildInfo.serverUrl)
+                val previous = update.value.latest
+                val newest = release?.takeIf { it.versionCode > DesktopBuildInfo.VERSION_CODE }
+                val available = newest != null
+                val sameRelease = newest != null && previous?.versionCode == newest.versionCode
+                val previousFile = if (sameRelease) {
+                    update.value.downloadedFile?.takeIf { File(it).isFile }
+                } else {
+                    null
+                }
+                markUpdateChecked()
+                update.value = update.value.copy(
+                    checking = false,
+                    latest = newest,
+                    available = available,
+                    dialogVisible = available,
+                    progress = if (previousFile != null) update.value.progress else 0f,
+                    downloadedFile = previousFile,
+                    error = null,
+                )
+                if (!available && manual) notify("当前已是最新版本")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                markUpdateChecked()
+                val message = error.message ?: error.javaClass.simpleName
+                update.value = update.value.copy(
+                    checking = false,
+                    error = message,
+                )
+                if (manual) notify("检查更新失败：$message")
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val release = update.value.latest ?: return
+        if (release.versionCode <= DesktopBuildInfo.VERSION_CODE) return
+        if (update.value.checking || update.value.downloading) return
+        update.value = update.value.copy(
+            downloading = true,
+            progress = 0f,
+            downloadedFile = null,
+            error = null,
+        )
+        scope.launch {
+            try {
+                val file = updater.download(release, DesktopBuildInfo.serverUrl) { fraction ->
+                    update.value = update.value.copy(progress = fraction)
+                }
+                update.value = update.value.copy(
+                    downloading = false,
+                    progress = 1f,
+                    downloadedFile = file.absolutePath,
+                    error = null,
+                )
+                notify("更新包已下载")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                val message = error.message ?: error.javaClass.simpleName
+                update.value = update.value.copy(
+                    downloading = false,
+                    progress = 0f,
+                    error = message,
+                )
+                notify("下载更新失败：$message")
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val path = update.value.downloadedFile ?: return
+        try {
+            updater.launchInstaller(File(path))
+            update.value = update.value.copy(dialogVisible = false)
+            notify("已启动安装程序，请按提示完成更新并重新打开 HCL")
+        } catch (error: Throwable) {
+            val message = error.message ?: error.javaClass.simpleName
+            update.value = update.value.copy(error = message)
+            notify(message)
+        }
+    }
+
+    fun showUpdateDialog() {
+        if (update.value.latest != null) update.value = update.value.copy(dialogVisible = true)
+    }
+
+    fun dismissUpdateDialog() {
+        update.value = update.value.copy(dialogVisible = false)
+    }
+
+    private fun startUpdateScheduler() {
+        scope.launch {
+            delay(2_000)
+            var launchChecked = false
+            while (isActive) {
+                val current = settings.value
+                if (current.updateCheckInterval == UPDATE_CHECK_LAUNCH) {
+                    if (!launchChecked) {
+                        launchChecked = true
+                        checkForUpdate(manual = false)
+                    }
+                } else {
+                    val period = updateCheckPeriodMs(current.updateCheckInterval)
+                    val lastCheck = current.lastUpdateCheckAt
+                    if (lastCheck <= 0L || System.currentTimeMillis() - lastCheck >= period) {
+                        checkForUpdate(manual = false)
+                    }
+                }
+                delay(60_000)
+            }
+        }
+    }
+
+    private fun markUpdateChecked() {
+        updateSettings { it.copy(lastUpdateCheckAt = System.currentTimeMillis()) }
+    }
+
+    private fun updateCheckPeriodMs(interval: String): Long = when (interval) {
+        UPDATE_CHECK_DAILY -> 24L * 60 * 60 * 1000
+        UPDATE_CHECK_WEEKLY -> 7L * 24 * 60 * 60 * 1000
+        UPDATE_CHECK_MONTHLY -> 30L * 24 * 60 * 60 * 1000
+        else -> 24L * 60 * 60 * 1000
+    }
+
+    fun updateSettings(transform: (DesktopSettings) -> DesktopSettings) {
+        val next = transform(settings.value)
+        settings.value = next
+        store.saveSettings(next)
+    }
+
+    fun selectAccount(id: String) {
+        if (accounts.value.none { it.id == id }) return
+        updateSettings { it.copy(activeAccountId = id) }
+    }
+
+    fun selectInstance(id: String) {
+        if (instances.value.none { it.id == id }) return
+        updateSettings { it.copy(selectedInstanceId = id) }
+    }
+
+    /** Adds a local account. Returns false and reports the validation message on failure. */
+    fun addOfflineAccount(rawName: String): Boolean {
+        val name = rawName.replace(ILLEGAL_NAME_CHARS, "").trim().take(16)
+        if (name.isEmpty()) {
+            notify("请输入玩家名")
+            return false
+        }
+        val existing = accounts.value.firstOrNull {
+            it.kind == DesktopAccountKind.OFFLINE && it.nick.equals(name, ignoreCase = true)
+        }
+        if (existing != null) {
+            selectAccount(existing.id)
+            notify("离线账号已存在：${existing.nick}")
+            return true
+        }
+        val id = UUID.nameUUIDFromBytes("HclAccount:offline:$name".toByteArray(Charsets.UTF_8)).toString()
+        val account = DesktopAccount(
+            id = id,
+            nick = name,
+            uuid = OfflineAuth.offlineUuid(name),
+            kind = DesktopAccountKind.OFFLINE,
+        )
+        val next = accounts.value + account
+        accounts.value = next
+        store.saveAccounts(next)
+        updateSettings { it.copy(activeAccountId = account.id) }
+        notify("已添加离线账号：$name")
+        return true
+    }
+
+    fun removeAccount(id: String) {
+        val target = accounts.value.firstOrNull { it.id == id } ?: return
+        val next = accounts.value.filterNot { it.id == id }
+        accounts.value = next
+        store.saveAccounts(next)
+        if (settings.value.activeAccountId == id) {
+            updateSettings { it.copy(activeAccountId = next.firstOrNull()?.id.orEmpty()) }
+        }
+        store.removeSkin(id)
+        if (target.kind == DesktopAccountKind.MICROSOFT) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    vault.remove(msTokenKey(id))
+                    vault.remove(msRefreshKey(id))
+                    vault.remove(msExpiresKey(id))
+                }
+            }
+        }
+        skinRevision.value += 1
+        notify("已删除账号：${target.nick}")
+    }
+
+    fun startMicrosoftLogin() {
+        loginJob?.cancel()
+        login.value = DesktopMicrosoftLoginState(starting = true)
+        loginJob = scope.launch {
+            try {
+                val prompt = microsoftAuth.startDeviceFlow()
+                login.value = DesktopMicrosoftLoginState(
+                    userCode = prompt.userCode,
+                    verificationUri = prompt.verificationUri,
+                )
+                presentMicrosoftLogin(prompt)
+                val deadline = System.currentTimeMillis() + prompt.expiresInSec * 1000L
+                while (System.currentTimeMillis() < deadline) {
+                    delay(prompt.intervalSec.coerceAtLeast(3) * 1000L)
+                    when (val poll = microsoftAuth.poll(prompt.deviceCode)) {
+                        DevicePoll.Pending -> Unit
+                        is DevicePoll.Ready -> {
+                            val account = saveMicrosoftAccount(poll)
+                            login.value = null
+                            notify("已登录微软账号：${account.nick}")
+                            startMicrosoftSkinSync(account, poll.session.accessToken, replaceExisting = true)
+                            return@launch
+                        }
+                    }
+                }
+                login.value = DesktopMicrosoftLoginState(error = "Microsoft 登录代码已过期，请重试")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                login.value = DesktopMicrosoftLoginState(error = microsoftErrorText(error))
+            }
+        }
+    }
+
+    fun cancelMicrosoftLogin() {
+        loginJob?.cancel()
+        loginJob = null
+        login.value = null
+    }
+
+    fun copyMicrosoftCode(code: String) {
+        runCatching {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(code), null)
+        }.onFailure {
+            runCatching { notify("无法复制登录代码，请手动选择代码") }
+        }
+    }
+
+    fun openMicrosoftLoginPage(uri: String) {
+        runCatching {
+            Desktop.getDesktop().browse(URI(uri.takeIf { it.isNotBlank() } ?: "https://www.microsoft.com/link"))
+        }.onFailure {
+            runCatching { notify("无法打开浏览器，请手动打开登录地址") }
+        }
+    }
+
+    private fun presentMicrosoftLogin(prompt: DeviceCodePrompt) {
+        copyMicrosoftCode(prompt.userCode)
+        openMicrosoftLoginPage(prompt.verificationUri)
+    }
+
+    private suspend fun saveMicrosoftAccount(ready: DevicePoll.Ready): DesktopAccount {
+        val session = ready.session
+        if (session.uuid.isBlank()) throw IOException("Microsoft 没有返回 Minecraft 档案 UUID")
+        val existing = accounts.value.firstOrNull {
+            it.kind == DesktopAccountKind.MICROSOFT && it.uuid.equals(session.uuid, ignoreCase = true)
+        }
+        val account = existing?.copy(
+            nick = session.nick.ifBlank { existing.nick },
+            uuid = session.uuid,
+            xuid = session.xuid,
+            autoSkin = true,
+        ) ?: DesktopAccount(
+            id = "microsoft:${session.uuid.lowercase()}",
+            nick = session.nick,
+            uuid = session.uuid,
+            kind = DesktopAccountKind.MICROSOFT,
+            xuid = session.xuid,
+            autoSkin = true,
+        )
+        val now = System.currentTimeMillis()
+        withContext(Dispatchers.IO) {
+            vault.write(msTokenKey(account.id), session.accessToken)
+            vault.write(msRefreshKey(account.id), ready.refreshToken)
+            vault.write(msExpiresKey(account.id), (now + ready.expiresInSec * 1000L).toString())
+        }
+        val next = if (existing == null) {
+            accounts.value + account
+        } else {
+            accounts.value.map { if (it.id == account.id) account else it }
+        }
+        accounts.value = next
+        store.saveAccounts(next)
+        updateSettings { it.copy(activeAccountId = account.id) }
+        return account
+    }
+
+    private fun microsoftErrorText(error: Throwable): String {
+        val raw = error.message?.trim().orEmpty()
+        return when {
+            raw.contains("AADSTS70002", ignoreCase = true) ||
+                raw.contains("public client", ignoreCase = true) ->
+                "Azure 应用未开启公共客户端流，请检查应用注册。"
+            raw.contains("AADSTS50011", ignoreCase = true) ->
+                "Microsoft 返回了重定向错误。"
+            raw.contains("Invalid app registration", ignoreCase = true) ->
+                "Minecraft API 尚未放行这个应用 ID。"
+            raw.contains("лицензии", ignoreCase = true) ->
+                "该 Microsoft 账号没有 Minecraft Java Edition 正版授权。"
+            raw.contains("Xbox Live", ignoreCase = true) ||
+                raw.contains("XSTS", ignoreCase = true) ->
+                "Xbox Live 登录失败：请确认账号可用、地区支持且网络正常。"
+            raw.contains("Minecraft", ignoreCase = true) ->
+                "Minecraft 登录失败：请确认账号拥有正版授权且应用已通过审批。"
+            raw.contains("Сервер входа Microsoft", ignoreCase = true) ||
+                raw.contains("Microsoft не выдал", ignoreCase = true) ||
+                raw.contains("Microsoft не ответил", ignoreCase = true) ->
+                "Microsoft 登录服务暂时没有响应，请重试。"
+            raw.isBlank() -> "Microsoft 登录失败，请重试。"
+            else -> "Microsoft 登录失败：$raw"
+        }
+    }
+
+    private fun startMicrosoftSkinSync(
+        account: DesktopAccount,
+        accessToken: String?,
+        replaceExisting: Boolean,
+    ) {
+        if (account.kind != DesktopAccountKind.MICROSOFT || !account.autoSkin) return
+        if (!replaceExisting && store.skinFile(account.id).isFile) return
+        synchronized(skinSyncs) {
+            if (!skinSyncs.add(account.id)) return
+        }
+        scope.launch {
+            try {
+                val fetched = skinService.sync(account.id, account.uuid, accessToken)
+                if (fetched) {
+                    val current = accounts.value.firstOrNull { it.id == account.id }
+                    if (current == null) {
+                        store.removeSkin(account.id)
+                    } else if (current.autoSkin) {
+                        skinRevision.value += 1
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A missing skin must not block sign-in or launching.
+            } finally {
+                synchronized(skinSyncs) { skinSyncs.remove(account.id) }
+            }
+        }
+    }
+
+    suspend fun listVersions(): List<VersionManifest.ManifestEntry> {
+        val layout = GameLayout(store.root).also { it.ensure() }
+        val downloader = Downloader(source = DownloadSource.fromId(settings.value.downloadSource))
+        val resolver = VersionResolver(layout, downloader, host = HostProfile.WINDOWS_X64)
+        return resolver.manifest().versions
+    }
+
+    suspend fun listLoaderVersions(gameVersion: String, loader: String): List<LoaderVersion> {
+        if (loader == "Vanilla") return emptyList()
+        val layout = GameLayout(store.root).also { it.ensure() }
+        val downloader = Downloader(source = DownloadSource.fromId(settings.value.downloadSource))
+        return when (loader) {
+            "Fabric" -> MetaLoaderInstaller.fabric(layout, downloader).versions(gameVersion)
+            "Forge" -> ForgeVersions(LoaderMirror(downloader)).builds(gameVersion)
+            "NeoForge" -> NeoForgeVersions(LoaderMirror(downloader)).builds(gameVersion)
+            else -> emptyList()
+        }
+    }
+
+    fun createInstance(
+        rawName: String,
+        minecraftVersion: String,
+        versionType: String,
+        loader: String,
+        loaderVersion: String,
+    ): Boolean {
+        val name = rawName.trim().take(48)
+        if (name.isEmpty()) {
+            notify("请输入实例名称")
+            return false
+        }
+        if (minecraftVersion.isBlank()) {
+            notify("请选择 Minecraft 版本")
+            return false
+        }
+        if (loader !in setOf("Vanilla", "Fabric", "Forge", "NeoForge")) {
+            notify("暂不支持加载器：$loader")
+            return false
+        }
+        if (loader != "Vanilla" && loaderVersion.isBlank()) {
+            notify("请选择 ${loader} 版本")
+            return false
+        }
+        val instance = DesktopInstance(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            minecraftVersion = minecraftVersion,
+            versionType = versionType,
+            loader = loader,
+            loaderVersion = loaderVersion.trim(),
+        )
+        store.ensureInstanceDir(instance)
+        val next = instances.value + instance
+        instances.value = next
+        store.saveInstances(next)
+        updateSettings { it.copy(selectedInstanceId = instance.id) }
+        notify("已创建实例：$name")
+        return true
+    }
+
+    fun importMinecraftProfile(
+        installation: MinecraftInstallation,
+        profile: MinecraftProfile,
+    ): Boolean {
+        val source = runCatching { installation.gameDir.canonicalPath }
+            .getOrDefault(installation.gameDir.absolutePath)
+        val duplicate = instances.value.any { existing ->
+            existing.imported &&
+                existing.launchVersionId == profile.versionId &&
+                runCatching { File(existing.gameDir).canonicalPath }
+                    .getOrDefault(existing.gameDir)
+                    .equals(source, ignoreCase = true)
+        }
+        if (duplicate) {
+            notify("这个版本已经在 HCL 实例列表中")
+            return false
+        }
+        val name = profile.versionId.trim().take(48)
+        val instance = DesktopInstance(
+            id = UUID.randomUUID().toString(),
+            name = name.ifEmpty { "Minecraft ${profile.minecraftVersion}" },
+            minecraftVersion = profile.minecraftVersion,
+            versionType = profile.versionType,
+            loader = profile.loader,
+            loaderVersion = profile.loaderVersion,
+            gameInstalled = true,
+            gameDir = installation.gameDir.absolutePath,
+            launchVersionId = profile.versionId,
+        )
+        val next = instances.value + instance
+        instances.value = next
+        store.saveInstances(next)
+        updateSettings { it.copy(selectedInstanceId = instance.id) }
+        notify("已导入 .minecraft 实例：${instance.name}")
+        return true
+    }
+
+    fun deleteInstance(id: String) {
+        val target = instances.value.firstOrNull { it.id == id } ?: return
+        val next = instances.value.filterNot { it.id == id }
+        instances.value = next
+        store.saveInstances(next)
+        if (settings.value.selectedInstanceId == id) {
+            updateSettings { it.copy(selectedInstanceId = next.firstOrNull()?.id.orEmpty()) }
+        }
+        if (!target.imported) {
+            runCatching { store.instanceDir(target).deleteRecursively() }
+        }
+        notify(if (target.imported) "已从列表移除导入实例：${target.name}" else "已删除实例：${target.name}")
+    }
+
+    fun launchInstance(id: String) {
+        if (operation.value?.running == true) {
+            notify("已有任务正在进行，请稍候")
+            return
+        }
+        val instance = instances.value.firstOrNull { it.id == id } ?: return
+        val player = activeAccount()
+        if (player == null) {
+            notify("请先在账号页面添加账号")
+            return
+        }
+        operation.value = DesktopOperationState("启动 ${instance.name}", "检查账号登录…")
+        scope.launch {
+            try {
+                val session = sessionFor(player)
+                if (player.kind == DesktopAccountKind.MICROSOFT && player.autoSkin && !store.skinFile(player.id).isFile) {
+                    startMicrosoftSkinSync(player, session.accessToken, replaceExisting = false)
+                }
+                val result = gameLauncher.launch(instance, session, settings.value) { stage, fraction ->
+                    operation.value = operation.value?.copy(stage = stage, progress = fraction)
+                }
+                markInstalled(instance.id)
+                operation.value = null
+                notify("已启动 ${instance.name}")
+                scope.launch {
+                    val code = withContext(Dispatchers.IO) { runCatching { result.process.waitFor() }.getOrNull() }
+                    if (code != null) notify("Minecraft 已退出（代码 $code）")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val message = error.message?.takeIf { it.isNotBlank() } ?: "启动失败"
+                operation.value = DesktopOperationState(
+                    title = "启动 ${instance.name} 失败",
+                    stage = "",
+                    running = false,
+                    error = message,
+                )
+                notify("启动失败：$message")
+            }
+        }
+    }
+
+    fun dismissOperationError() {
+        if (operation.value?.running == false) operation.value = null
+    }
+
+    private fun markInstalled(id: String) {
+        val updated = instances.value.map {
+            if (it.id == id && !it.gameInstalled) it.copy(gameInstalled = true) else it
+        }
+        if (updated == instances.value) return
+        instances.value = updated
+        store.saveInstances(updated)
+    }
+
+    private suspend fun sessionFor(account: DesktopAccount): GameSession {
+        if (account.kind == DesktopAccountKind.OFFLINE) {
+            return OfflineAuth.session(account.nick)
+        }
+        return microsoftSession(account)
+    }
+
+    private data class StoredTokens(
+        val access: String?,
+        val refresh: String?,
+        val expiresAt: Long,
+    )
+
+    private suspend fun readTokens(accountId: String): StoredTokens = withContext(Dispatchers.IO) {
+        StoredTokens(
+            access = vault.read(msTokenKey(accountId)),
+            refresh = vault.read(msRefreshKey(accountId)),
+            expiresAt = vault.read(msExpiresKey(accountId))?.toLongOrNull() ?: 0L,
+        )
+    }
+
+    private suspend fun writeTokens(accountId: String, ready: DevicePoll.Ready) {
+        withContext(Dispatchers.IO) {
+            vault.write(msTokenKey(accountId), ready.session.accessToken)
+            vault.write(msRefreshKey(accountId), ready.refreshToken)
+            vault.write(
+                msExpiresKey(accountId),
+                (System.currentTimeMillis() + ready.expiresInSec * 1000L).toString(),
+            )
+        }
+    }
+
+    private fun tokenDue(expiresAt: Long): Boolean =
+        expiresAt <= 0L || System.currentTimeMillis() >= expiresAt - REFRESH_MARGIN_MS
+
+    private suspend fun microsoftSession(account: DesktopAccount): GameSession {
+        val stored = readTokens(account.id)
+        var rejected = false
+        if (!stored.access.isNullOrEmpty() && !tokenDue(stored.expiresAt)) {
+            if (microsoftAuth.tokenAccepted(stored.access) != false) {
+                return GameSession(account.nick, account.uuid, stored.access, account.xuid)
+            }
+            rejected = true
+        }
+        return refreshLock.withLock {
+            val current = readTokens(account.id)
+            val access = current.access
+            if (!access.isNullOrEmpty() && access != stored.access && !tokenDue(current.expiresAt)) {
+                return@withLock GameSession(account.nick, account.uuid, access, account.xuid)
+            }
+            val refreshToken = current.refresh
+            if (refreshToken.isNullOrEmpty()) {
+                if (!access.isNullOrEmpty() && !rejected && System.currentTimeMillis() < current.expiresAt) {
+                    return@withLock GameSession(account.nick, account.uuid, access, account.xuid)
+                }
+                throw IOException("Microsoft 登录已失效，请在账号页面重新登录")
+            }
+            val ready = try {
+                microsoftAuth.refresh(refreshToken)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (required: MicrosoftSignInRequired) {
+                clearMicrosoftTokens(account.id)
+                throw IOException("Microsoft 登录已失效，请在账号页面重新登录", required)
+            } catch (error: IOException) {
+                if (!access.isNullOrEmpty() && !rejected && System.currentTimeMillis() < current.expiresAt) {
+                    notify("Microsoft 登录未能刷新，使用未过期缓存启动")
+                    return@withLock GameSession(account.nick, account.uuid, access, account.xuid)
+                }
+                throw IOException("Microsoft 登录刷新失败，请检查网络或在账号页面重新登录", error)
+            }
+            writeTokens(account.id, ready)
+            GameSession(ready.session.nick, ready.session.uuid, ready.session.accessToken, ready.session.xuid)
+        }
+    }
+
+    private suspend fun clearMicrosoftTokens(accountId: String) {
+        withContext(Dispatchers.IO) {
+            vault.remove(msTokenKey(accountId))
+            vault.remove(msRefreshKey(accountId))
+            vault.remove(msExpiresKey(accountId))
+        }
+    }
+
+    private fun normalizeSelections() {
+        val settingsNow = settings.value
+        val active = settingsNow.activeAccountId.takeIf { id -> accounts.value.any { it.id == id } }
+            ?: accounts.value.firstOrNull()?.id.orEmpty()
+        val selected = settingsNow.selectedInstanceId.takeIf { id -> instances.value.any { it.id == id } }
+            ?: instances.value.firstOrNull()?.id.orEmpty()
+        val interval = settingsNow.updateCheckInterval
+            .takeIf { it in UPDATE_CHECK_INTERVALS } ?: UPDATE_CHECK_DEFAULT
+        val memoryMode = settingsNow.memoryMode
+            .takeIf { it == MEMORY_MODE_MANUAL } ?: MEMORY_MODE_AUTO
+        val memoryMb = settingsNow.memoryMb.coerceIn(MEMORY_MIN_MB, MEMORY_MAX_MB)
+        if (active != settingsNow.activeAccountId ||
+            selected != settingsNow.selectedInstanceId ||
+            interval != settingsNow.updateCheckInterval ||
+            memoryMode != settingsNow.memoryMode ||
+            memoryMb != settingsNow.memoryMb
+        ) {
+            val next = settingsNow.copy(
+                activeAccountId = active,
+                selectedInstanceId = selected,
+                updateCheckInterval = interval,
+                memoryMode = memoryMode,
+                memoryMb = memoryMb,
+            )
+            settings.value = next
+            store.saveSettings(next)
+        }
+    }
+
+    private fun notify(message: String) {
+        events.tryEmit(message)
+    }
+
+    fun notifyUser(message: String) {
+        notify(message)
+    }
+
+    private fun msTokenKey(accountId: String) = "$accountId:ms-token"
+    private fun msRefreshKey(accountId: String) = "$accountId:ms-refresh"
+    private fun msExpiresKey(accountId: String) = "$accountId:ms-expires"
+
+    private companion object {
+        const val REFRESH_MARGIN_MS = 60 * 60 * 1000L
+        val ILLEGAL_NAME_CHARS = Regex("[\\u0000-\\u001f\\u007f<>/\\\\:]")
+    }
+}
