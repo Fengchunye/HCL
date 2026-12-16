@@ -4,9 +4,9 @@
   "versionName": "2.0.15",
   "title": "HaiCubeLauncher 2.0.15",
   "exeUrl": "/downloads/HaiCubeLauncher-2.0.15-windows-x64.exe",
-  "sha256": "e4d1c1eb05c3711b5432a2e7ebabcc57d6153d778085ea7ef401d82d9b6a3b54",
-  "size": 120638464,
-  "publishedAt": "2026-12-16T12:21:26.476Z",
+  "sha256": "483d3bc316fc7c695025953cd11cdf9968d9c91d2f1f6ec4fd2c5528b2488229",
+  "size": 120646656,
+  "publishedAt": "2026-12-16T17:11:54.990Z",
   "minVersionCode": null,
   "notes": [
     "Windows 更新改为免安装方式：下载、校验并暂存便携更新包后，重启时直接替换程序文件，不再运行 EXE 安装程序；2.0.14 及更早客户端首次升级到 2.0.15 仍走原有安装器渠道。",
