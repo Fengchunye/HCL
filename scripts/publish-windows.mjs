@@ -5,11 +5,13 @@
  *
  * Usage:
  *   npm run publish:windows -- \
- *     --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.14.exe \
- *     --version-code 48 --version-name 2.0.14 --notes "Windows 桌面版"
+ *     --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.15.exe \
+ *     --portable-zip desktop/app/build/compose/binaries/main/app/HaiCubeLauncher-2.0.15-windows-x64-portable.zip \
+ *     --version-code 49 --version-name 2.0.15 --notes "Windows 桌面版"
  */
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -34,7 +36,7 @@ Usage:
 Required:
   --exe <path>            Built EXE installer (relative to the repository root or absolute)
   --version-code <n>      Positive integer matching the app's update version code
-  --version-name <text>   Version name matching the app (for example 2.0.14)
+  --version-name <text>   Version name matching the app (for example 2.0.15)
 
 Options:
   --title <text>          Release title (default "HaiCubeLauncher <versionName>")
@@ -42,6 +44,8 @@ Options:
   --notes-file <path>     Read release notes from a UTF-8 text file (one per line)
   --min-version-code <n>  Optional minimum version allowed to update
   --github-exe-url <url>  Override the default GitHub Releases EXE URL
+  --portable-zip <path>   Portable ZIP used for in-place, installer-free updates
+  --github-portable-url <url>  Optional GitHub Releases URL for the portable ZIP
   --help                  Show this help
 `);
 }
@@ -56,6 +60,8 @@ function parseArgs(argv) {
     notesFile: "",
     minVersionCode: "",
     githubExeUrl: "",
+    portableZip: "",
+    githubPortableUrl: "",
     help: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -74,6 +80,8 @@ function parseArgs(argv) {
     else if (argument === "--notes-file") options.notesFile = next();
     else if (argument === "--min-version-code") options.minVersionCode = next();
     else if (argument === "--github-exe-url") options.githubExeUrl = next();
+    else if (argument === "--portable-zip") options.portableZip = next();
+    else if (argument === "--github-portable-url") options.githubPortableUrl = next();
     else throw new Error(`Unknown option: ${argument}`);
   }
   return options;
@@ -124,9 +132,38 @@ function main() {
   mkdirSync(DOWNLOADS_DIR, { recursive: true });
   const fileName = `HaiCubeLauncher-${safeName(versionName)}-windows-x64.exe`;
   const target = path.join(DOWNLOADS_DIR, fileName);
+  if (existsSync(target)) {
+    try { chmodSync(target, 0o666); } catch {}
+  }
   copyFileSync(exePath, target);
+  try { chmodSync(target, 0o666); } catch {}
   const githubExeUrl = String(options.githubExeUrl || "").trim()
     || `https://github.com/Fengchunye/HCL/releases/download/v${encodeURIComponent(versionName)}/${encodeURIComponent(fileName)}`;
+  let portable = null;
+  if (options.portableZip) {
+    const portablePath = path.resolve(ROOT, options.portableZip);
+    if (!existsSync(portablePath) || !statSync(portablePath).isFile()) {
+      throw new Error(`Portable ZIP not found: ${portablePath}`);
+    }
+    const portableBytes = readFileSync(portablePath);
+    const portableSha256 = createHash("sha256").update(portableBytes).digest("hex");
+    const portableFileName = `HaiCubeLauncher-${safeName(versionName)}-windows-x64-portable.zip`;
+    const portableTarget = path.join(DOWNLOADS_DIR, portableFileName);
+    if (existsSync(portableTarget)) {
+      try { chmodSync(portableTarget, 0o666); } catch {}
+    }
+    copyFileSync(portablePath, portableTarget);
+    try { chmodSync(portableTarget, 0o666); } catch {}
+    portable = {
+      portableUrl: `/downloads/${portableFileName}`,
+      portableSha256,
+      portableSize: portableBytes.length,
+      portableTarget,
+    };
+  } else {
+    console.warn("[publish-windows] WARNING: no --portable-zip supplied; installer-free updates will not be available.");
+  }
+  const githubPortableUrl = String(options.githubPortableUrl || "").trim();
 
   const manifest = {
     available: true,
@@ -140,11 +177,21 @@ function main() {
     minVersionCode,
     notes: cleanedNotes,
     githubExeUrl,
+    ...(portable ? {
+      portableUrl: portable.portableUrl,
+      portableSha256: portable.portableSha256,
+      portableSize: portable.portableSize,
+      ...(githubPortableUrl ? { githubPortableUrl } : {}),
+    } : {}),
   };
   writeFileSync(MANIFEST_FILE, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   console.log(`[publish-windows] Published v${versionName} (versionCode ${versionCode})`);
   console.log(`[publish-windows] EXE: ${path.relative(ROOT, target)} (${bytes.length} bytes)`);
   console.log(`[publish-windows] SHA-256: ${sha256}`);
+  if (portable) {
+    console.log(`[publish-windows] Portable ZIP: ${path.relative(ROOT, portable.portableTarget)} (${portable.portableSize} bytes)`);
+    console.log(`[publish-windows] Portable SHA-256: ${portable.portableSha256}`);
+  }
   console.log(`[publish-windows] Manifest: ${path.relative(ROOT, MANIFEST_FILE)}`);
   console.log("[publish-windows] Served by GET /api/app/windows and GET /downloads/<file>.");
 }

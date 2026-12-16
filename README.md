@@ -6,10 +6,10 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 正式版）**：[releases/HCL-2.0.14-android.apk](releases/HCL-2.0.14-android.apk)
+- **APK（2.0 正式版）**：[releases/HCL-2.0.15-android.apk](releases/HCL-2.0.15-android.apk)
 - **Windows 桌面版**：[desktop/](desktop/)（Compose Desktop + 共享 `android/engine/core`）
 - **Android 桌面显示名**：`HaiCubeLauncher`
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.14`（versionCode `48`）
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.15`（versionCode `49`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
@@ -21,9 +21,11 @@ HCL 基于 Millida Launcher 的开源 Android 启动内核，提供 Minecraft Ja
 
 ## Windows 桌面版
 
-Windows 版采用 Compose Desktop，与 Android 版共享 `android/engine/core`。界面使用白底圆形社徽、自绘标题栏与左侧竖排 dock，包含首页、账号、下载、状态与设置；支持离线账号与 Microsoft 设备代码登录（令牌由 Windows DPAPI 保护）、官方皮肤同步、实例管理，以及 Vanilla / Fabric / Forge / NeoForge 的 Minecraft 安装与启动。首页将实例压缩为单行胶囊，并复刻 Android 版的右下角悬浮启动胶囊；点击实例可进入实例设置页管理模组、光影、资源包与存档，实例不再区分来源。首页可从 `.minecraft` 勾选多个版本（支持全选）统一管理；设置页提供实例安装路径和一键导入所有实例。主窗口关闭后隐藏到系统托盘，托盘菜单可重新显示或退出。标题栏和应用/安装程序均使用 HaiCubeLauncher 全称；安装程序文件图标为白底圆形社徽，安装向导使用同主题白/蓝横幅与欢迎/完成画面；主窗口带 Windows 圆角、首次启动居中并记忆位置，不提供最大化。下载页提供 Mojang 版本、Fabric/Forge/NeoForge 加载器版本和 Modrinth 模组、材质、光影、整合包，可按关键词与条件筛选，项目图标去掉额外底色，详情页可选择实例安装或仅下载。程序会自动查找 Java 8/17/21/25，缺失时从 Adoptium 下载 Windows x64 Temurin JRE 并校验 SHA-256；下载源可选官方源或 BMCLAPI。游戏内存上限可在自动分配（本机物理内存约 1/4）或手动 1–16 GB 之间切换，设置页通过与 Android 相同的 HCL 更新服务检查 Windows 安装包更新。
+Windows 版采用 Compose Desktop，与 Android 版共享 `android/engine/core`。界面使用白底圆形社徽、自绘标题栏与左侧竖排 dock，包含首页、账号、下载、状态与设置；支持离线账号与 Microsoft 设备代码登录（令牌由 Windows DPAPI 保护）、官方皮肤同步、实例管理，以及 Vanilla / Fabric / Forge / NeoForge 的 Minecraft 安装与启动。账号页内嵌 3D 皮肤管理，可直接拖动旋转模型、切换史蒂夫/艾利克斯手臂模型、导入 PNG 皮肤，或恢复默认与官方皮肤。首页将实例压缩为单行胶囊，并复刻 Android 版的右下角悬浮启动胶囊；点击实例可进入实例设置页管理模组、光影、资源包与存档，实例不再区分来源。首页可从 `.minecraft` 勾选多个版本（支持全选）统一管理；设置页提供实例安装路径和一键导入所有实例。主窗口关闭后隐藏到系统托盘，托盘右键菜单使用与主界面一致的圆角卡片、强调色和社徽，可重新显示或退出。标题栏和应用/安装程序均使用 HaiCubeLauncher 全称；安装程序文件图标为白底圆形社徽，安装向导使用同主题白/蓝横幅与欢迎/完成画面；主窗口带 Windows 圆角、首次启动居中并记忆位置，不提供最大化。下载页提供 Mojang 版本、Fabric/Forge/NeoForge 加载器版本和 Modrinth 模组、材质、光影、整合包，可按关键词与条件筛选，项目图标去掉额外底色，详情页可选择实例安装或仅下载。程序会自动查找 Java 8/17/21/25，缺失时从 Adoptium 下载 Windows x64 Temurin JRE 并校验 SHA-256；下载源可选官方源或 BMCLAPI。游戏内存上限可在自动分配（本机物理内存约 1/4）或手动 1–16 GB 之间切换，设置页通过与 Android 相同的 HCL 更新服务检查 Windows 更新。
 
 Windows 2.0.12 起安装程序由 MSI 改为 EXE，应用和安装程序使用 HaiCubeLauncher 全称，安装时可选择创建桌面和开始菜单快捷方式。由于安装包格式和更新清单字段发生变化，2.0.11 及更早版本的内置更新器不能自动切换到新渠道，需要手动运行一次 2.0.12 或更新版安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`，已有账号和实例记录不会被改名清除。Android 应用在桌面上的显示名称也已改为 HaiCubeLauncher。
+
+从 2.0.15 起，Windows 更新改为免安装方式：下载便携更新包并校验后，在应用退出时直接替换程序文件并重启，不再启动 EXE 安装程序。2.0.14 及更早版本客户端第一次升级到 2.0.15 仍会使用原有安装器渠道，此后使用新的更新流程。更新过程不再标记 1/2/3 步骤，改用简洁进度展示；检查、下载、启动以及资源下载/整合包导入等任务都提供关闭或取消入口。
 
 构建与运行：
 
@@ -81,7 +83,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.14`（versionCode `48`）。
+产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.15`（versionCode `49`）。
 
 注意：Windows 下项目路径包含非 ASCII 字符会导致 NDK/CMake 编译失败，构建引擎模块时请使用纯 ASCII 路径。
 
@@ -104,7 +106,7 @@ npm test
 | `GET` | `/api/app/android` | Android 更新清单 |
 | `GET` | `/api/app/windows` | Windows 更新清单 |
 | `GET` | `/api/status` | 服务器状态 |
-| `GET`/`HEAD` | `/downloads/<file>` | APK / EXE 下载 |
+| `GET`/`HEAD` | `/downloads/<file>` | APK / EXE / 便携 ZIP 下载 |
 
 线上地址：`https://hcl.fengchunye.top`。部署说明见 [deploy/README.md](deploy/README.md)。
 
@@ -114,8 +116,8 @@ npm test
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.14-android.apk \
-  --version-code 48 --version-name 2.0.14 \
+  --apk releases/HCL-2.0.15-android.apk \
+  --version-code 49 --version-name 2.0.15 \
   --notes "更新内容"
 ```
 
@@ -123,12 +125,15 @@ npm run publish:android -- \
 
 ```bash
 npm run publish:windows -- \
-  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.14.exe \
-  --version-code 48 --version-name 2.0.14 \
+  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.15.exe \
+  --portable-zip desktop/app/build/compose/binaries/main/app/HaiCubeLauncher-2.0.15-windows-x64-portable.zip \
+  --version-code 49 --version-name 2.0.15 \
   --notes "更新内容"
 ```
 
-Windows 更新清单写入 `public/windows-release.json`。客户端优先从 GitHub Releases 下载 EXE 安装程序，连接或读取失败后回退到更新服务器，并校验 SHA-256。
+Windows 更新清单写入 `public/windows-release.json`。清单同时保留 `exeUrl`（供 2.0.14 及更早客户端使用）和 `portableUrl`/`portableSha256`/`portableSize`（供 2.0.15 起的免安装更新使用）；新客户端下载便携更新包并通过 SHA-256 校验后直接在原安装目录替换文件，重启即完成更新。`exeUrl` 仍用于首次安装和旧客户端升级。
+
+便携更新包来自 `:app:createDistributable` 生成的 `HaiCubeLauncher/` 目录，需将其压缩为 `HaiCubeLauncher-<version>-windows-x64-portable.zip`（ZIP 顶层目录保持 `HaiCubeLauncher/`）；`:app:createDistributable` 本身只生成目录。
 
 ## 目录结构
 

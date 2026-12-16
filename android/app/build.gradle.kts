@@ -29,8 +29,8 @@ android {
         applicationId = "top.haicube.hcl"
         minSdk = 26
         targetSdk = 37
-        versionCode = 48
-        versionName = "2.0.14"
+        versionCode = 49
+        versionName = "2.0.15"
         buildConfigField(
             "String",
             "DEFAULT_SERVER_URL",

@@ -2,6 +2,7 @@ package top.haicube.hcl.desktop.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -22,6 +25,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,7 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import top.haicube.hcl.desktop.DesktopBuildInfo
+import top.haicube.hcl.desktop.DesktopUpdateState
 import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.DesktopWindowsRelease
 import top.haicube.hcl.desktop.data.UPDATE_CHECK_DAILY
@@ -68,7 +77,7 @@ fun UpdateSettingsCard(controller: LauncherController) {
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
-                        text = "通过 HCL 更新服务检查新版 Windows 安装包",
+                        text = "下载并准备完成后重启即可，无需运行安装程序",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -76,64 +85,67 @@ fun UpdateSettingsCard(controller: LauncherController) {
                 Badge("v${DesktopBuildInfo.VERSION}")
             }
             Spacer(Modifier.height(12.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                ),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Button(
-                    onClick = { controller.checkForUpdate(manual = true) },
-                    enabled = !update.checking && !update.downloading,
-                ) {
-                    if (update.checking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    } else {
-                        Icon(
-                            Icons.Filled.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        UpdateStatusIcon(update)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = updateStatusTitle(update, settings.lastUpdateCheckAt),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = updateStatusDetail(update, settings.lastUpdateCheckAt),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (update.error != null) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                        when {
+                            update.checking -> TextButton(onClick = controller::cancelUpdateCheck) {
+                                Text("取消检查")
+                            }
+                            update.downloading -> TextButton(onClick = controller::cancelUpdateDownload) {
+                                Text(if (update.preparing) "取消更新" else "取消下载")
+                            }
+                            else -> OutlinedButton(onClick = { controller.checkForUpdate(manual = true) }) {
+                                Text("检查更新")
+                            }
+                        }
                     }
-                    Text(if (update.checking) "检查中…" else "检查更新")
-                }
-                if (update.latest != null) {
-                    TextButton(onClick = controller::showUpdateDialog) { Text("更新说明") }
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            val status = updateStatus(update, settings.lastUpdateCheckAt)
-            Text(
-                text = status,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (update.error != null) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            if (update.downloading) {
-                Spacer(Modifier.height(8.dp))
-                if (update.progress > 0f) {
-                    LinearProgressIndicator(
-                        progress = { update.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-            }
-            if (update.latest != null) {
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (update.downloadedFile != null && !update.downloading) {
-                        Button(onClick = controller::installDownloadedUpdate) { Text("安装更新") }
-                    } else if (!update.downloading) {
-                        Button(onClick = controller::downloadUpdate) { Text("下载更新") }
+                    if (update.downloading) {
+                        Spacer(Modifier.height(10.dp))
+                        UpdateProgress(
+                            release = update.latest,
+                            progress = update.progress,
+                            preparing = update.preparing,
+                        )
+                    }
+                    if (update.latest != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (update.preparedDir != null && !update.downloading) {
+                                Button(onClick = controller::installDownloadedUpdate) { Text("重启并更新") }
+                            } else if (!update.downloading) {
+                                Button(onClick = controller::downloadUpdate) {
+                                    Text(if (update.error != null) "重试更新" else "下载更新")
+                                }
+                            }
+                            TextButton(onClick = controller::showUpdateDialog) { Text("更新详情") }
+                        }
                     }
                 }
             }
@@ -158,9 +170,43 @@ fun UpdateSettingsCard(controller: LauncherController) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "更新包会校验 SHA-256；安装时请按 Windows 安装程序提示完成升级并重新打开 HCL。",
+                "更新包会校验 SHA-256 并直接替换程序文件；重启 HaiCubeLauncher 即完成更新。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdateStatusIcon(update: DesktopUpdateState) {
+    if (update.checking || update.downloading) {
+        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        }
+        return
+    }
+    val hasError = update.error != null
+    val hasUpdate = update.latest != null
+    Surface(
+        shape = CircleShape,
+        color = when {
+            hasError -> MaterialTheme.colorScheme.errorContainer
+            hasUpdate -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        modifier = Modifier.size(38.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (hasUpdate) Icons.Filled.Check else Icons.Filled.Refresh,
+                contentDescription = null,
+                tint = when {
+                    hasError -> MaterialTheme.colorScheme.error
+                    hasUpdate -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -173,98 +219,280 @@ fun UpdateDialog(controller: LauncherController) {
     if (!update.dialogVisible || release == null) return
     AlertDialog(
         onDismissRequest = controller::dismissUpdateDialog,
-        title = { Text("发现新版本 v${release.versionName}", fontWeight = FontWeight.ExtraBold) },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HclLogo(42.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "发现新版本",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "HaiCubeLauncher v${release.versionName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TaskCloseButton(
+                    onClick = controller::dismissUpdateDialog,
+                    contentDescription = "关闭更新窗口",
+                )
+            }
+        },
         text = {
-            UpdateDetails(
+            UpdateDialogContent(
                 release = release,
-                progress = update.progress,
-                downloading = update.downloading,
-                downloaded = update.downloadedFile != null,
-                error = update.error,
+                update = update,
             )
         },
         confirmButton = {
             if (!update.downloading) {
-                if (update.downloadedFile != null) {
-                    Button(onClick = controller::installDownloadedUpdate) { Text("安装更新") }
+                if (update.preparedDir != null) {
+                    Button(onClick = controller::installDownloadedUpdate) { Text("重启并更新") }
                 } else {
-                    Button(onClick = controller::downloadUpdate) { Text("下载更新") }
+                    Button(onClick = controller::downloadUpdate) {
+                        Text(if (update.error != null) "重试更新" else "立即更新")
+                    }
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = controller::dismissUpdateDialog) {
-                Text(if (update.downloading) "后台下载" else "稍后")
+            if (update.downloading) {
+                TextButton(onClick = controller::cancelUpdateDownload) {
+                    Text(if (update.preparing) "取消更新" else "取消下载")
+                }
+            } else {
+                TextButton(onClick = controller::dismissUpdateDialog) { Text("稍后") }
             }
         },
     )
 }
 
 @Composable
-private fun UpdateDetails(
+private fun UpdateDialogContent(
     release: DesktopWindowsRelease,
-    progress: Float,
-    downloading: Boolean,
-    downloaded: Boolean,
-    error: String?,
+    update: DesktopUpdateState,
 ) {
-    Column(Modifier.width(500.dp)) {
-        Text(
-            text = "当前版本 v${DesktopBuildInfo.VERSION} → 新版本 v${release.versionName}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        Column(
-            modifier = Modifier.heightIn(max = 190.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+    val prepared = update.preparedDir != null
+    Column(Modifier.width(550.dp)) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+            ),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            val notes = release.notes.ifEmpty { listOf("常规改进与修复") }
-            notes.forEach { note ->
-                Row {
-                    Text("•", modifier = Modifier.width(14.dp))
-                    Text(note, style = MaterialTheme.typography.bodyMedium)
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "当前版本",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "v${DesktopBuildInfo.VERSION}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Text(
+                    text = "→",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    Text(
+                        text = "最新版本",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "v${release.versionName}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }
-        if (downloading) {
-            Spacer(Modifier.height(12.dp))
-            if (progress > 0f) {
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(4.dp))
+        val metadata = buildList {
+            release.publishedAt?.take(10)?.takeIf { it.isNotBlank() }?.let { add("发布于 $it") }
+            (release.portableSize ?: release.size)?.takeIf { it > 0 }?.let { add("更新包 ${formatBytes(it)}") }
+        }
+        if (metadata.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = metadata.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        if (update.downloading) {
+            UpdateProgress(
+                release = release,
+                progress = update.progress,
+                preparing = update.preparing,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (update.preparing) {
+                    "正在校验并准备新版本，完成后重启即可生效。"
+                } else {
+                    "下载完成后会自动校验并准备新版本。关闭此窗口不会中断下载。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (prepared) {
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "更新已准备好，重启后将自动完成更新。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "无需安装程序，HaiCubeLauncher 会自动关闭并重启到新版本。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (update.error == null) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(
-                    text = "正在下载更新包… ${(progress * 100).toInt()}%",
+                    text = "点击“立即更新”下载更新。下载并校验完成后，重启 HaiCubeLauncher 即可完成更新，无需运行安装程序。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 )
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(4.dp))
+            }
+        }
+        update.error?.let { error ->
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text(
-                    text = "正在下载更新包…",
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "更新内容",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 170.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val notes = release.notes.ifEmpty { listOf("常规改进与修复") }
+                notes.forEach { note ->
+                    Row {
+                        Text("•", modifier = Modifier.width(14.dp))
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateProgress(
+    release: DesktopWindowsRelease?,
+    progress: Float,
+    preparing: Boolean,
+) {
+    val fraction = progress.coerceIn(0f, 1f)
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (preparing) {
+                    "正在校验并准备更新…"
+                } else if (progress > 0f) {
+                    "正在下载更新包 ${(fraction * 100).toInt()}%"
+                } else {
+                    "正在连接下载源…"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+            )
+            val totalBytes = (release?.portableSize ?: release?.size)?.takeIf { it > 0 }
+            if (!preparing && progress > 0f && totalBytes != null) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "${formatBytes((totalBytes * fraction).toLong())} / ${formatBytes(totalBytes)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        if (downloaded && !downloading) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "更新包已下载并通过校验，可以安装。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+        Spacer(Modifier.height(6.dp))
+        if (preparing) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        } else if (progress > 0f) {
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth(),
             )
-        }
-        if (error != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+        } else {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -290,15 +518,43 @@ private fun UpdateIntervalChoice(
     }
 }
 
-private fun updateStatus(
-    update: top.haicube.hcl.desktop.DesktopUpdateState,
+private fun updateStatusTitle(update: DesktopUpdateState, lastUpdateCheckAt: Long): String = when {
+    update.checking -> "正在检查更新"
+    update.error != null -> "更新未完成"
+    update.preparing -> "正在校验并准备更新"
+    update.downloading -> "正在下载更新包"
+    update.preparedDir != null && update.latest != null ->
+        "新版本 v${update.latest.versionName} 已就绪"
+    update.latest != null -> "发现新版本 v${update.latest.versionName}"
+    lastUpdateCheckAt > 0L -> "应用已是最新版本"
+    else -> "尚未检查更新"
+}
+
+private fun updateStatusDetail(
+    update: DesktopUpdateState,
     lastUpdateCheckAt: Long,
 ): String = when {
-    update.checking -> "正在检查更新…"
-    update.error != null -> "检查失败：${update.error}"
-    update.downloading -> "正在下载更新包…"
-    update.downloadedFile != null && update.latest != null -> "新版本 v${update.latest.versionName} 已下载，可以安装。"
-    update.latest != null -> "发现新版本 v${update.latest.versionName}"
-    lastUpdateCheckAt > 0L -> "当前已是最新版本"
-    else -> "尚未检查更新"
+    update.checking -> "正在连接 HCL 更新服务…"
+    update.error != null -> update.error
+    update.preparing -> "正在校验并准备新版本"
+    update.downloading -> "下载完成后会自动准备新版本，无需安装程序"
+    update.preparedDir != null && update.latest != null -> "重启 HaiCubeLauncher 即可完成更新"
+    update.latest != null -> "当前版本 v${DesktopBuildInfo.VERSION}，可下载新版本"
+    lastUpdateCheckAt > 0L -> "上次检查：${formatUpdateTime(lastUpdateCheckAt)}"
+    else -> "点击“检查更新”获取最新版本"
+}
+
+private fun formatUpdateTime(timestamp: Long): String = runCatching {
+    DateTimeFormatter.ofPattern("M月d日 HH:mm", Locale.CHINA)
+        .format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()))
+}.getOrDefault("刚刚")
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 0) return ""
+    return when {
+        bytes >= 1_000_000_000L -> String.format(Locale.ROOT, "%.1f GB", bytes / 1_000_000_000.0)
+        bytes >= 1_000_000L -> String.format(Locale.ROOT, "%.1f MB", bytes / 1_000_000.0)
+        bytes >= 1_000L -> String.format(Locale.ROOT, "%.0f KB", bytes / 1_000.0)
+        else -> "$bytes B"
+    }
 }

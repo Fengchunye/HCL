@@ -2,30 +2,33 @@
 
 HCL 的 Windows x64 桌面启动器，使用 Compose Desktop，界面包含自绘标题栏和左侧固定竖排 dock。Minecraft 安装、加载器安装、Java 运行时管理、账号逻辑和启动内核复用 [`android/engine/core`](../android/engine/core)，桌面层只负责 Windows 进程、原生 DLL、DPAPI 凭据存储和界面。
 
-当前版本：`2.0.14`，与 Android 版版本号一致。应用、标题栏、安装程序、安装目录和快捷方式名称使用 HaiCubeLauncher 全称。
+当前版本：`2.0.15`，与 Android 版版本号一致。应用、标题栏、安装程序、安装目录和快捷方式名称使用 HaiCubeLauncher 全称。
 
 > 2.0.12 起 Windows 安装程序由 MSI 改为 EXE。2.0.11 及更早版本的内置更新器无法自动切换到 EXE 渠道，请手动运行一次 2.0.12 或更新版安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`。
+>
+> 2.0.15 起应用内更新不再运行安装程序：下载并校验便携更新包后，应用退出时自动替换程序文件并重启。2.0.14 及更早客户端第一次升级到 2.0.15 仍会使用原有安装器渠道，之后的更新使用免安装流程。
 
 ## 功能
 
 - **标题栏与窗口**：无系统标题栏的自绘标题栏，显示 HaiCubeLauncher 品牌和白底圆形社徽，支持拖动和最小化；关闭窗口会隐藏到系统托盘而不是结束进程。不提供最大化按钮或双击最大化。主窗口使用 Windows 11 DWM 圆角，首次启动时在工作区居中显示，之后记住上次所在位置并保存到 `desktop/window.json`。
-- **系统托盘**：应用运行时在 Windows 通知区域显示白底圆形社徽图标。单击或双击图标、以及托盘菜单的“显示 HaiCubeLauncher”都会恢复主窗口；右键菜单的“退出 HaiCubeLauncher”才真正结束进程。
+- **系统托盘**：应用运行时在 Windows 通知区域显示白底圆形社徽图标。单击或双击图标、以及托盘菜单的“显示 HaiCubeLauncher”都会恢复主窗口；右键菜单使用与主界面一致的圆角卡片、强调色和社徽，点击外部或按 Esc 关闭，只有“退出 HaiCubeLauncher”才真正结束进程。
 - **左侧 dock**：首页、账号、下载、状态、设置五页，底部显示当前账号。
 - **首页**：账号概览、压缩为单行的实例胶囊列表、新建实例、导入实例、右下角悬浮启动胶囊（复刻 Android 版）和实例设置入口；操作进度显示在右上角，提示显示在底部。实例行在一行内显示名称、Minecraft 版本与加载器，带“当前”标记、设置和删除按钮；点击实例行或设置按钮进入实例设置。启动胶囊可点击“启动”运行当前版本，右侧箭头用于切换实例；首次启动会自动安装游戏文件。导入时会读取实例安装路径中的 `.minecraft`、其上级目录或 `versions` 文件夹，解析 `versions/<版本>/<版本>.json` 并识别原版 / Fabric / Forge / NeoForge 和基础 Minecraft 版本；导入对话框支持逐项复选框、全选和清空，可一次导入多个版本。导入后的实例与其他实例统一显示和管理，不再展示“导入”标记，也不区分外部来源。
 - **实例设置**：实例名称与版本摘要、游戏核心状态、启动/安装并启动、打开实例文件夹；提供模组、光影、资源包和存档四类内容管理。模组/光影/资源包可启用或禁用（`.disabled` 后缀）、从本地添加文件、删除；存档可查看和删除；切换分类时实时读取实例目录。通过路径导入的实例与 HCL 自建实例使用相同的设置页。
-- **账号**：添加、切换、删除离线账号；Microsoft 官方设备代码登录（自动复制一次性代码并打开 `https://www.microsoft.com/link`）；登录后自动从 Minecraft 官方档案同步皮肤。账号头像为无圆角的方形皮肤头像。Microsoft 访问令牌和刷新令牌使用当前 Windows 用户的 DPAPI 加密保存（`%APPDATA%\HCL\desktop\secrets`），启动前自动校验和续期。
+- **账号**：添加、切换、删除离线账号；Microsoft 官方设备代码登录（自动复制一次性代码并打开 `https://www.microsoft.com/link`）；登录后自动从 Minecraft 官方档案同步皮肤。账号头像为无圆角的方形皮肤头像。账号页内嵌 3D 皮肤管理：按住模型拖动旋转，可切换史蒂夫/艾利克斯手臂模型、导入 PNG 皮肤、恢复默认皮肤或重新同步官方皮肤。本地皮肤用于 HCL 内的头像与 3D 预览；游戏内正版皮肤仍以 Microsoft 账号档案为准。Microsoft 访问令牌和刷新令牌使用当前 Windows 用户的 DPAPI 加密保存（`%APPDATA%\HCL\desktop\secrets`），启动前自动校验和续期。
+- **任务控制**：进行中的游戏启动/安装、更新检查、更新下载与准备、资源下载和本地整合包导入都可在进度卡片或对话框中点 X 取消；更新弹窗的 X 只关闭弹窗，后台下载可在设置页继续查看和取消。
 - **下载**：支持 Mojang 游戏版本、Fabric / Forge / NeoForge 加载器版本，以及 Modrinth 模组、材质、光影和整合包。可按关键词搜索，并按游戏版本、加载器、分类和排序筛选；Modrinth 项目图标直接显示图案，不再叠加图标底色；项目详情按游戏版本分组显示版本，可选择兼容实例安装、仅下载，或在整合包页导入本地 `.mrpack`。
 - **实例**：Minecraft 版本 + Vanilla / Fabric / Forge / NeoForge 加载器；新建实例首次启动自动安装游戏文件、依赖库、资源和加载器；导入的版本直接使用 `.minecraft/versions` 中已有的版本描述启动，所需缺失文件仍会补齐。
 - **Java**：自动发现 `JAVA_HOME`、系统 Java、常见安装目录和 `%APPDATA%\HCL\desktop\java`；缺少版本要求的 Java 时，从 Adoptium 下载 Windows x64 Temurin JRE，校验 SHA-256 后解压。下载失败时回退到本机可接受的 Java。
 - **下载源**：官方源 / BMCLAPI 镜像；镜像失败自动回退官方源。
 - **状态**：从 `{serverUrl}/api/status` 读取 HCL 服务器状态、玩家数、版本和延迟。
 - **内存**：可在设置中选择自动分配或手动设置。自动模式按本机物理内存的约四分之一设置游戏堆上限（四舍五入到 512 MB，限制 1–8 GB）；手动模式使用 1–16 GB 滑块。
-- **更新**：设置页不再提供服务端地址编辑，改为与 Android 同款的应用更新检查：手动检查、每次打开/每天/每周/每月自动检查、更新说明弹窗、从 GitHub Releases 下载并回退更新服务器、SHA-256 校验和启动 EXE 安装程序。
+- **更新**：设置页不再提供服务端地址编辑，改为与 Android 同款的应用更新检查：手动检查、每次打开/每天/每周/每月自动检查、每次发现新版本后显示更新弹窗、SHA-256 校验。更新包从更新服务器（及可选 GitHub Releases）下载便携 ZIP，校验并解压到安装目录旁的暂存目录；点击“重启并更新”后由内置更新助手在应用退出时替换 `app/`、`runtime/` 和启动器并重新启动，失败时会尝试回滚并重启旧版本。更新过程使用简洁进度展示，不再标出 1/2/3 步骤。
 - **设置**：深色主题、强调色、自动/手动内存、下载源、Java 路径、实例安装路径（输入框标签为“实例文件夹路径”）及“从路径导入所有实例”按钮、应用更新、打开数据目录。
 
 ## 当前范围与限制
 
-- Windows 桌面版当前不包含 Android 版的实例重命名、手动皮肤编辑、崩溃日志导出和内嵌触控键位。这些功能以后可按需迁移。
+- Windows 桌面版当前不包含 Android 版的实例重命名、崩溃日志导出和内嵌触控键位。这些功能以后可按需迁移。
 - 自动更新检查在 HCL 运行期间执行，没有安装后台 Windows 服务；关闭 HCL 后不会在后台检查。
 - 只在 Windows x64 上开发和验证。
 - Microsoft 完整登录需要真实的 Microsoft/Minecraft 正版账号；设备代码申请、DPAPI 存取、官方皮肤同步和令牌刷新代码已实现，但自动测试环境无法完成真实账号的端到端登录，发布前应使用具备 Java 版授权的账号人工登录一次。
@@ -51,7 +54,7 @@ $env:HCL_DESKTOP_HOME = "D:\HCL-Desktop-Data"
 .\gradlew.bat :app:run
 ```
 
-开发时可使用 `HCL_DESKTOP_SERVER_URL` 临时覆盖固定的更新/状态服务地址；正式版本不向用户显示服务端地址设置。
+开发时可使用 `HCL_DESKTOP_SERVER_URL` 临时覆盖固定的更新/状态服务地址；正式版本不向用户显示服务端地址设置。更新助手的原目录替换逻辑可在开发测试中用 `HCL_DESKTOP_UPDATE_TARGET` 指向一个临时安装目录进行验证。
 
 ## 打包
 
@@ -63,7 +66,11 @@ $env:HCL_DESKTOP_HOME = "D:\HCL-Desktop-Data"
 .\gradlew.bat :app:createDistributable
 ```
 
-产物位于 `app/build/compose/binaries/main/app/`。
+产物位于 `app/build/compose/binaries/main/app/HaiCubeLauncher/`。发布免安装更新时，将该目录压缩为 ZIP（顶层目录保持 `HaiCubeLauncher/`）：
+
+```powershell
+Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -DestinationPath .\app\build\compose\binaries\main\app\HaiCubeLauncher-2.0.15-windows-x64-portable.zip -Force
+```
 
 生成 EXE 安装程序：
 
@@ -71,7 +78,7 @@ $env:HCL_DESKTOP_HOME = "D:\HCL-Desktop-Data"
 .\gradlew.bat :app:packageExe
 ```
 
-Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.14.exe`。安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项；使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。安装程序和向导使用白底圆形社徽图标，并通过 `src/main/resources/installer/` 中的 `main.wxs` 模板、`win-banner.bmp` 和 `win-dialog.bmp` 覆盖 WiX 默认向导横幅与欢迎/完成画面。
+Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.15.exe`。安装程序仅用于首次安装和旧客户端升级；2.0.15 起的应用内更新使用便携 ZIP，不再启动安装程序。安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项；使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。安装程序和向导使用白底圆形社徽图标，并通过 `src/main/resources/installer/` 中的 `main.wxs` 模板、`win-banner.bmp` 和 `win-dialog.bmp` 覆盖 WiX 默认向导横幅与欢迎/完成画面。
 
 ## 数据布局
 
@@ -107,3 +114,4 @@ desktop/skins/                                  官方皮肤头像缓存
 - 2.0.13 安装程序构建通过：EXE 图标为白底圆形社徽；WiX 安装向导使用同主题的横幅、欢迎和完成画面；安装包名称与版本为 `HaiCubeLauncher-2.0.13.exe`
 - 2.0.14 便携版（独立数据目录）验证：首页显示单行实例胶囊、当前实例高亮、设置/删除按钮和右下角启动胶囊；实例设置页显示游戏核心状态、内容分类、模组的启用/禁用状态、文件大小与删除按钮；内容管理核心（枚举、导入扩展名校验、`.disabled` 重命名、删除、存档目录过滤）通过独立测试；关闭窗口后进程保持运行且窗口隐藏（系统托盘已安装）；下载页项目图标去掉底色。设置页的区块标题改为“实例安装路径”。
 - 2.0.14 Windows EXE 构建通过，名称为 `HaiCubeLauncher-2.0.14.exe`；EXE 图标为白底圆形社徽，文件产品版本为 2.0.14。
+- 2.0.15 桌面开发构建（独立数据目录）验证：账号页内嵌 3D 皮肤面板并截图核对，拖动可旋转模型；3D 渲染器覆盖正面、侧面、背面、俯视和 Alex 细臂；皮肤导入、恢复默认和史蒂夫/艾利克斯模型切换通过独立逻辑测试；托盘右键自绘菜单实测弹出与点击外部关闭；更新弹窗已移除 1/2/3 步骤；更新下载、校验、暂存和控制器状态转换通过独立冒烟测试，内置更新助手脚本在独立目录完成 `app/`、`runtime/` 和启动器替换并启动新版本。`npm test` 22/22；Android 2.0.15 APK（versionCode 49）、Windows 2.0.15 便携 ZIP 与 EXE 构建通过。

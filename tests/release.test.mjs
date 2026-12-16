@@ -79,6 +79,10 @@ test("normalizeWindowsRelease validates the update manifest", () => {
     githubExeUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe",
     sha256: "B".repeat(64),
     size: 2048,
+    portableUrl: "/downloads/HaiCubeLauncher-2.0.12-windows-x64-portable.zip",
+    githubPortableUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64-portable.zip",
+    portableSha256: "C".repeat(64),
+    portableSize: 4096,
     minVersionCode: 44,
     notes: ["Windows fix"],
     publishedAt: "2026-12-16T00:00:00Z",
@@ -90,6 +94,13 @@ test("normalizeWindowsRelease validates the update manifest", () => {
   assert.equal(valid.githubExeUrl, "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe");
   assert.equal(valid.sha256, "b".repeat(64));
   assert.equal(valid.size, 2048);
+  assert.equal(valid.portableUrl, "/downloads/HaiCubeLauncher-2.0.12-windows-x64-portable.zip");
+  assert.equal(
+    valid.githubPortableUrl,
+    "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64-portable.zip",
+  );
+  assert.equal(valid.portableSha256, "c".repeat(64));
+  assert.equal(valid.portableSize, 4096);
   assert.equal(valid.minVersionCode, 44);
   assert.deepEqual(valid.notes, ["Windows fix"]);
 
@@ -100,6 +111,17 @@ test("normalizeWindowsRelease validates the update manifest", () => {
     normalizeWindowsRelease({ versionCode: 2, versionName: "2.0", exeUrl: "javascript:alert(1)" }),
     null,
   );
+  const invalidPortable = normalizeWindowsRelease({
+    versionCode: 2,
+    versionName: "2.0",
+    exeUrl: "/x.exe",
+    portableUrl: "javascript:alert(1)",
+    portableSha256: "not-a-hash",
+    portableSize: -1,
+  });
+  assert.equal(invalidPortable.portableUrl, null);
+  assert.equal(invalidPortable.portableSha256, null);
+  assert.equal(invalidPortable.portableSize, null);
 });
 
 test("ReleaseService reads windows-release.json when present", async () => {

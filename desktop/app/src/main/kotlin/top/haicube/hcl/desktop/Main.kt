@@ -71,8 +71,18 @@ fun main() = application {
         val scope = rememberCoroutineScope()
         val controller = remember { LauncherController(store = store, scope = scope) }
         val settings by controller.settings.collectAsState()
+        val update by controller.update.collectAsState()
         LaunchedEffect(Unit) {
             runCatching { window.minimumSize = Dimension(1060, 680) }
+        }
+        LaunchedEffect(update.installRequested) {
+            if (update.installRequested) {
+                // Give the installer process time to initialize before the old
+                // process releases the installed files, then exit completely.
+                delay(700)
+                saveWindowPosition()
+                exitApplication()
+            }
         }
         LaunchedEffect(windowVisible) {
             if (windowVisible) {
@@ -100,11 +110,22 @@ fun main() = application {
                 onShow = {
                     windowState.isMinimized = false
                     windowVisible = true
+                    runCatching {
+                        window.toFront()
+                        window.requestFocus()
+                    }
                 },
                 onExit = {
                     saveWindowPosition()
                     trayHolder.tray?.dispose()
                     exitApplication()
+                },
+                themeProvider = {
+                    val current = controller.settings.value
+                    trayMenuTheme(
+                        darkTheme = current.darkTheme,
+                        accentId = current.accentId,
+                    )
                 },
             )
             if (tray.install()) {

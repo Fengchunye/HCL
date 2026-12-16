@@ -118,7 +118,11 @@ fun FrameWindowScope.HclDesktopApp(
                                 DesktopPage.SETTINGS -> SettingsScreen(controller)
                             }
                         }
-                        OperationOverlay(operation, onDismiss = controller::dismissOperationError)
+                        OperationOverlay(
+                            state = operation,
+                            onCancel = controller::cancelOperation,
+                            onDismiss = controller::dismissOperationError,
+                        )
                         SnackbarHost(
                             hostState = snackbarHostState,
                             modifier = Modifier
@@ -228,6 +232,7 @@ private fun WindowControlButton(
 }
 
 private val TitleBarHeight = 48.dp
+private val LeftDockWidth = 236.dp
 private val WindowControlWidth = 46.dp
 
 @Composable
@@ -239,7 +244,7 @@ private fun LeftDock(
     skinRevision: Long,
 ) {
     Surface(
-        modifier = Modifier.width(236.dp).fillMaxHeight(),
+        modifier = Modifier.width(LeftDockWidth).fillMaxHeight(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.fillMaxSize().padding(top = 16.dp, bottom = 18.dp)) {
@@ -329,6 +334,7 @@ private fun DockItem(
 @Composable
 private fun BoxScope.OperationOverlay(
     state: DesktopOperationState?,
+    onCancel: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (state == null) return
@@ -340,11 +346,21 @@ private fun BoxScope.OperationOverlay(
         shadowElevation = 8.dp,
     ) {
         Column(Modifier.padding(18.dp)) {
-            Text(
-                text = state.title,
-                fontWeight = FontWeight.ExtraBold,
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = state.title,
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                TaskCloseButton(
+                    onClick = if (state.running) onCancel else onDismiss,
+                    contentDescription = if (state.running) "取消任务" else "关闭",
+                )
+            }
             Spacer(Modifier.height(6.dp))
             if (state.running) {
                 Text(
@@ -374,9 +390,6 @@ private fun BoxScope.OperationOverlay(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
-                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onDismiss) { Text("关闭") }
-                }
             }
         }
     }

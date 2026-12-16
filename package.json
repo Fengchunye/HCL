@@ -1,6 +1,6 @@
 {
   "name": "hcl",
-  "version": "2.0.14",
+  "version": "2.0.15",
   "private": true,
   "description": "HCL — 海立方 Minecraft 社的 Android / Windows Minecraft Java 版启动器",
   "type": "module",

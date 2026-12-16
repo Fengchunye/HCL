@@ -6,6 +6,8 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,7 @@ import net.millida.launcher.core.loader.NeoForgeVersions
 import net.millida.launcher.core.mojang.HostProfile
 import net.millida.launcher.core.mojang.VersionManifest
 import net.millida.launcher.core.mojang.VersionResolver
+import net.millida.launcher.core.skins.TexturePng
 import top.haicube.hcl.desktop.data.DesktopAccount
 import top.haicube.hcl.desktop.data.DesktopAccountKind
 import top.haicube.hcl.desktop.data.DesktopInstance
@@ -55,6 +58,7 @@ import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
+import top.haicube.hcl.desktop.data.SkinVariant
 import top.haicube.hcl.desktop.data.UPDATE_CHECK_DAILY
 import top.haicube.hcl.desktop.data.UPDATE_CHECK_DEFAULT
 import top.haicube.hcl.desktop.data.UPDATE_CHECK_INTERVALS
@@ -90,14 +94,16 @@ data class DesktopUpdateState(
     val available: Boolean = false,
     val dialogVisible: Boolean = false,
     val downloading: Boolean = false,
+    val preparing: Boolean = false,
     val progress: Float = 0f,
-    val downloadedFile: String? = null,
+    val preparedDir: String? = null,
     val error: String? = null,
+    val installRequested: Boolean = false,
 )
 
 object DesktopBuildInfo {
-    const val VERSION = "2.0.14"
-    const val VERSION_CODE = 48
+    const val VERSION = "2.0.15"
+    const val VERSION_CODE = 49
     const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
     const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
 
@@ -128,6 +134,10 @@ class LauncherController(
     private val refreshLock = Mutex()
     private val skinSyncs = mutableSetOf<String>()
     private var loginJob: Job? = null
+    private var launchJob: Job? = null
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
+    private var updateCheckSuppressedUntil = 0L
 
     val settings = MutableStateFlow(store.loadSettings())
     val accounts = MutableStateFlow(store.loadAccounts())
@@ -153,8 +163,7 @@ class LauncherController(
     fun activeInstance(): DesktopInstance? =
         instances.value.firstOrNull { it.id == settings.value.selectedInstanceId }
 
-    fun skinFileFor(account: DesktopAccount): File? =
-        if (account.kind == DesktopAccountKind.MICROSOFT) store.skinFile(account.id) else null
+    fun skinFileFor(account: DesktopAccount): File = store.skinFile(account.id)
 
     fun openDataFolder() {
         runCatching {
@@ -390,32 +399,37 @@ class LauncherController(
     }
 
     fun checkForUpdate(manual: Boolean = false) {
-        if (update.value.checking || update.value.downloading) return
+        if (update.value.checking || update.value.downloading || updateDownloadJob?.isActive == true) return
         update.value = update.value.copy(checking = true, error = null)
-        scope.launch {
+        updateCheckJob = scope.launch {
             try {
                 val release = updater.fetchLatest(DesktopBuildInfo.serverUrl)
                 val previous = update.value.latest
                 val newest = release?.takeIf { it.versionCode > DesktopBuildInfo.VERSION_CODE }
                 val available = newest != null
                 val sameRelease = newest != null && previous?.versionCode == newest.versionCode
-                val previousFile = if (sameRelease) {
-                    update.value.downloadedFile?.takeIf { File(it).isFile }
+                val previousPrepared = if (sameRelease) {
+                    update.value.preparedDir?.takeIf { File(it, "HaiCubeLauncher.exe").isFile }
                 } else {
                     null
                 }
+                if (previousPrepared == null) updater.discardPreparedPackage()
                 markUpdateChecked()
                 update.value = update.value.copy(
                     checking = false,
                     latest = newest,
                     available = available,
                     dialogVisible = available,
-                    progress = if (previousFile != null) update.value.progress else 0f,
-                    downloadedFile = previousFile,
+                    downloading = false,
+                    preparing = false,
+                    progress = if (previousPrepared != null) 1f else 0f,
+                    preparedDir = previousPrepared,
                     error = null,
+                    installRequested = false,
                 )
                 if (!available && manual) notify("当前已是最新版本")
             } catch (cancelled: CancellationException) {
+                update.value = update.value.copy(checking = false, error = null)
                 throw cancelled
             } catch (error: Throwable) {
                 markUpdateChecked()
@@ -425,52 +439,114 @@ class LauncherController(
                     error = message,
                 )
                 if (manual) notify("检查更新失败：$message")
+            } finally {
+                if (updateCheckJob === coroutineContext[Job]) updateCheckJob = null
             }
         }
+    }
+
+    fun cancelUpdateCheck() {
+        val job = updateCheckJob ?: return
+        if (!job.isActive) return
+        job.cancel()
+        updateCheckJob = null
+        val interval = settings.value.updateCheckInterval
+        updateCheckSuppressedUntil = System.currentTimeMillis() +
+            if (interval == UPDATE_CHECK_LAUNCH) 60_000L else updateCheckPeriodMs(interval)
+        update.value = update.value.copy(checking = false, error = null)
+        notify("已取消检查更新")
     }
 
     fun downloadUpdate() {
         val release = update.value.latest ?: return
         if (release.versionCode <= DesktopBuildInfo.VERSION_CODE) return
-        if (update.value.checking || update.value.downloading) return
+        if (update.value.checking || update.value.downloading || updateDownloadJob?.isActive == true) return
         update.value = update.value.copy(
             downloading = true,
+            preparing = false,
             progress = 0f,
-            downloadedFile = null,
+            preparedDir = null,
             error = null,
+            installRequested = false,
         )
-        scope.launch {
+        updateDownloadJob = scope.launch {
             try {
-                val file = updater.download(release, DesktopBuildInfo.serverUrl) { fraction ->
+                val targetRoot = updater.resolveInstallDirectory()
+                    ?: throw IOException("当前不是安装版 HaiCubeLauncher，无法自动更新")
+                updater.discardPreparedPackage()
+                val archive = updater.downloadPortable(release, DesktopBuildInfo.serverUrl) { fraction ->
                     update.value = update.value.copy(progress = fraction)
                 }
+                update.value = update.value.copy(preparing = true, progress = 1f)
+                val prepared = updater.preparePortable(archive, targetRoot)
                 update.value = update.value.copy(
                     downloading = false,
+                    preparing = false,
                     progress = 1f,
-                    downloadedFile = file.absolutePath,
+                    preparedDir = prepared.absolutePath,
                     error = null,
                 )
-                notify("更新包已下载")
+                notify("更新已准备好，重启即可完成更新")
             } catch (cancelled: CancellationException) {
+                updater.discardPreparedPackage()
+                update.value = update.value.copy(
+                    downloading = false,
+                    preparing = false,
+                    progress = 0f,
+                    preparedDir = null,
+                    error = null,
+                )
                 throw cancelled
             } catch (error: Throwable) {
+                updater.discardPreparedPackage()
                 val message = error.message ?: error.javaClass.simpleName
                 update.value = update.value.copy(
                     downloading = false,
+                    preparing = false,
                     progress = 0f,
+                    preparedDir = null,
                     error = message,
                 )
-                notify("下载更新失败：$message")
+                notify("更新失败：$message")
+            } finally {
+                if (updateDownloadJob === coroutineContext[Job]) updateDownloadJob = null
             }
         }
     }
 
+    fun cancelUpdateDownload() {
+        val job = updateDownloadJob ?: return
+        if (!job.isActive) return
+        job.cancel()
+        update.value = update.value.copy(
+            downloading = false,
+            preparing = false,
+            progress = 0f,
+            preparedDir = null,
+            error = null,
+        )
+        notify("已取消更新")
+    }
+
     fun installDownloadedUpdate() {
-        val path = update.value.downloadedFile ?: return
+        val prepared = update.value.preparedDir?.let(::File) ?: return
+        if (update.value.installRequested) return
+        val targetRoot = updater.resolveInstallDirectory()
+        if (targetRoot == null) {
+            val message = "无法找到 HaiCubeLauncher 安装目录"
+            update.value = update.value.copy(error = message)
+            notify(message)
+            return
+        }
         try {
-            updater.launchInstaller(File(path))
-            update.value = update.value.copy(dialogVisible = false)
-            notify("已启动安装程序，请按提示完成更新并重新打开 HCL")
+            if (!prepared.isDirectory) throw IOException("更新包已失效，请重新下载")
+            updater.launchInPlaceUpdate(targetRoot, prepared)
+            update.value = update.value.copy(
+                dialogVisible = false,
+                error = null,
+                installRequested = true,
+            )
+            notify("正在重启以应用更新…")
         } catch (error: Throwable) {
             val message = error.message ?: error.javaClass.simpleName
             update.value = update.value.copy(error = message)
@@ -500,7 +576,10 @@ class LauncherController(
                 } else {
                     val period = updateCheckPeriodMs(current.updateCheckInterval)
                     val lastCheck = current.lastUpdateCheckAt
-                    if (lastCheck <= 0L || System.currentTimeMillis() - lastCheck >= period) {
+                    val now = System.currentTimeMillis()
+                    if (now >= updateCheckSuppressedUntil &&
+                        (lastCheck <= 0L || now - lastCheck >= period)
+                    ) {
                         checkForUpdate(manual = false)
                     }
                 }
@@ -534,6 +613,97 @@ class LauncherController(
     fun selectInstance(id: String) {
         if (instances.value.none { it.id == id }) return
         updateSettings { it.copy(selectedInstanceId = id) }
+    }
+
+    fun setAccountSkinModel(accountId: String, variant: SkinVariant) {
+        val current = accounts.value.firstOrNull { it.id == accountId } ?: return
+        if (current.skinVariant == variant) return
+        updateAccount(accountId) { it.copy(skinVariant = variant) }
+        skinRevision.value += 1
+    }
+
+    fun importAccountSkin(accountId: String, source: File): Boolean {
+        val account = accounts.value.firstOrNull { it.id == accountId } ?: return false
+        val bytes = runCatching { source.readBytes() }.getOrElse { error ->
+            notify("无法读取皮肤文件：${error.message ?: "未知错误"}")
+            return false
+        }
+        if (!isValidSkinBytes(bytes)) {
+            notify("请选择有效的 PNG 皮肤（64×64、64×32 或 128/256 高清倍数）")
+            return false
+        }
+        val target = store.skinFile(accountId)
+        try {
+            target.parentFile?.mkdirs()
+            val temporary = File(target.parentFile, target.name + ".part")
+            temporary.writeBytes(bytes)
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: Exception) {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        } catch (error: Exception) {
+            notify("保存皮肤失败：${error.message ?: "未知错误"}")
+            return false
+        }
+        updateAccount(accountId) {
+            it.copy(autoSkin = if (it.kind == DesktopAccountKind.MICROSOFT) false else it.autoSkin)
+        }
+        skinRevision.value += 1
+        notify("已更新 ${account.nick} 的皮肤")
+        return true
+    }
+
+    fun clearAccountSkin(accountId: String) {
+        val account = accounts.value.firstOrNull { it.id == accountId } ?: return
+        store.removeSkin(accountId)
+        updateAccount(accountId) {
+            it.copy(autoSkin = if (it.kind == DesktopAccountKind.MICROSOFT) false else it.autoSkin)
+        }
+        skinRevision.value += 1
+        notify("已恢复默认皮肤：${account.skinVariant.label}")
+    }
+
+    fun restoreMicrosoftSkin(accountId: String) {
+        val account = accounts.value.firstOrNull { it.id == accountId } ?: return
+        if (account.kind != DesktopAccountKind.MICROSOFT) return
+        val added = synchronized(skinSyncs) { skinSyncs.add(accountId) }
+        if (!added) {
+            notify("正在同步 Microsoft 官方皮肤，请稍候")
+            return
+        }
+        scope.launch {
+            try {
+                val fetched = skinService.sync(account.id, account.uuid, null)
+                if (!fetched) {
+                    notify("无法获取 Microsoft 官方皮肤，请检查网络后重试")
+                    return@launch
+                }
+                val current = accounts.value.firstOrNull { it.id == accountId }
+                if (current == null) {
+                    store.removeSkin(accountId)
+                    return@launch
+                }
+                updateAccount(accountId) { it.copy(autoSkin = true) }
+                skinRevision.value += 1
+                notify("已恢复 Microsoft 官方皮肤")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                notify("无法获取 Microsoft 官方皮肤，请检查网络后重试")
+            } finally {
+                synchronized(skinSyncs) { skinSyncs.remove(accountId) }
+            }
+        }
     }
 
     /** Adds a local account. Returns false and reports the validation message on failure. */
@@ -887,7 +1057,7 @@ class LauncherController(
     }
 
     fun launchInstance(id: String) {
-        if (operation.value?.running == true) {
+        if (operation.value?.running == true || launchJob?.isActive == true) {
             notify("已有任务正在进行，请稍候")
             return
         }
@@ -898,7 +1068,7 @@ class LauncherController(
             return
         }
         operation.value = DesktopOperationState("启动 ${instance.name}", "检查账号登录…")
-        scope.launch {
+        launchJob = scope.launch {
             try {
                 val session = sessionFor(player)
                 if (player.kind == DesktopAccountKind.MICROSOFT && player.autoSkin && !store.skinFile(player.id).isFile) {
@@ -915,6 +1085,7 @@ class LauncherController(
                     if (code != null) notify("Minecraft 已退出（代码 $code）")
                 }
             } catch (cancelled: CancellationException) {
+                operation.value = null
                 throw cancelled
             } catch (error: Exception) {
                 val message = error.message?.takeIf { it.isNotBlank() } ?: "启动失败"
@@ -925,8 +1096,18 @@ class LauncherController(
                     error = message,
                 )
                 notify("启动失败：$message")
+            } finally {
+                if (launchJob === coroutineContext[Job]) launchJob = null
             }
         }
+    }
+
+    fun cancelOperation() {
+        val job = launchJob ?: return
+        if (!job.isActive) return
+        operation.value = null
+        job.cancel()
+        notify("已取消启动")
     }
 
     fun dismissOperationError() {
@@ -940,6 +1121,25 @@ class LauncherController(
         if (updated == instances.value) return
         instances.value = updated
         store.saveInstances(updated)
+    }
+
+    private fun updateAccount(
+        accountId: String,
+        transform: (DesktopAccount) -> DesktopAccount,
+    ) {
+        val next = accounts.value.map { if (it.id == accountId) transform(it) else it }
+        accounts.value = next
+        store.saveAccounts(next)
+    }
+
+    private fun isValidSkinBytes(bytes: ByteArray): Boolean {
+        if (bytes.isEmpty() || bytes.size > SKIN_MAX_BYTES) return false
+        if (!TexturePng.isPng(bytes)) return false
+        val (width, height) = TexturePng.size(bytes) ?: return false
+        if (width <= 0 || height <= 0 || width % 64 != 0) return false
+        val scale = width / 64
+        if (scale !in 1..4) return false
+        return height == 64 * scale || height == 32 * scale
     }
 
     private suspend fun sessionFor(account: DesktopAccount): GameSession {
@@ -1069,6 +1269,7 @@ class LauncherController(
 
     private companion object {
         const val REFRESH_MARGIN_MS = 60 * 60 * 1000L
+        const val SKIN_MAX_BYTES = 4 * 1024 * 1024
         val ILLEGAL_NAME_CHARS = Regex("[\\u0000-\\u001f\\u007f<>/\\\\:]")
     }
 }

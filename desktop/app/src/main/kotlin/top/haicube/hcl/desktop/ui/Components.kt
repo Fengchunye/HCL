@@ -150,6 +150,23 @@ fun Badge(
 }
 
 @Composable
+fun TaskCloseButton(
+    onClick: () -> Unit,
+    contentDescription: String = "关闭任务",
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(34.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Close,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
 fun AccountAvatar(
     controller: LauncherController,
     account: DesktopAccount,

@@ -13,6 +13,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -127,7 +128,11 @@ function main() {
   mkdirSync(DOWNLOADS_DIR, { recursive: true });
   const fileName = `HCL-${safeName(versionName)}-${versionCode}.apk`;
   const target = path.join(DOWNLOADS_DIR, fileName);
+  if (existsSync(target)) {
+    try { chmodSync(target, 0o666); } catch {}
+  }
   copyFileSync(apkPath, target);
+  try { chmodSync(target, 0o666); } catch {}
   const githubApkUrl = String(options.githubApkUrl || "").trim()
     || `https://github.com/Fengchunye/HCL/releases/download/v${encodeURIComponent(versionName)}/${encodeURIComponent(`HCL-${safeName(versionName)}-android.apk`)}`;
 

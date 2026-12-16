@@ -11,10 +11,11 @@ import { StatusService } from './src/status.mjs';
 
 const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
 const DEFAULT_PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-const MIME_TYPES = new Map([
-  ['.apk', 'application/vnd.android.package-archive'],
-  ['.exe', 'application/vnd.microsoft.portable-executable'],
-]);
+  const MIME_TYPES = new Map([
+    ['.apk', 'application/vnd.android.package-archive'],
+    ['.exe', 'application/vnd.microsoft.portable-executable'],
+    ['.zip', 'application/zip'],
+  ]);
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',

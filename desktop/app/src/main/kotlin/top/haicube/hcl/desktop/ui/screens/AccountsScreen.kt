@@ -50,13 +50,16 @@ import top.haicube.hcl.desktop.ui.HclCard
 import top.haicube.hcl.desktop.ui.PageHeader
 
 @Composable
-fun AccountsScreen(controller: LauncherController) {
+fun AccountsScreen(
+    controller: LauncherController,
+) {
     val accounts by controller.accounts.collectAsState()
     val settings by controller.settings.collectAsState()
     val login by controller.login.collectAsState()
     val skinRevision by controller.skinRevision.collectAsState()
     var showOfflineDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<DesktopAccount?>(null) }
+    val activeAccount = accounts.firstOrNull { it.id == settings.activeAccountId }
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(
@@ -99,6 +102,7 @@ fun AccountsScreen(controller: LauncherController) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
             ) {
                 items(accounts, key = { it.id }) { account ->
                     AccountCard(
@@ -109,6 +113,23 @@ fun AccountsScreen(controller: LauncherController) {
                         onSelect = { controller.selectAccount(account.id) },
                         onDelete = { deleteTarget = account },
                     )
+                }
+                item(key = "account-skin-panel") {
+                    if (activeAccount != null) {
+                        AccountSkinPanel(
+                            controller = controller,
+                            account = activeAccount,
+                            skinRevision = skinRevision,
+                        )
+                    } else {
+                        HclCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "选择一个账号后，这里会显示该账号的 3D 皮肤。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

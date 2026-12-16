@@ -102,4 +102,8 @@ data class DesktopWindowsRelease(
     val minVersionCode: Int? = null,
     val notes: List<String> = emptyList(),
     val githubExeUrl: String? = null,
+    val portableUrl: String? = null,
+    val portableSha256: String? = null,
+    val portableSize: Long? = null,
+    val githubPortableUrl: String? = null,
 )

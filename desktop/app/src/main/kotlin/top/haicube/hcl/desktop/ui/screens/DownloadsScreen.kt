@@ -58,6 +58,7 @@ import java.io.File
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.millida.launcher.core.http.HttpError
 import net.millida.launcher.core.loader.LoaderVersion
@@ -75,6 +76,7 @@ import top.haicube.hcl.desktop.ui.NewInstanceDialog
 import top.haicube.hcl.desktop.ui.PageHeader
 import top.haicube.hcl.desktop.ui.PickerDialog
 import top.haicube.hcl.desktop.ui.PickerEntry
+import top.haicube.hcl.desktop.ui.TaskCloseButton
 
 private enum class DownloadCategory(
     val label: String,
@@ -143,6 +145,8 @@ fun DownloadsScreen(
     var localImporting by remember { mutableStateOf(false) }
     var localImportStage by remember { mutableStateOf("") }
     var localImportProgress by remember { mutableStateOf<Float?>(null) }
+    var contentDownloadJob by remember { mutableStateOf<Job?>(null) }
+    var localImportJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(versionsReload) {
         versionsLoading = true
@@ -252,7 +256,11 @@ fun DownloadsScreen(
         version: DesktopModrinthVersion,
         targetInstanceId: String?,
     ) {
-        if (downloadingVersionId != null || localImporting) {
+        if (downloadingVersionId != null ||
+            localImporting ||
+            contentDownloadJob?.isActive == true ||
+            localImportJob?.isActive == true
+        ) {
             controller.notifyUser("已有资源正在下载，请稍后再试")
             return
         }
@@ -264,7 +272,7 @@ fun DownloadsScreen(
         val versionId = version.id
         downloadingVersionId = versionId
         downloadProgress = 0f
-        scope.launch {
+        contentDownloadJob = scope.launch {
             try {
                 val target = controller.downloadContentFile(
                     file = file,
@@ -290,12 +298,17 @@ fun DownloadsScreen(
                     downloadingVersionId = null
                     downloadProgress = null
                 }
+                if (contentDownloadJob === coroutineContext[Job]) contentDownloadJob = null
             }
         }
     }
 
     fun startModpackInstall(project: DesktopModrinthProject, version: DesktopModrinthVersion) {
-        if (downloadingVersionId != null || localImporting) {
+        if (downloadingVersionId != null ||
+            localImporting ||
+            contentDownloadJob?.isActive == true ||
+            localImportJob?.isActive == true
+        ) {
             controller.notifyUser("已有资源正在下载，请稍后再试")
             return
         }
@@ -307,7 +320,7 @@ fun DownloadsScreen(
         val versionId = version.id
         downloadingVersionId = versionId
         downloadProgress = null
-        scope.launch {
+        contentDownloadJob = scope.launch {
             try {
                 controller.installModrinthModpack(file) { _, current, total ->
                     scope.launch {
@@ -331,8 +344,18 @@ fun DownloadsScreen(
                     downloadingVersionId = null
                     downloadProgress = null
                 }
+                if (contentDownloadJob === coroutineContext[Job]) contentDownloadJob = null
             }
         }
+    }
+
+    fun cancelContentDownload() {
+        val job = contentDownloadJob ?: return
+        if (!job.isActive) return
+        job.cancel()
+        downloadingVersionId = null
+        downloadProgress = null
+        controller.notifyUser("已取消当前下载")
     }
 
     fun requestContentDownload(project: DesktopModrinthProject, version: DesktopModrinthVersion) {
@@ -344,14 +367,18 @@ fun DownloadsScreen(
     }
 
     fun startLocalModpackImport(file: File) {
-        if (downloadingVersionId != null || localImporting) {
+        if (downloadingVersionId != null ||
+            localImporting ||
+            contentDownloadJob?.isActive == true ||
+            localImportJob?.isActive == true
+        ) {
             controller.notifyUser("已有资源正在下载，请稍后再试")
             return
         }
         localImporting = true
         localImportStage = "读取整合包…"
         localImportProgress = null
-        scope.launch {
+        localImportJob = scope.launch {
             try {
                 controller.installModpackArchive(file) { stage, current, total ->
                     scope.launch {
@@ -372,8 +399,18 @@ fun DownloadsScreen(
             } finally {
                 localImporting = false
                 localImportProgress = null
+                if (localImportJob === coroutineContext[Job]) localImportJob = null
             }
         }
+    }
+
+    fun cancelLocalModpackImport() {
+        val job = localImportJob ?: return
+        if (!job.isActive) return
+        job.cancel()
+        localImporting = false
+        localImportProgress = null
+        controller.notifyUser("已取消导入整合包")
     }
 
     LaunchedEffect(category) {
@@ -411,6 +448,7 @@ fun DownloadsScreen(
                 onBack = { closeProject() },
                 onRetry = { openProject(detail) },
                 onDownload = { version -> requestContentDownload(detail, version) },
+                onCancelDownload = { cancelContentDownload() },
             )
         } else {
             LazyColumn(
@@ -771,7 +809,22 @@ fun DownloadsScreen(
     if (localImporting) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("导入整合包", fontWeight = FontWeight.ExtraBold) },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "导入整合包",
+                        modifier = Modifier.weight(1f),
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    TaskCloseButton(
+                        onClick = { cancelLocalModpackImport() },
+                        contentDescription = "取消导入整合包",
+                    )
+                }
+            },
             text = {
                 Column(Modifier.width(380.dp)) {
                     Text(
@@ -790,7 +843,9 @@ fun DownloadsScreen(
                 }
             },
             confirmButton = {},
-            dismissButton = {},
+            dismissButton = {
+                TextButton(onClick = { cancelLocalModpackImport() }) { Text("取消导入") }
+            },
         )
     }
 }

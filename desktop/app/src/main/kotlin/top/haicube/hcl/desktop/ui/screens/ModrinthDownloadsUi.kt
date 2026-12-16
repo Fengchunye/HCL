@@ -69,6 +69,7 @@ import top.haicube.hcl.desktop.data.DesktopModrinthVersion
 import top.haicube.hcl.desktop.data.modrinthLoaders
 import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.HclCard
+import top.haicube.hcl.desktop.ui.TaskCloseButton
 
 private val projectIconCache = ConcurrentHashMap<String, ImageBitmap>()
 
@@ -178,6 +179,7 @@ internal fun ModrinthProjectDetailPage(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onDownload: (DesktopModrinthVersion) -> Unit,
+    onCancelDownload: () -> Unit,
 ) {
     val groups = remember(versions) { groupModrinthVersions(versions) }
     var expanded by remember(project.id) { mutableStateOf(emptySet<String>()) }
@@ -281,6 +283,7 @@ internal fun ModrinthProjectDetailPage(
                                 downloadingAny = downloadingVersionId != null,
                                 progress = downloadProgress,
                                 onDownload = { onDownload(version) },
+                                onCancelDownload = onCancelDownload,
                             )
                         }
                     }
@@ -382,6 +385,7 @@ private fun ModrinthVersionCard(
     downloadingAny: Boolean,
     progress: Float?,
     onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
 ) {
     val canDownload = version.file != null && !downloadingAny
     HclCard(
@@ -439,6 +443,7 @@ private fun ModrinthVersionCard(
             if (busy) {
                 Spacer(Modifier.height(6.dp))
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -451,6 +456,11 @@ private fun ModrinthVersionCard(
                         },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TaskCloseButton(
+                        onClick = onCancelDownload,
+                        contentDescription = "取消下载",
                     )
                 }
             }

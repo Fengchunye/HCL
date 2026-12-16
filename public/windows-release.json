@@ -1,19 +1,23 @@
 {
   "available": true,
-  "versionCode": 48,
-  "versionName": "2.0.14",
-  "title": "HaiCubeLauncher 2.0.14",
-  "exeUrl": "/downloads/HaiCubeLauncher-2.0.14-windows-x64.exe",
-  "sha256": "7ee1079daf7f17ff0d71e6cba9cb9d7497a7af91c4c9c2b1d7e0f53b6a728121",
-  "size": 120495104,
-  "publishedAt": "2026-12-16T10:20:39.529Z",
+  "versionCode": 49,
+  "versionName": "2.0.15",
+  "title": "HaiCubeLauncher 2.0.15",
+  "exeUrl": "/downloads/HaiCubeLauncher-2.0.15-windows-x64.exe",
+  "sha256": "e4d1c1eb05c3711b5432a2e7ebabcc57d6153d778085ea7ef401d82d9b6a3b54",
+  "size": 120638464,
+  "publishedAt": "2026-12-16T12:21:26.476Z",
   "minVersionCode": null,
   "notes": [
-    "首页实例压缩为单行胶囊，并复刻 Android 版悬浮启动胶囊。",
-    "新增实例设置：管理模组、光影、资源包和存档，支持启用/禁用、添加与删除。",
-    "设置页区块标题由“实例导入”改为“实例安装路径”。",
-    "下载页 Modrinth 项目图标去掉额外底色。",
-    "新增系统托盘图标；关闭窗口隐藏到托盘，托盘菜单可重新显示或退出。"
+    "Windows 更新改为免安装方式：下载、校验并暂存便携更新包后，重启时直接替换程序文件，不再运行 EXE 安装程序；2.0.14 及更早客户端首次升级到 2.0.15 仍走原有安装器渠道。",
+    "更新弹窗移除 1/2/3 步骤，改为简洁进度展示；检查、下载、启动和资源导入任务均提供关闭或取消入口。",
+    "账号页内嵌 3D 皮肤管理：可拖动旋转预览、切换史蒂夫/艾利克斯手臂模型、导入 PNG、恢复默认或同步 Microsoft 官方皮肤。",
+    "托盘右键菜单重新设计，采用与整体配色一致的圆角卡片、强调色和社徽。",
+    "更新失败时会尝试由内置更新助手回滚并重启旧版本。"
   ],
-  "githubExeUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.14/HaiCubeLauncher-2.0.14-windows-x64.exe"
+  "githubExeUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.15/HaiCubeLauncher-2.0.15-windows-x64.exe",
+  "portableUrl": "/downloads/HaiCubeLauncher-2.0.15-windows-x64-portable.zip",
+  "portableSha256": "c81f0c99a1e9c4e34a8e73118acd4496a1e7ea0bd4059501dfb4107e89050845",
+  "portableSize": 118600793,
+  "githubPortableUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.15/HaiCubeLauncher-2.0.15-windows-x64-portable.zip"
 }

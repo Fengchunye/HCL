@@ -1,15 +1,15 @@
 {
   "available": true,
-  "versionCode": 48,
-  "versionName": "2.0.14",
-  "title": "HCL 2.0.14",
-  "apkUrl": "/downloads/HCL-2.0.14-48.apk",
-  "sha256": "54c5b6c2c8bbb594b8b12bee26afddb1a61c2e0694e28b532bdd9592e1e7298e",
-  "size": 22548390,
-  "publishedAt": "2026-12-16T10:20:34.852Z",
+  "versionCode": 49,
+  "versionName": "2.0.15",
+  "title": "HCL 2.0.15",
+  "apkUrl": "/downloads/HCL-2.0.15-49.apk",
+  "sha256": "cf94aae5929caba97909ad026c7a27c48e4c6158a72aaa57b08a4217b56a3e0f",
+  "size": 22548458,
+  "publishedAt": "2026-12-16T12:17:34.831Z",
   "minVersionCode": null,
   "notes": [
-    "版本同步至 2.0.14。"
+    "版本同步至 2.0.15。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.14/HCL-2.0.14-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.15/HCL-2.0.15-android.apk"
 }

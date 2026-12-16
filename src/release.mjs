@@ -66,6 +66,19 @@ export function normalizeWindowsRelease(raw) {
     && /^https?:\/\//i.test(raw.githubExeUrl.trim())
     ? raw.githubExeUrl.trim().slice(0, 500)
     : null;
+  const portableUrl = typeof raw.portableUrl === 'string'
+    && (/^https?:\/\//i.test(raw.portableUrl.trim()) || raw.portableUrl.trim().startsWith('/'))
+    ? raw.portableUrl.trim().slice(0, 500)
+    : null;
+  const githubPortableUrl = typeof raw.githubPortableUrl === 'string'
+    && /^https?:\/\//i.test(raw.githubPortableUrl.trim())
+    ? raw.githubPortableUrl.trim().slice(0, 500)
+    : null;
+  const portableSha256 = typeof raw.portableSha256 === 'string'
+    && /^[a-f0-9]{64}$/i.test(raw.portableSha256.trim())
+    ? raw.portableSha256.trim().toLowerCase()
+    : null;
+  const portableSize = Number(raw.portableSize);
   const notes = Array.isArray(raw.notes)
     ? raw.notes
       .filter((note) => typeof note === 'string' && note.trim())
@@ -89,6 +102,10 @@ export function normalizeWindowsRelease(raw) {
     title: cleanText(raw.title, 120) || `HaiCubeLauncher ${versionName}`,
     notes,
     minVersionCode: Number.isInteger(minVersionCode) && minVersionCode > 0 ? minVersionCode : null,
+    portableUrl,
+    githubPortableUrl,
+    portableSha256,
+    portableSize: Number.isFinite(portableSize) && portableSize > 0 ? Math.round(portableSize) : null,
   });
 }
 
