@@ -1,15 +1,15 @@
 {
   "available": true,
-  "versionCode": 45,
-  "versionName": "2.0.11",
-  "title": "HCL 2.0.11",
-  "apkUrl": "/downloads/HCL-2.0.11-45.apk",
-  "sha256": "b3cbbf03ba362fa8af62839b060bf2a5eb15f6ae488c31a1fed9ce1e57e2e1ae",
-  "size": 22548338,
-  "publishedAt": "2026-12-16T06:27:11.131Z",
+  "versionCode": 46,
+  "versionName": "2.0.12",
+  "title": "HCL 2.0.12",
+  "apkUrl": "/downloads/HCL-2.0.12-46.apk",
+  "sha256": "1063c6b19e92bf0b4d79b830b4cdb126f24c92b15c6636981dc75d4c2e98a76d",
+  "size": 22548382,
+  "publishedAt": "2026-12-16T07:42:28.188Z",
   "minVersionCode": null,
   "notes": [
-    "深色/浅色主题的背景与卡片表面颜色改为跟随所选强调色，修复深色模式和切换强调色后卡片仍偏蓝的问题。"
+    "各页顶部标题从 HCL 改为 HaiCubeLauncher。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.11/HCL-2.0.11-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HCL-2.0.12-android.apk"
 }

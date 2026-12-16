@@ -17,7 +17,7 @@ import okhttp3.Request
 import top.haicube.hcl.desktop.data.DesktopStore
 import top.haicube.hcl.desktop.data.DesktopWindowsRelease
 
-/** Update lookup, download and installation for the Windows MSI release channel. */
+/** Update lookup, download and installation for the Windows EXE installer channel. */
 class WindowsUpdater(private val store: DesktopStore) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -40,9 +40,9 @@ class WindowsUpdater(private val store: DesktopStore) {
         onProgress: (Float) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         val directory = File(store.cacheDir, "updates").also { it.mkdirs() }
-        val target = File(directory, "hcl-${release.versionCode}.msi")
+        val target = File(directory, "HaiCubeLauncher-${release.versionCode}.exe")
         if (target.isFile && matchesHash(target, release.sha256)) return@withContext target
-        val urls = listOfNotNull(release.githubMsiUrl, release.msiUrl)
+        val urls = listOfNotNull(release.githubExeUrl, release.exeUrl)
             .mapNotNull { resolveUrl(serverUrl, it) }
             .distinct()
         if (urls.isEmpty()) throw IOException("更新地址无效")
@@ -112,7 +112,7 @@ class WindowsUpdater(private val store: DesktopStore) {
     fun launchInstaller(file: File) {
         if (!file.isFile) throw IOException("更新包不存在，请重新下载")
         try {
-            ProcessBuilder("msiexec.exe", "/i", file.absolutePath).start()
+            ProcessBuilder(file.absolutePath).start()
         } catch (error: IOException) {
             throw IOException("无法启动安装程序：${error.message ?: "未知错误"}", error)
         }

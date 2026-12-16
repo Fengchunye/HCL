@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Publish a built Windows MSI to the HCL server's static downloads and update
+ * Publish a built Windows EXE installer to the HCL server's static downloads and update
  * the Windows update manifest.
  *
  * Usage:
  *   npm run publish:windows -- \
- *     --msi desktop/app/build/compose/binaries/main/msi/HCL-2.0.10.msi \
- *     --version-code 44 --version-name 2.0.10 --notes "Windows 桌面版"
+ *     --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.12.exe \
+ *     --version-code 46 --version-name 2.0.12 --notes "Windows 桌面版"
  */
 import { createHash } from "node:crypto";
 import {
@@ -26,36 +26,36 @@ const DOWNLOADS_DIR = path.join(PUBLIC_DIR, "downloads");
 const MANIFEST_FILE = path.join(PUBLIC_DIR, "windows-release.json");
 
 function printHelp() {
-  console.log(`HCL publish-windows
+  console.log(`HaiCubeLauncher publish-windows
 
 Usage:
-  npm run publish:windows -- --msi <file> --version-code <n> --version-name <x.y.z> [options]
+  npm run publish:windows -- --exe <file> --version-code <n> --version-name <x.y.z> [options]
 
 Required:
-  --msi <path>            Built MSI file (relative to the repository root or absolute)
+  --exe <path>            Built EXE installer (relative to the repository root or absolute)
   --version-code <n>      Positive integer matching the app's update version code
-  --version-name <text>   Version name matching the app (for example 2.0.10)
+  --version-name <text>   Version name matching the app (for example 2.0.12)
 
 Options:
-  --title <text>          Release title (default "HCL <versionName>")
+  --title <text>          Release title (default "HaiCubeLauncher <versionName>")
   --notes <text>          Release note; repeat for multiple notes
   --notes-file <path>     Read release notes from a UTF-8 text file (one per line)
   --min-version-code <n>  Optional minimum version allowed to update
-  --github-msi-url <url>  Override the default GitHub Releases MSI URL
+  --github-exe-url <url>  Override the default GitHub Releases EXE URL
   --help                  Show this help
 `);
 }
 
 function parseArgs(argv) {
   const options = {
-    msi: "",
+    exe: "",
     versionCode: "",
     versionName: "",
     title: "",
     notes: [],
     notesFile: "",
     minVersionCode: "",
-    githubMsiUrl: "",
+    githubExeUrl: "",
     help: false,
   };
   for (let index = 0; index < argv.length; index += 1) {
@@ -66,14 +66,14 @@ function parseArgs(argv) {
       return argv[index];
     };
     if (argument === "--help" || argument === "-h") options.help = true;
-    else if (argument === "--msi") options.msi = next();
+    else if (argument === "--exe") options.exe = next();
     else if (argument === "--version-code") options.versionCode = next();
     else if (argument === "--version-name") options.versionName = next();
     else if (argument === "--title") options.title = next();
     else if (argument === "--notes") options.notes.push(next());
     else if (argument === "--notes-file") options.notesFile = next();
     else if (argument === "--min-version-code") options.minVersionCode = next();
-    else if (argument === "--github-msi-url") options.githubMsiUrl = next();
+    else if (argument === "--github-exe-url") options.githubExeUrl = next();
     else throw new Error(`Unknown option: ${argument}`);
   }
   return options;
@@ -89,10 +89,10 @@ function main() {
     printHelp();
     return;
   }
-  if (!options.msi) throw new Error("--msi is required");
-  const msiPath = path.resolve(ROOT, options.msi);
-  if (!existsSync(msiPath) || !statSync(msiPath).isFile()) {
-    throw new Error(`MSI not found: ${msiPath}`);
+  if (!options.exe) throw new Error("--exe is required");
+  const exePath = path.resolve(ROOT, options.exe);
+  if (!existsSync(exePath) || !statSync(exePath).isFile()) {
+    throw new Error(`EXE not found: ${exePath}`);
   }
   const versionCode = Number(options.versionCode);
   if (!Number.isInteger(versionCode) || versionCode <= 0) {
@@ -119,31 +119,31 @@ function main() {
     .slice(0, 24);
   if (cleanedNotes.length === 0) cleanedNotes.push("常规改进与修复");
 
-  const bytes = readFileSync(msiPath);
+  const bytes = readFileSync(exePath);
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   mkdirSync(DOWNLOADS_DIR, { recursive: true });
-  const fileName = `HCL-${safeName(versionName)}-windows-x64.msi`;
+  const fileName = `HaiCubeLauncher-${safeName(versionName)}-windows-x64.exe`;
   const target = path.join(DOWNLOADS_DIR, fileName);
-  copyFileSync(msiPath, target);
-  const githubMsiUrl = String(options.githubMsiUrl || "").trim()
+  copyFileSync(exePath, target);
+  const githubExeUrl = String(options.githubExeUrl || "").trim()
     || `https://github.com/Fengchunye/HCL/releases/download/v${encodeURIComponent(versionName)}/${encodeURIComponent(fileName)}`;
 
   const manifest = {
     available: true,
     versionCode,
     versionName,
-    title: String(options.title || `HCL ${versionName}`).trim().slice(0, 120),
-    msiUrl: `/downloads/${fileName}`,
+    title: String(options.title || `HaiCubeLauncher ${versionName}`).trim().slice(0, 120),
+    exeUrl: `/downloads/${fileName}`,
     sha256,
     size: bytes.length,
     publishedAt: new Date().toISOString(),
     minVersionCode,
     notes: cleanedNotes,
-    githubMsiUrl,
+    githubExeUrl,
   };
   writeFileSync(MANIFEST_FILE, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   console.log(`[publish-windows] Published v${versionName} (versionCode ${versionCode})`);
-  console.log(`[publish-windows] MSI: ${path.relative(ROOT, target)} (${bytes.length} bytes)`);
+  console.log(`[publish-windows] EXE: ${path.relative(ROOT, target)} (${bytes.length} bytes)`);
   console.log(`[publish-windows] SHA-256: ${sha256}`);
   console.log(`[publish-windows] Manifest: ${path.relative(ROOT, MANIFEST_FILE)}`);
   console.log("[publish-windows] Served by GET /api/app/windows and GET /downloads/<file>.");

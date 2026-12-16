@@ -57,14 +57,14 @@ export function normalizeWindowsRelease(raw) {
   const versionCode = Number(raw.versionCode);
   if (!Number.isInteger(versionCode) || versionCode <= 0) return null;
   const versionName = cleanText(raw.versionName, 32) || `1.0.${versionCode}`;
-  const msiUrl = typeof raw.msiUrl === 'string'
-    && (/^https?:\/\//i.test(raw.msiUrl.trim()) || raw.msiUrl.trim().startsWith('/'))
-    ? raw.msiUrl.trim().slice(0, 500)
+  const exeUrl = typeof raw.exeUrl === 'string'
+    && (/^https?:\/\//i.test(raw.exeUrl.trim()) || raw.exeUrl.trim().startsWith('/'))
+    ? raw.exeUrl.trim().slice(0, 500)
     : null;
-  if (!msiUrl) return null;
-  const githubMsiUrl = typeof raw.githubMsiUrl === 'string'
-    && /^https?:\/\//i.test(raw.githubMsiUrl.trim())
-    ? raw.githubMsiUrl.trim().slice(0, 500)
+  if (!exeUrl) return null;
+  const githubExeUrl = typeof raw.githubExeUrl === 'string'
+    && /^https?:\/\//i.test(raw.githubExeUrl.trim())
+    ? raw.githubExeUrl.trim().slice(0, 500)
     : null;
   const notes = Array.isArray(raw.notes)
     ? raw.notes
@@ -81,12 +81,12 @@ export function normalizeWindowsRelease(raw) {
     available: true,
     versionCode,
     versionName,
-    msiUrl,
-    githubMsiUrl,
+    exeUrl,
+    githubExeUrl,
     sha256,
     size: Number.isFinite(size) && size > 0 ? Math.round(size) : null,
     publishedAt: normalizeDate(raw.publishedAt, null),
-    title: cleanText(raw.title, 120) || `HCL ${versionName}`,
+    title: cleanText(raw.title, 120) || `HaiCubeLauncher ${versionName}`,
     notes,
     minVersionCode: Number.isInteger(minVersionCode) && minVersionCode > 0 ? minVersionCode : null,
   });

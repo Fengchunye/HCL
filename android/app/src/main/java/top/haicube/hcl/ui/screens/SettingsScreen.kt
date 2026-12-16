@@ -113,7 +113,7 @@ fun SettingsScreen(
     ) {
         item {
             ScreenHeading(
-                eyebrow = "HCL",
+                eyebrow = "HaiCubeLauncher",
                 title = "设置",
                 subtitle = "外观、更新、诊断与关于",
             )
@@ -537,7 +537,7 @@ private fun AboutCard(
                     .padding(start = 14.dp),
             ) {
                 Text(
-                    text = "HCL",
+                    text = "HaiCubeLauncher",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.ExtraBold,
                 )

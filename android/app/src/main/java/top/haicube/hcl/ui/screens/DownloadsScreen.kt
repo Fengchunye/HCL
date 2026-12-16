@@ -166,7 +166,7 @@ fun DownloadsScreen(
     ) {
         item {
             ScreenHeading(
-                eyebrow = "HCL",
+                eyebrow = "HaiCubeLauncher",
                 title = "下载",
                 subtitle = "游戏版本、加载器与扩展资源",
                 trailing = {

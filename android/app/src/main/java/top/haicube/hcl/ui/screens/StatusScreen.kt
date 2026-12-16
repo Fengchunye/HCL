@@ -104,7 +104,7 @@ fun StatusScreen(
     ) {
         item {
             ScreenHeading(
-                eyebrow = "HCL",
+                eyebrow = "HaiCubeLauncher",
                 title = "服务器状态",
                 trailing = {
                     IconButton(

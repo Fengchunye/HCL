@@ -1,18 +1,18 @@
 {
   "available": true,
-  "versionCode": 45,
-  "versionName": "2.0.11",
-  "title": "HCL 2.0.11",
-  "msiUrl": "/downloads/HCL-2.0.11-windows-x64.msi",
-  "sha256": "1a20bec950c55581bfd0af7367ddae18f16d6af951a7858a81c4981cfd7f8143",
-  "size": 118825372,
-  "publishedAt": "2026-12-16T06:27:11.353Z",
+  "versionCode": 46,
+  "versionName": "2.0.12",
+  "title": "HaiCubeLauncher 2.0.12",
+  "exeUrl": "/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe",
+  "sha256": "989ed0768ed1ce559ea8f9215d4a1d1b2249fcd2a72233eb8d97e389431503db",
+  "size": 119819264,
+  "publishedAt": "2026-12-16T07:42:28.362Z",
   "minVersionCode": null,
   "notes": [
-    "首页新增“导入实例”：检测 %APPDATA%\\.minecraft 或手动选择包含 .minecraft 的文件夹，读取 versions 中的原版 / Fabric / Forge / NeoForge 配置并直接复用原文件夹；移除导入记录不会删除 .minecraft。",
-    "自绘标题栏改为 HaiCubeLauncher，去掉 Windows 桌面版文字；移除最大化按钮和双击最大化；主窗口使用 Windows 11 圆角，首次启动居中，之后记住窗口位置。",
-    "内存上限支持自动分配和 1–16 GB 手动设置，启动时分别使用自动推荐值或手动值。",
-    "与 Android 同步：深色/浅色主题的背景和卡片颜色跟随所选强调色。"
+    "安装程序由 MSI 改为 EXE；应用、安装程序、安装目录和快捷方式均使用 HaiCubeLauncher 全称。2.0.11 及更早版本需要手动运行一次新安装程序，之后版本可继续使用内置更新。",
+    "安装向导提供创建桌面快捷方式和开始菜单快捷方式的选项。",
+    "下载页补齐 Android 版已有内容：加载器版本、Modrinth 模组、材质、光影和整合包，支持搜索筛选、安装到实例、仅下载以及本地 .mrpack 导入。",
+    "账号页和首页不再显示“自动获取/自动同步官方皮肤”的宣传文案。"
   ],
-  "githubMsiUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.11/HCL-2.0.11-windows-x64.msi"
+  "githubExeUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe"
 }

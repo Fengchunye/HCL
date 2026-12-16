@@ -29,6 +29,7 @@ import net.millida.launcher.core.account.MicrosoftSignInRequired
 import net.millida.launcher.core.account.OfflineAuth
 import net.millida.launcher.core.http.DownloadSource
 import net.millida.launcher.core.http.Downloader
+import net.millida.launcher.core.http.RemoteFile
 import net.millida.launcher.core.loader.ForgeVersions
 import net.millida.launcher.core.loader.LoaderMirror
 import net.millida.launcher.core.loader.LoaderVersion
@@ -40,6 +41,9 @@ import net.millida.launcher.core.mojang.VersionResolver
 import top.haicube.hcl.desktop.data.DesktopAccount
 import top.haicube.hcl.desktop.data.DesktopAccountKind
 import top.haicube.hcl.desktop.data.DesktopInstance
+import top.haicube.hcl.desktop.data.DesktopModrinthFile
+import top.haicube.hcl.desktop.data.DesktopModpackInstaller
+import top.haicube.hcl.desktop.data.DesktopModpackReader
 import top.haicube.hcl.desktop.data.DesktopSettings
 import top.haicube.hcl.desktop.data.DesktopStore
 import top.haicube.hcl.desktop.data.DesktopVault
@@ -88,8 +92,8 @@ data class DesktopUpdateState(
 )
 
 object DesktopBuildInfo {
-    const val VERSION = "2.0.11"
-    const val VERSION_CODE = 45
+    const val VERSION = "2.0.12"
+    const val VERSION_CODE = 46
     const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
     const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
 
@@ -158,6 +162,128 @@ class LauncherController(
 
     val dataRoot: File get() = store.root
     val serverUrl: String get() = DesktopBuildInfo.serverUrl
+
+    fun contentInstallDirectory(instanceId: String, projectType: String): File? {
+        val instance = instances.value.firstOrNull { it.id == instanceId } ?: return null
+        val folder = when (projectType) {
+            "mod" -> "mods"
+            "resourcepack" -> "resourcepacks"
+            "shader" -> "shaderpacks"
+            else -> return null
+        }
+        return File(store.ensureInstanceDir(instance), folder).also { it.mkdirs() }
+    }
+
+    fun contentDownloadDirectory(): File =
+        File(System.getProperty("user.home"), "Downloads/HCL").also { it.mkdirs() }
+
+    suspend fun downloadContentFile(
+        file: DesktopModrinthFile,
+        projectType: String,
+        targetInstanceId: String?,
+        onProgress: (Float?) -> Unit,
+    ): File {
+        if (file.url.isBlank()) throw IOException("该版本没有可下载的文件")
+        val name = safeContentFileName(file.filename)
+        val target = if (targetInstanceId == null) {
+            File(contentDownloadDirectory(), name)
+        } else {
+            val directory = contentInstallDirectory(targetInstanceId, projectType)
+                ?: throw IOException("该资源类型不能安装到所选实例")
+            File(directory, name)
+        }
+        val remote = RemoteFile(
+            url = file.url,
+            target = target,
+            sha1 = file.sha1,
+            size = file.size,
+        )
+        var received = 0L
+        Downloader().fetch(remote) { chunk ->
+            received = if (chunk < 0) 0L else received + chunk
+            onProgress(
+                if (file.size > 0) (received.toFloat() / file.size).coerceIn(0f, 1f) else null,
+            )
+        }
+        onProgress(1f)
+        return target
+    }
+
+    private fun safeContentFileName(raw: String): String {
+        val base = raw.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = base.replace(Regex("[^A-Za-z0-9._()\\- ]"), "_").trim().trim('.')
+        val fallback = cleaned.ifBlank { "download.bin" }
+        if (fallback.length <= 120) return fallback
+        val dot = fallback.lastIndexOf('.')
+        return if (dot > 0 && fallback.length - dot <= 12) {
+            fallback.substring(0, 120 - (fallback.length - dot)) + fallback.substring(dot)
+        } else {
+            fallback.take(120)
+        }
+    }
+
+    suspend fun installModpackArchive(
+        packageFile: File,
+        onProgress: (stage: String, current: Int, total: Int) -> Unit,
+    ): DesktopInstance {
+        val pack = withContext(Dispatchers.IO) { DesktopModpackReader.read(packageFile) }
+        val baseName = pack.name.trim().take(48).ifEmpty { "整合包" }
+        val existingNames = instances.value.map { it.name }.toSet()
+        var name = baseName
+        var suffix = 2
+        while (name in existingNames) name = "$baseName (${suffix++})"
+        if (!createInstance(
+                rawName = name,
+                minecraftVersion = pack.minecraftVersion,
+                versionType = "release",
+                loader = pack.loader,
+                loaderVersion = pack.loaderVersion,
+            )
+        ) {
+            throw IOException("无法创建整合包实例")
+        }
+        val instance = instances.value.firstOrNull { it.name == name }
+            ?: throw IOException("无法创建整合包实例")
+        try {
+            DesktopModpackInstaller().install(
+                packageFile,
+                pack,
+                store.ensureInstanceDir(instance),
+                onProgress,
+            )
+            notify("已导入整合包：${instance.name}")
+            return instance
+        } catch (cancelled: CancellationException) {
+            deleteInstance(instance.id)
+            throw cancelled
+        } catch (error: Exception) {
+            deleteInstance(instance.id)
+            throw error
+        }
+    }
+
+    suspend fun installModrinthModpack(
+        file: DesktopModrinthFile,
+        onProgress: (stage: String, current: Int, total: Int) -> Unit,
+    ): DesktopInstance {
+        if (file.url.isBlank()) throw IOException("该版本没有可下载的整合包文件")
+        val directory = File(store.cacheDir, "modpacks").also { it.mkdirs() }
+        val packageFile = File(directory, "modpack-${UUID.randomUUID()}.mrpack")
+        try {
+            onProgress("下载整合包", 0, 0)
+            Downloader().fetch(
+                RemoteFile(
+                    url = file.url,
+                    target = packageFile,
+                    sha1 = file.sha1,
+                    size = file.size,
+                ),
+            )
+            return installModpackArchive(packageFile, onProgress)
+        } finally {
+            packageFile.delete()
+        }
+    }
 
     fun checkForUpdate(manual: Boolean = false) {
         if (update.value.checking || update.value.downloading) return

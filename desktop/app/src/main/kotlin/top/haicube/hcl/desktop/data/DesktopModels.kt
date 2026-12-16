@@ -88,11 +88,11 @@ data class DesktopWindowsRelease(
     val versionCode: Int = 0,
     val versionName: String = "",
     val title: String = "",
-    val msiUrl: String = "",
+    val exeUrl: String = "",
     val sha256: String? = null,
     val size: Long? = null,
     val publishedAt: String? = null,
     val minVersionCode: Int? = null,
     val notes: List<String> = emptyList(),
-    val githubMsiUrl: String? = null,
+    val githubExeUrl: String? = null,
 )

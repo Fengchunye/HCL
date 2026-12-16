@@ -183,7 +183,7 @@ private fun AccountCard(
                     text = when (account.kind) {
                         DesktopAccountKind.OFFLINE -> "离线账号 · 本机生成 UUID"
                         DesktopAccountKind.MICROSOFT ->
-                            "Microsoft 正版账号 · 自动获取官方皮肤" +
+                            "Microsoft 正版账号" +
                                 if (account.xuid.isNotBlank()) " · XUID ${account.xuid.take(8)}…" else ""
                     },
                     style = MaterialTheme.typography.bodySmall,

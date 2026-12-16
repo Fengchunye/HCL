@@ -74,7 +74,7 @@ fun BootstrapScreen(
             HclLogo(58.dp)
             Column(Modifier.padding(start = 14.dp)) {
                 Text(
-                    text = "HCL",
+                    text = "HaiCubeLauncher",
                     style = MaterialTheme.typography.labelMedium,
                     letterSpacing = 1.8.sp,
                     fontWeight = FontWeight.Bold,

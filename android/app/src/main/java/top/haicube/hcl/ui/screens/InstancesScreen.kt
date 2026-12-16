@@ -113,7 +113,7 @@ fun InstancesScreen(
         ) {
         item {
             ScreenHeading(
-                eyebrow = "HCL",
+                eyebrow = "HaiCubeLauncher",
                 title = "实例管理",
                 subtitle = "本地实例与账号",
                 trailing = {

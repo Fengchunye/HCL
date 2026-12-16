@@ -253,7 +253,7 @@ private fun AccountOverview(
                     Text(
                         text = when (account.kind) {
                             DesktopAccountKind.OFFLINE -> "本地离线账号"
-                            DesktopAccountKind.MICROSOFT -> "正版登录 · 自动同步官方皮肤"
+                            DesktopAccountKind.MICROSOFT -> "正版登录"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

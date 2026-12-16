@@ -6,9 +6,9 @@
 
 - **GitHub**：[Fengchunye/HCL](https://github.com/Fengchunye/HCL)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HCL/releases)
-- **APK（2.0 正式版）**：[releases/HCL-2.0.11-android.apk](releases/HCL-2.0.11-android.apk)
+- **APK（2.0 正式版）**：[releases/HCL-2.0.12-android.apk](releases/HCL-2.0.12-android.apk)
 - **Windows 桌面版**：[desktop/](desktop/)（Compose Desktop + 共享 `android/engine/core`）
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.11`（versionCode `45`）
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.12`（versionCode `46`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
@@ -20,7 +20,9 @@ HCL 基于 Millida Launcher 的开源 Android 启动内核，提供 Minecraft Ja
 
 ## Windows 桌面版
 
-Windows 版采用 Compose Desktop，与 Android 版共享 `android/engine/core`。界面使用白底圆形社徽、自绘标题栏与左侧竖排 dock，包含首页、账号、下载、状态与设置；支持离线账号与 Microsoft 设备代码登录（令牌由 Windows DPAPI 保护）、官方皮肤同步、实例管理，以及 Vanilla / Fabric / Forge / NeoForge 的 Minecraft 安装与启动。首页可以检测 `.minecraft` 并导入其中的版本配置，直接复用原文件夹，不复制游戏文件；导入实例的识别、启动路径和移除保护均在桌面端处理。标题栏显示 HaiCubeLauncher，主窗口带 Windows 圆角、首次启动居中并记忆位置，不提供最大化。程序会自动查找 Java 8/17/21/25，缺失时从 Adoptium 下载 Windows x64 Temurin JRE 并校验 SHA-256；下载源可选官方源或 BMCLAPI。游戏内存上限可在自动分配（本机物理内存约 1/4）或手动 1–16 GB 之间切换，设置页通过与 Android 相同的 HCL 更新服务检查 Windows 安装包更新。
+Windows 版采用 Compose Desktop，与 Android 版共享 `android/engine/core`。界面使用白底圆形社徽、自绘标题栏与左侧竖排 dock，包含首页、账号、下载、状态与设置；支持离线账号与 Microsoft 设备代码登录（令牌由 Windows DPAPI 保护）、官方皮肤同步、实例管理，以及 Vanilla / Fabric / Forge / NeoForge 的 Minecraft 安装与启动。首页可以检测 `.minecraft` 并导入其中的版本配置，直接复用原文件夹，不复制游戏文件；导入实例的识别、启动路径和移除保护均在桌面端处理。标题栏和应用/安装程序均使用 HaiCubeLauncher 全称；主窗口带 Windows 圆角、首次启动居中并记忆位置，不提供最大化。下载页提供 Mojang 版本、Fabric/Forge/NeoForge 加载器版本和 Modrinth 模组、材质、光影、整合包，可按关键词与条件筛选，详情页可选择实例安装或仅下载。程序会自动查找 Java 8/17/21/25，缺失时从 Adoptium 下载 Windows x64 Temurin JRE 并校验 SHA-256；下载源可选官方源或 BMCLAPI。游戏内存上限可在自动分配（本机物理内存约 1/4）或手动 1–16 GB 之间切换，设置页通过与 Android 相同的 HCL 更新服务检查 Windows 安装包更新。
+
+Windows 2.0.12 起安装程序由 MSI 改为 EXE，应用和安装程序使用 HaiCubeLauncher 全称，安装时可选择创建桌面和开始菜单快捷方式。由于安装包格式和更新清单字段发生变化，2.0.11 及更早版本的内置更新器不能自动切换到新渠道，需要手动运行一次 2.0.12 安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`，已有账号和实例记录不会被改名清除。
 
 构建与运行：
 
@@ -32,7 +34,7 @@ cd desktop
 打包 Windows 安装器（Compose 插件会自动准备 WiX）：
 
 ```powershell
-.\gradlew.bat :app:packageMsi
+.\gradlew.bat :app:packageExe
 ```
 
 如果仓库路径包含非 ASCII 字符，请先把相关源码复制到纯 ASCII 路径再打包；`jlink` / `jpackage` 在 Windows 上无法正确处理这种输出路径。
@@ -78,7 +80,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.11`（versionCode `45`）。
+产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.12`（versionCode `46`）。
 
 注意：Windows 下项目路径包含非 ASCII 字符会导致 NDK/CMake 编译失败，构建引擎模块时请使用纯 ASCII 路径。
 
@@ -101,7 +103,7 @@ npm test
 | `GET` | `/api/app/android` | Android 更新清单 |
 | `GET` | `/api/app/windows` | Windows 更新清单 |
 | `GET` | `/api/status` | 服务器状态 |
-| `GET`/`HEAD` | `/downloads/<file>` | APK / MSI 下载 |
+| `GET`/`HEAD` | `/downloads/<file>` | APK / EXE 下载 |
 
 线上地址：`https://hcl.fengchunye.top`。部署说明见 [deploy/README.md](deploy/README.md)。
 
@@ -111,8 +113,8 @@ npm test
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.11-android.apk \
-  --version-code 45 --version-name 2.0.11 \
+  --apk releases/HCL-2.0.12-android.apk \
+  --version-code 46 --version-name 2.0.12 \
   --notes "更新内容"
 ```
 
@@ -120,12 +122,12 @@ npm run publish:android -- \
 
 ```bash
 npm run publish:windows -- \
-  --msi desktop/app/build/compose/binaries/main/msi/HCL-2.0.11.msi \
-  --version-code 45 --version-name 2.0.11 \
+  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.12.exe \
+  --version-code 46 --version-name 2.0.12 \
   --notes "更新内容"
 ```
 
-Windows 更新清单写入 `public/windows-release.json`。客户端优先从 GitHub Releases 下载 MSI，连接或读取失败后回退到更新服务器，并校验 SHA-256。
+Windows 更新清单写入 `public/windows-release.json`。客户端优先从 GitHub Releases 下载 EXE 安装程序，连接或读取失败后回退到更新服务器，并校验 SHA-256。
 
 ## 目录结构
 

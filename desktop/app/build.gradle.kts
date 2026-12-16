@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJvmToolOperationTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -36,18 +37,28 @@ compose.desktop {
         nativeDistributions {
             // AutoMemory uses the Windows system-memory bean from com.sun.management.
             modules("java.management", "jdk.management")
-            targetFormats(TargetFormat.Msi)
-            packageName = "HCL"
-            packageVersion = "2.0.11"
+            targetFormats(TargetFormat.Exe)
+            packageName = "HaiCubeLauncher"
+            packageVersion = "2.0.12"
             description = "HaiCubeLauncher for Windows"
             vendor = "HaiCube"
             copyright = "© HaiCube"
             windows {
-                menuGroup = "HCL"
+                menuGroup = "HaiCubeLauncher"
+                menu = true
+                shortcut = true
                 upgradeUuid = "6f87332a-2b33-4c8b-95c8-f0d5e700a3a2"
                 perUserInstall = true
                 iconFile.set(project.file("src/main/resources/branding/hcl.ico"))
             }
         }
+    }
+}
+
+tasks.withType(AbstractJvmToolOperationTask::class.java).configureEach {
+    if (name == "packageExe" || name == "packageReleaseExe") {
+        // jpackage's EXE installer can show the two shortcut choices, but the
+        // Compose DSL has no dedicated property for this flag.
+        freeArgs.add("--win-shortcut-prompt")
     }
 }

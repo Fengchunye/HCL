@@ -30,13 +30,13 @@ const androidRelease = {
 
 const windowsRelease = {
   available: true,
-  versionCode: 7,
-  versionName: "2.0.10",
-  msiUrl: "/downloads/HCL-2.0.10-windows-x64.msi",
-  githubMsiUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.10/HCL-2.0.10-windows-x64.msi",
+  versionCode: 46,
+  versionName: "2.0.12",
+  exeUrl: "/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe",
+  githubExeUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe",
   sha256: "b".repeat(64),
   size: 54321,
-  title: "HCL 2.0.10",
+  title: "HaiCubeLauncher 2.0.12",
   notes: ["Windows 更新"],
   publishedAt: "2026-12-16T00:00:00.000Z",
   minVersionCode: null,

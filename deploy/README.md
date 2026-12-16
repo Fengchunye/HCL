@@ -24,7 +24,7 @@ Android 客户端 ──HTTPS──► Nginx/Caddy :443 ──► HCL Node :8787
 | `GET` | `/api/app/android` | Android 更新清单 |
 | `GET` | `/api/app/windows` | Windows 更新清单 |
 | `GET` | `/api/status` | 海立方 Minecraft 服务器状态（`?refresh=1` 强制刷新） |
-| `GET`/`HEAD` | `/downloads/<file>` | APK / MSI 下载，带 ETag 与 `Content-Length` |
+| `GET`/`HEAD` | `/downloads/<file>` | APK / EXE 下载，带 ETag 与 `Content-Length` |
 
 `/api/meta`、`/api/chat/*`、`/api/push/*`、`/api/admin/*` 均返回 JSON 404。
 
@@ -80,8 +80,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.11-android.apk \
-  --version-code 45 --version-name 2.0.11 \
+  --apk releases/HCL-2.0.12-android.apk \
+  --version-code 46 --version-name 2.0.12 \
   --notes "更新说明"
 ```
 
@@ -95,7 +95,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.11-45.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.12-46.apk
 ```
 
 注意：
@@ -110,26 +110,26 @@ Windows 更新由 `/opt/hcm/public/windows-release.json` 和 `/opt/hcm/public/do
 
 ```powershell
 cd desktop
-.\gradlew.bat :app:packageMsi
+.\gradlew.bat :app:packageExe
 ```
 
-然后在仓库根目录生成清单并复制 MSI：
+然后在仓库根目录生成清单并复制 EXE（应用和安装程序都使用 HaiCubeLauncher 全称）：
 
 ```bash
 npm run publish:windows -- \
-  --msi desktop/app/build/compose/binaries/main/msi/HCL-2.0.11.msi \
-  --version-code 45 --version-name 2.0.11 \
+  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.12.exe \
+  --version-code 46 --version-name 2.0.12 \
   --notes "更新说明"
 ```
 
-把 `public/windows-release.json` 和 `public/downloads/HCL-<version>-windows-x64.msi` 同步到 VPS，并部署最新的 `server.mjs`、`src/` 与 `package*.json`，重启 `hcm` 后验证：
+EXE 安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项。把 `public/windows-release.json` 和 `public/downloads/HaiCubeLauncher-<version>-windows-x64.exe` 同步到 VPS，并部署最新的 `server.mjs`、`src/` 与 `package*.json`，重启 `hcm` 后验证：
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/windows
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.11-windows-x64.msi
+curl -sI https://hcl.fengchunye.top/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe
 ```
 
-客户端版本代码由 `desktop/.../LauncherController.kt` 的 `DesktopBuildInfo.VERSION_CODE` 决定；发布新版本时它必须大于线上清单中的版本代码，客户端才会提示更新。客户端优先从 `githubMsiUrl` 下载 MSI，失败时回退到清单的 `msiUrl`，下载后校验 SHA-256。
+客户端版本代码由 `desktop/.../LauncherController.kt` 的 `DesktopBuildInfo.VERSION_CODE` 决定；发布新版本时它必须大于线上清单中的版本代码，客户端才会提示更新。客户端优先从 `githubExeUrl` 下载 EXE，失败时回退到清单的 `exeUrl`，下载后校验 SHA-256。
 
 ## 状态页热更新
 

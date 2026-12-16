@@ -73,10 +73,10 @@ test("ReleaseService reads android-release.json when present", async () => {
 
 test("normalizeWindowsRelease validates the update manifest", () => {
   const valid = normalizeWindowsRelease({
-    versionCode: 45,
-    versionName: "2.0.11",
-    msiUrl: "/downloads/HCL-2.0.11-windows-x64.msi",
-    githubMsiUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.11/HCL-2.0.11-windows-x64.msi",
+    versionCode: 46,
+    versionName: "2.0.12",
+    exeUrl: "/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe",
+    githubExeUrl: "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe",
     sha256: "B".repeat(64),
     size: 2048,
     minVersionCode: 44,
@@ -84,20 +84,20 @@ test("normalizeWindowsRelease validates the update manifest", () => {
     publishedAt: "2026-12-16T00:00:00Z",
   });
   assert.equal(valid.available, true);
-  assert.equal(valid.versionCode, 45);
-  assert.equal(valid.versionName, "2.0.11");
-  assert.equal(valid.msiUrl, "/downloads/HCL-2.0.11-windows-x64.msi");
-  assert.equal(valid.githubMsiUrl, "https://github.com/Fengchunye/HCL/releases/download/v2.0.11/HCL-2.0.11-windows-x64.msi");
+  assert.equal(valid.versionCode, 46);
+  assert.equal(valid.versionName, "2.0.12");
+  assert.equal(valid.exeUrl, "/downloads/HaiCubeLauncher-2.0.12-windows-x64.exe");
+  assert.equal(valid.githubExeUrl, "https://github.com/Fengchunye/HCL/releases/download/v2.0.12/HaiCubeLauncher-2.0.12-windows-x64.exe");
   assert.equal(valid.sha256, "b".repeat(64));
   assert.equal(valid.size, 2048);
   assert.equal(valid.minVersionCode, 44);
   assert.deepEqual(valid.notes, ["Windows fix"]);
 
   assert.equal(normalizeWindowsRelease(null), null);
-  assert.equal(normalizeWindowsRelease({ versionCode: 0, msiUrl: "/x.msi" }), null);
+  assert.equal(normalizeWindowsRelease({ versionCode: 0, exeUrl: "/x.exe" }), null);
   assert.equal(normalizeWindowsRelease({ versionCode: 2 }), null);
   assert.equal(
-    normalizeWindowsRelease({ versionCode: 2, versionName: "2.0", msiUrl: "javascript:alert(1)" }),
+    normalizeWindowsRelease({ versionCode: 2, versionName: "2.0", exeUrl: "javascript:alert(1)" }),
     null,
   );
 });
@@ -114,15 +114,15 @@ test("ReleaseService reads windows-release.json when present", async () => {
       path.join(directory, "windows-release.json"),
       JSON.stringify({
         versionCode: 9,
-        versionName: "2.0.11",
-        msiUrl: "/downloads/app.msi",
+        versionName: "2.0.12",
+        exeUrl: "/downloads/app.exe",
         notes: ["windows"],
       }),
     );
     const windows = service.getWindows();
     assert.equal(windows.versionCode, 9);
-    assert.equal(windows.versionName, "2.0.11");
-    assert.equal(windows.msiUrl, "/downloads/app.msi");
+    assert.equal(windows.versionName, "2.0.12");
+    assert.equal(windows.exeUrl, "/downloads/app.exe");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
