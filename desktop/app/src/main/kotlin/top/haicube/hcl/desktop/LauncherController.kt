@@ -41,6 +41,9 @@ import net.millida.launcher.core.mojang.VersionResolver
 import top.haicube.hcl.desktop.data.DesktopAccount
 import top.haicube.hcl.desktop.data.DesktopAccountKind
 import top.haicube.hcl.desktop.data.DesktopInstance
+import top.haicube.hcl.desktop.data.DesktopInstanceContentItem
+import top.haicube.hcl.desktop.data.DesktopInstanceContentKind
+import top.haicube.hcl.desktop.data.DesktopInstanceContentManager
 import top.haicube.hcl.desktop.data.DesktopModrinthFile
 import top.haicube.hcl.desktop.data.DesktopModpackInstaller
 import top.haicube.hcl.desktop.data.DesktopModpackReader
@@ -93,8 +96,8 @@ data class DesktopUpdateState(
 )
 
 object DesktopBuildInfo {
-    const val VERSION = "2.0.13"
-    const val VERSION_CODE = 47
+    const val VERSION = "2.0.14"
+    const val VERSION_CODE = 48
     const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
     const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
 
@@ -133,6 +136,7 @@ class LauncherController(
     val operation = MutableStateFlow<DesktopOperationState?>(null)
     val update = MutableStateFlow(DesktopUpdateState())
     val skinRevision = MutableStateFlow(0L)
+    val contentRevision = MutableStateFlow(0L)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 32)
 
     init {
@@ -177,6 +181,105 @@ class LauncherController(
 
     fun contentDownloadDirectory(): File =
         File(System.getProperty("user.home"), "Downloads/HCL").also { it.mkdirs() }
+
+    suspend fun listInstanceContent(
+        instanceId: String,
+        kind: DesktopInstanceContentKind,
+    ): List<DesktopInstanceContentItem> = withContext(Dispatchers.IO) {
+        val instance = instances.value.firstOrNull { it.id == instanceId } ?: return@withContext emptyList()
+        runCatching {
+            DesktopInstanceContentManager.list(store.ensureInstanceDir(instance), kind)
+        }.getOrDefault(emptyList())
+    }
+
+    fun importInstanceContent(
+        instanceId: String,
+        kind: DesktopInstanceContentKind,
+        sourceFile: File,
+    ) {
+        scope.launch {
+            try {
+                val name = withContext(Dispatchers.IO) {
+                    val instance = instances.value.firstOrNull { it.id == instanceId }
+                        ?: throw IOException("实例不存在")
+                    DesktopInstanceContentManager.import(
+                        store.ensureInstanceDir(instance),
+                        kind,
+                        sourceFile,
+                    )
+                }
+                notify("已添加${kind.label}：$name")
+                contentRevision.value += 1
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                notify("添加失败：${error.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    fun setInstanceContentEnabled(
+        instanceId: String,
+        kind: DesktopInstanceContentKind,
+        name: String,
+        enabled: Boolean,
+    ) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val instance = instances.value.firstOrNull { it.id == instanceId }
+                        ?: throw IOException("实例不存在")
+                    DesktopInstanceContentManager.setEnabled(
+                        store.ensureInstanceDir(instance),
+                        kind,
+                        name,
+                        enabled,
+                    )
+                }
+                contentRevision.value += 1
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                notify("无法改变启用状态：${error.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    fun deleteInstanceContent(
+        instanceId: String,
+        kind: DesktopInstanceContentKind,
+        name: String,
+    ) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val instance = instances.value.firstOrNull { it.id == instanceId }
+                        ?: throw IOException("实例不存在")
+                    DesktopInstanceContentManager.delete(
+                        store.ensureInstanceDir(instance),
+                        kind,
+                        name,
+                    )
+                }
+                notify("已删除：${name.removeSuffix(DesktopInstanceContentManager.DISABLED_SUFFIX)}")
+                contentRevision.value += 1
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                notify("删除失败：${error.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    fun openInstanceFolder(instanceId: String) {
+        val instance = instances.value.firstOrNull { it.id == instanceId } ?: return
+        runCatching {
+            val directory = store.ensureInstanceDir(instance)
+            Desktop.getDesktop().open(directory)
+        }.onFailure {
+            notify("无法打开实例文件夹：${it.message ?: "未知错误"}")
+        }
+    }
 
     suspend fun downloadContentFile(
         file: DesktopModrinthFile,

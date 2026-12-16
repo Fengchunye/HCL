@@ -81,6 +81,7 @@ fun FrameWindowScope.HclDesktopApp(
     var page by remember { mutableStateOf(DesktopPage.HOME) }
     val settings by controller.settings.collectAsState()
     val accounts by controller.accounts.collectAsState()
+    val instances by controller.instances.collectAsState()
     val skinRevision by controller.skinRevision.collectAsState()
     val operation by controller.operation.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -120,7 +121,18 @@ fun FrameWindowScope.HclDesktopApp(
                         OperationOverlay(operation, onDismiss = controller::dismissOperationError)
                         SnackbarHost(
                             hostState = snackbarHostState,
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(
+                                    start = 18.dp,
+                                    end = 18.dp,
+                                    top = 18.dp,
+                                    bottom = if (page == DesktopPage.HOME && instances.isNotEmpty()) {
+                                        88.dp
+                                    } else {
+                                        18.dp
+                                    },
+                                ),
                         )
                     }
                 }

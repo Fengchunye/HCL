@@ -4,8 +4,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -16,6 +18,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import java.awt.Dimension
+import java.awt.Frame
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import kotlinx.coroutines.delay
@@ -25,6 +28,10 @@ import top.haicube.hcl.desktop.data.DesktopStore
 import top.haicube.hcl.desktop.ui.HclDesktopApp
 import top.haicube.hcl.desktop.ui.HclDesktopTheme
 import top.haicube.hcl.desktop.ui.rememberResourceImage
+
+private class DesktopTrayHolder {
+    var tray: DesktopTray? = null
+}
 
 fun main() = application {
     val store = remember { DesktopStore() }
@@ -38,16 +45,24 @@ fun main() = application {
     }
     val iconBitmap = rememberResourceImage("branding/hcl_logo.png")
     val iconPainter = remember(iconBitmap) { iconBitmap?.let { BitmapPainter(it) } }
+    var windowVisible by remember { mutableStateOf(true) }
+    val trayHolder = remember { DesktopTrayHolder() }
     val saveWindowPosition: () -> Unit = {
         (windowState.position as? WindowPosition.Absolute)?.let { position ->
             store.saveWindowPosition(position.x.value, position.y.value)
         }
     }
-    Window(
-        onCloseRequest = {
-            saveWindowPosition()
+    val closeWindow: () -> Unit = {
+        saveWindowPosition()
+        if (trayHolder.tray?.isInstalled == true) {
+            windowVisible = false
+        } else {
             exitApplication()
-        },
+        }
+    }
+    Window(
+        onCloseRequest = closeWindow,
+        visible = windowVisible,
         title = "HaiCubeLauncher",
         state = windowState,
         icon = iconPainter,
@@ -59,6 +74,17 @@ fun main() = application {
         LaunchedEffect(Unit) {
             runCatching { window.minimumSize = Dimension(1060, 680) }
         }
+        LaunchedEffect(windowVisible) {
+            if (windowVisible) {
+                runCatching {
+                    if (window.extendedState and Frame.ICONIFIED != 0) {
+                        window.extendedState = Frame.NORMAL
+                    }
+                    window.toFront()
+                    window.requestFocus()
+                }
+            }
+        }
         DisposableEffect(window) {
             val listener = object : WindowAdapter() {
                 override fun windowOpened(event: WindowEvent) {
@@ -68,6 +94,28 @@ fun main() = application {
             window.addWindowListener(listener)
             WindowEffects.applyRoundedCorners(window)
             onDispose { window.removeWindowListener(listener) }
+        }
+        DisposableEffect(window) {
+            val tray = DesktopTray(
+                onShow = {
+                    windowState.isMinimized = false
+                    windowVisible = true
+                },
+                onExit = {
+                    saveWindowPosition()
+                    trayHolder.tray?.dispose()
+                    exitApplication()
+                },
+            )
+            if (tray.install()) {
+                trayHolder.tray = tray
+            } else {
+                tray.dispose()
+            }
+            onDispose {
+                tray.dispose()
+                if (trayHolder.tray === tray) trayHolder.tray = null
+            }
         }
         LaunchedEffect(windowState) {
             snapshotFlow { windowState.position }
@@ -84,10 +132,7 @@ fun main() = application {
             HclDesktopApp(
                 controller = controller,
                 windowState = windowState,
-                onClose = {
-                    saveWindowPosition()
-                    exitApplication()
-                },
+                onClose = closeWindow,
             )
         }
     }

@@ -1,7 +1,14 @@
 package top.haicube.hcl.desktop.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,19 +17,26 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,8 +47,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import java.io.File
 import top.haicube.hcl.desktop.LauncherController
@@ -64,6 +83,9 @@ fun HomeScreen(
     var showNewInstance by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<DesktopInstance?>(null) }
     var importInstallation by remember { mutableStateOf<MinecraftInstallation?>(null) }
+    var settingsInstanceId by remember { mutableStateOf<String?>(null) }
+    val selectedInstance = instances.firstOrNull { it.id == settings.selectedInstanceId }
+        ?: instances.firstOrNull()
 
     fun pickMinecraftFolder(startDirectory: File?) {
         val folder = chooseMinecraftDirectory(startDirectory) ?: return
@@ -92,78 +114,30 @@ fun HomeScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        PageHeader(
-            title = "首页",
-            subtitle = if (activeAccount == null) {
-                "先添加一个账号，再安装并启动 Minecraft。"
-            } else {
-                "准备好后点击实例右侧的启动按钮；首次启动会自动补齐游戏文件。"
-            },
-            trailing = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onOpenDownloads) { Text("版本下载") }
-                    OutlinedButton(onClick = openImport) {
-                        Icon(
-                            Icons.Filled.FolderOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("导入实例")
-                    }
-                    Button(onClick = { showNewInstance = true }) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("新建实例")
-                    }
-                }
-            },
+    val settingsInstance = settingsInstanceId?.let { id ->
+        instances.firstOrNull { it.id == id }
+    }
+    if (settingsInstance != null) {
+        InstanceSettingsScreen(
+            controller = controller,
+            instance = settingsInstance,
+            onBack = { settingsInstanceId = null },
         )
-        Spacer(Modifier.height(18.dp))
-        AccountOverview(activeAccount, controller, skinRevision, onOpenAccounts)
-        Spacer(Modifier.height(20.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "实例",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = if (instances.isEmpty()) "还没有实例" else "共 ${instances.size} 个实例",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        if (instances.isEmpty()) {
-            HclCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "还没有实例",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "新建一个 Minecraft 实例，首次启动时会自动下载游戏核心、依赖和资源。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(14.dp))
+        return
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            PageHeader(
+                title = "首页",
+                subtitle = if (activeAccount == null) {
+                    "先添加一个账号，再安装并启动 Minecraft。"
+                } else {
+                    "点击右下角启动胶囊选择版本并启动；首次启动会自动补齐游戏文件。"
+                },
+                trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { showNewInstance = true }) {
-                            Icon(Icons.Filled.Add, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("新建实例")
-                        }
+                        TextButton(onClick = onOpenDownloads) { Text("版本下载") }
                         OutlinedButton(onClick = openImport) {
                             Icon(
                                 Icons.Filled.FolderOpen,
@@ -173,28 +147,106 @@ fun HomeScreen(
                             Spacer(Modifier.width(6.dp))
                             Text("导入实例")
                         }
-                        OutlinedButton(onClick = onOpenDownloads) { Text("浏览版本") }
+                        Button(onClick = { showNewInstance = true }) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("新建实例")
+                        }
+                    }
+                },
+            )
+            Spacer(Modifier.height(18.dp))
+            AccountOverview(activeAccount, controller, skinRevision, onOpenAccounts)
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "实例",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (instances.isEmpty()) "还没有实例" else "共 ${instances.size} 个实例",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            if (instances.isEmpty()) {
+                HclCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "还没有实例",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "新建一个 Minecraft 实例，首次启动时会自动下载游戏核心、依赖和资源。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { showNewInstance = true }) {
+                                Icon(Icons.Filled.Add, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("新建实例")
+                            }
+                            OutlinedButton(onClick = openImport) {
+                                Icon(
+                                    Icons.Filled.FolderOpen,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("导入实例")
+                            }
+                            OutlinedButton(onClick = onOpenDownloads) { Text("浏览版本") }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 88.dp),
+                ) {
+                    items(instances, key = { it.id }) { instance ->
+                        InstanceCapsuleRow(
+                            instance = instance,
+                            selected = instance.id == selectedInstance?.id,
+                            onOpen = {
+                                controller.selectInstance(instance.id)
+                                settingsInstanceId = instance.id
+                            },
+                            onDelete = { deleteTarget = instance },
+                        )
                     }
                 }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(instances, key = { it.id }) { instance ->
-                    InstanceCard(
-                        instance = instance,
-                        selected = instance.id == settings.selectedInstanceId,
-                        onSelect = { controller.selectInstance(instance.id) },
-                        onLaunch = {
-                            controller.selectInstance(instance.id)
-                            controller.launchInstance(instance.id)
-                        },
-                        onDelete = { deleteTarget = instance },
-                    )
-                }
-            }
+        }
+        if (instances.isNotEmpty()) {
+            LaunchCapsule(
+                instances = instances,
+                selected = selectedInstance,
+                onSelect = { controller.selectInstance(it) },
+                onLaunch = {
+                    selectedInstance?.let { instance ->
+                        controller.selectInstance(instance.id)
+                        controller.launchInstance(instance.id)
+                    }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 4.dp, bottom = 6.dp),
+            )
         }
     }
 
@@ -285,71 +337,215 @@ private fun AccountOverview(
 }
 
 @Composable
-private fun InstanceCard(
+private fun InstanceCapsuleRow(
     instance: DesktopInstance,
     selected: Boolean,
-    onSelect: () -> Unit,
-    onLaunch: () -> Unit,
+    onOpen: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    HclCard(
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(999.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            },
+        ),
         modifier = Modifier.fillMaxWidth(),
-        onClick = onSelect,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = instance.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
+                        append(instance.name)
+                    }
+                    append("  ")
+                    withStyle(
+                        SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                    ) {
+                        append(instanceSummary(instance))
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Spacer(Modifier.width(8.dp))
+                Badge("当前")
+            }
+            Spacer(Modifier.width(2.dp))
+            CompactIconButton(
+                onClick = onOpen,
+                icon = Icons.Filled.Settings,
+                description = "实例设置",
+            )
+            CompactIconButton(
+                onClick = onDelete,
+                icon = Icons.Filled.Delete,
+                description = "删除实例",
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactIconButton(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    description: String,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(36.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun LaunchCapsule(
+    instances: List<DesktopInstance>,
+    selected: DesktopInstance?,
+    onSelect: (String) -> Unit,
+    onLaunch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "launchCapsuleArrow",
+    )
+    Box(modifier = modifier) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shadowElevation = 8.dp,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .clickable(enabled = selected != null, onClick = onLaunch)
+                        .padding(start = 18.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
                     )
-                    if (selected) {
-                        Spacer(Modifier.width(8.dp))
-                        Badge("当前")
+                    Spacer(Modifier.width(6.dp))
+                    Column(Modifier.widthIn(min = 126.dp, max = 164.dp)) {
+                        Text(
+                            text = "启动",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = selected?.name ?: "选择版本",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = buildString {
-                        append("Minecraft ")
-                        append(instance.minecraftVersion)
-                        append(" · ")
-                        append(instance.loader)
-                        if (instance.loaderVersion.isNotBlank()) {
-                            append(' ')
-                            append(instance.loaderVersion)
-                        }
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(34.dp)
+                        .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.28f)),
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = when {
-                        instance.gameInstalled -> "游戏文件已安装"
-                        else -> "首次启动时自动安装游戏文件"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (instance.gameInstalled) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-            Spacer(Modifier.width(16.dp))
-            Button(onClick = onLaunch) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(7.dp))
-                Text(if (instance.gameInstalled) "启动" else "安装并启动")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "删除实例")
+                Box(
+                    modifier = Modifier
+                        .clickable { expanded = true }
+                        .padding(horizontal = 12.dp, vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = "选择版本",
+                        modifier = Modifier.rotate(arrowRotation),
+                    )
+                }
             }
         }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            instances.forEach { instance ->
+                val isSelected = instance.id == selected?.id
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                text = instance.name,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = instanceSummary(instance),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    leadingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = "当前版本",
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onSelect(instance.id)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun instanceSummary(instance: DesktopInstance): String = buildString {
+    append("Minecraft ")
+    append(instance.minecraftVersion)
+    append(" · ")
+    append(instance.loader)
+    if (instance.loaderVersion.isNotBlank()) {
+        append(' ')
+        append(instance.loaderVersion)
     }
 }

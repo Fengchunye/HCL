@@ -1,15 +1,15 @@
 {
   "available": true,
-  "versionCode": 47,
-  "versionName": "2.0.13",
-  "title": "HCL 2.0.13",
-  "apkUrl": "/downloads/HCL-2.0.13-47.apk",
-  "sha256": "2cd8bbf4f61588ef4ec42b7ad375f02f00635ab0f803f72ecfa2427f4f8388db",
-  "size": 22548378,
-  "publishedAt": "2026-12-16T08:25:59.699Z",
+  "versionCode": 48,
+  "versionName": "2.0.14",
+  "title": "HCL 2.0.14",
+  "apkUrl": "/downloads/HCL-2.0.14-48.apk",
+  "sha256": "54c5b6c2c8bbb594b8b12bee26afddb1a61c2e0694e28b532bdd9592e1e7298e",
+  "size": 22548390,
+  "publishedAt": "2026-12-16T10:20:34.852Z",
   "minVersionCode": null,
   "notes": [
-    "桌面显示名称改为 HaiCubeLauncher。"
+    "版本同步至 2.0.14。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.13/HCL-2.0.13-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.14/HCL-2.0.14-android.apk"
 }

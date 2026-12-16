@@ -243,7 +243,7 @@ fun SettingsScreen(controller: LauncherController) {
         }
         Spacer(Modifier.height(12.dp))
 
-        SettingsCard("实例导入") {
+        SettingsCard("实例安装路径") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = settings.instanceFolderPath,

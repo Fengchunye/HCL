@@ -80,8 +80,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.13-android.apk \
-  --version-code 47 --version-name 2.0.13 \
+  --apk releases/HCL-2.0.14-android.apk \
+  --version-code 48 --version-name 2.0.14 \
   --notes "更新说明"
 ```
 
@@ -95,7 +95,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.13-47.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.0.14-48.apk
 ```
 
 注意：
@@ -117,8 +117,8 @@ cd desktop
 
 ```bash
 npm run publish:windows -- \
-  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.13.exe \
-  --version-code 47 --version-name 2.0.13 \
+  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.14.exe \
+  --version-code 48 --version-name 2.0.14 \
   --notes "更新说明"
 ```
 
@@ -126,7 +126,7 @@ EXE 安装程序会提供创建桌面快捷方式和开始菜单快捷方式的�
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/windows
-curl -sI https://hcl.fengchunye.top/downloads/HaiCubeLauncher-2.0.13-windows-x64.exe
+curl -sI https://hcl.fengchunye.top/downloads/HaiCubeLauncher-2.0.14-windows-x64.exe
 ```
 
 客户端版本代码由 `desktop/.../LauncherController.kt` 的 `DesktopBuildInfo.VERSION_CODE` 决定；发布新版本时它必须大于线上清单中的版本代码，客户端才会提示更新。客户端优先从 `githubExeUrl` 下载 EXE，失败时回退到清单的 `exeUrl`，下载后校验 SHA-256。

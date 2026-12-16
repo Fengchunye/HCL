@@ -105,11 +105,6 @@ internal fun ModrinthProjectIcon(project: DesktopModrinthProject, size: Dp) {
             .clip(RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(12.dp),
-        ) {}
         if (image != null) {
             Image(
                 bitmap = image,

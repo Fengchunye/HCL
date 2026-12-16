@@ -1,18 +1,19 @@
 {
   "available": true,
-  "versionCode": 47,
-  "versionName": "2.0.13",
-  "title": "HaiCubeLauncher 2.0.13",
-  "exeUrl": "/downloads/HaiCubeLauncher-2.0.13-windows-x64.exe",
-  "sha256": "65da89f5fc3e0977d042834c6a71e5ebfe361d0ad4f6ff7bb26d0480de962819",
-  "size": 120396800,
-  "publishedAt": "2026-12-16T08:25:59.925Z",
+  "versionCode": 48,
+  "versionName": "2.0.14",
+  "title": "HaiCubeLauncher 2.0.14",
+  "exeUrl": "/downloads/HaiCubeLauncher-2.0.14-windows-x64.exe",
+  "sha256": "7ee1079daf7f17ff0d71e6cba9cb9d7497a7af91c4c9c2b1d7e0f53b6a728121",
+  "size": 120495104,
+  "publishedAt": "2026-12-16T10:20:39.529Z",
   "minVersionCode": null,
   "notes": [
-    "导入实例支持逐项复选框、全选/取消全选和批量导入。",
-    "实例列表不再显示或区分外部导入标记，删除提示统一为实例删除。",
-    "设置页新增实例文件夹路径（.minecraft、其上级目录或 versions 文件夹），并可一键从路径导入所有实例。",
-    "安装程序 EXE 图标为白底圆形社徽，安装向导使用同主题白蓝横幅、欢迎和完成画面。"
+    "首页实例压缩为单行胶囊，并复刻 Android 版悬浮启动胶囊。",
+    "新增实例设置：管理模组、光影、资源包和存档，支持启用/禁用、添加与删除。",
+    "设置页区块标题由“实例导入”改为“实例安装路径”。",
+    "下载页 Modrinth 项目图标去掉额外底色。",
+    "新增系统托盘图标；关闭窗口隐藏到托盘，托盘菜单可重新显示或退出。"
   ],
-  "githubExeUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.13/HaiCubeLauncher-2.0.13-windows-x64.exe"
+  "githubExeUrl": "https://github.com/Fengchunye/HCL/releases/download/v2.0.14/HaiCubeLauncher-2.0.14-windows-x64.exe"
 }
