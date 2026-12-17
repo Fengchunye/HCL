@@ -40,6 +40,7 @@ import net.millida.launcher.core.loader.NeoForgeVersions
 import net.millida.launcher.core.mojang.HostProfile
 import net.millida.launcher.core.mojang.VersionManifest
 import net.millida.launcher.core.mojang.VersionResolver
+import net.millida.launcher.core.skins.MsCape
 import net.millida.launcher.core.skins.TexturePng
 import top.haicube.hcl.desktop.data.DesktopAccount
 import top.haicube.hcl.desktop.data.DesktopAccountKind
@@ -103,6 +104,17 @@ data class DesktopUpdateState(
     val installRequested: Boolean = false,
 )
 
+data class DesktopCapeState(
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val capes: List<MsCape> = emptyList(),
+    val busyCapeId: String? = null,
+    val error: String? = null,
+    val revision: Long = 0L,
+) {
+    val activeCape: MsCape? get() = capes.firstOrNull { it.active }
+}
+
 object DesktopBuildInfo {
     const val VERSION = "2.0.17"
     const val VERSION_CODE = 51
@@ -149,6 +161,7 @@ class LauncherController(
     val operation = MutableStateFlow<DesktopOperationState?>(null)
     val update = MutableStateFlow(DesktopUpdateState())
     val skinRevision = MutableStateFlow(0L)
+    val capeStates = MutableStateFlow<Map<String, DesktopCapeState>>(emptyMap())
     val contentRevision = MutableStateFlow(0L)
     val updateSuccessVisible = MutableStateFlow(false)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 32)
@@ -805,6 +818,128 @@ class LauncherController(
         }
     }
 
+    fun capeFileFor(account: DesktopAccount, capeId: String): File =
+        store.capeFile(account.id, capeId)
+
+    /** Fetches the official cape list and refreshes every cached cape texture. */
+    fun refreshMicrosoftCapes(accountId: String) {
+        val account = accounts.value.firstOrNull { it.id == accountId } ?: return
+        if (account.kind != DesktopAccountKind.MICROSOFT) return
+        val current = capeStates.value[accountId] ?: DesktopCapeState()
+        if (current.loading || current.busyCapeId != null) return
+        updateCapeState(accountId) { it.copy(loading = true, error = null) }
+        scope.launch {
+            try {
+                val session = microsoftSession(account)
+                val capes = skinService.ownedCapes(accountId, session.accessToken)
+                if (accounts.value.none { it.id == accountId && it.kind == DesktopAccountKind.MICROSOFT }) {
+                    return@launch
+                }
+                updateCapeState(accountId) {
+                    it.copy(
+                        loading = false,
+                        loaded = true,
+                        capes = capes,
+                        busyCapeId = null,
+                        error = null,
+                        revision = it.revision + 1,
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (accounts.value.none { it.id == accountId }) return@launch
+                val message = microsoftCapeErrorText(error)
+                updateCapeState(accountId) {
+                    it.copy(
+                        loading = false,
+                        busyCapeId = null,
+                        error = message,
+                        revision = it.revision + 1,
+                    )
+                }
+                notify(message)
+            }
+        }
+    }
+
+    /** [capeId] null unmounts the cape; otherwise it must be one the account owns. */
+    fun selectMicrosoftCape(accountId: String, capeId: String?) {
+        val account = accounts.value.firstOrNull { it.id == accountId } ?: return
+        if (account.kind != DesktopAccountKind.MICROSOFT) return
+        val current = capeStates.value[accountId] ?: DesktopCapeState()
+        if (current.loading || current.busyCapeId != null) return
+        val activeId = current.activeCape?.id
+        if (capeId == activeId) return
+        updateCapeState(accountId) { it.copy(busyCapeId = capeId ?: "", error = null) }
+        scope.launch {
+            try {
+                val session = microsoftSession(account)
+                if (capeId == null) {
+                    skinService.clearCape(session.accessToken)
+                } else {
+                    skinService.equipCape(session.accessToken, capeId)
+                }
+                // The core client returns Unit, so read the profile again to confirm
+                // which cape Mojang now reports as active.
+                val capes = skinService.ownedCapes(accountId, session.accessToken)
+                if (accounts.value.none { it.id == accountId && it.kind == DesktopAccountKind.MICROSOFT }) {
+                    return@launch
+                }
+                updateCapeState(accountId) {
+                    it.copy(
+                        loading = false,
+                        loaded = true,
+                        capes = capes,
+                        busyCapeId = null,
+                        error = null,
+                        revision = it.revision + 1,
+                    )
+                }
+                notify(if (capeId == null) "已卸下披风" else "已切换披风")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (accounts.value.none { it.id == accountId }) return@launch
+                val message = microsoftCapeErrorText(error)
+                updateCapeState(accountId) {
+                    it.copy(
+                        busyCapeId = null,
+                        error = message,
+                        revision = it.revision + 1,
+                    )
+                }
+                notify(message)
+            }
+        }
+    }
+
+    private fun updateCapeState(accountId: String, transform: (DesktopCapeState) -> DesktopCapeState) {
+        val states = capeStates.value
+        val current = states[accountId] ?: DesktopCapeState()
+        capeStates.value = states + (accountId to transform(current))
+    }
+
+    private fun microsoftCapeErrorText(error: Throwable): String {
+        val raw = error.message?.trim().orEmpty()
+        val code = Regex("""Mojang ответил (\d+)""").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        return when {
+            raw.any { it in '\u4e00'..'\u9fff' } -> raw
+            raw.contains("Сессия Microsoft истекла") || code == 401 ->
+                "Microsoft 登录已过期，请重新登录后再管理披风"
+            raw.contains("На аккаунте нет Minecraft Java") || code == 404 ->
+                "该账号没有 Minecraft Java 版授权"
+            raw.contains("Mojang просит подождать") || code == 429 ->
+                "Mojang 请求过于频繁，请稍后再试"
+            code == 400 -> "该账号未拥有这件披风，或请求被 Mojang 拒绝"
+            code == 403 -> "Minecraft 账号授权已失效，请重新登录"
+            code != null -> "Mojang 服务返回错误（HTTP $code），请稍后重试"
+            raw.contains("Minecraft не отвечает") -> "Minecraft 服务无响应，请检查网络后重试"
+            raw.contains("Плащ должен быть") -> "官方披风纹理格式不受支持"
+            else -> "披风操作失败，请稍后重试"
+        }
+    }
+
     /** Adds a local account. Returns false and reports the validation message on failure. */
     fun addOfflineAccount(rawName: String): Boolean {
         val name = rawName.replace(ILLEGAL_NAME_CHARS, "").trim().take(16)
@@ -844,6 +979,8 @@ class LauncherController(
             updateSettings { it.copy(activeAccountId = next.firstOrNull()?.id.orEmpty()) }
         }
         store.removeSkin(id)
+        store.removeCapes(id)
+        capeStates.value = capeStates.value - id
         if (target.kind == DesktopAccountKind.MICROSOFT) {
             scope.launch(Dispatchers.IO) {
                 runCatching {

@@ -20,6 +20,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import net.millida.launcher.core.http.Downloader
 import net.millida.launcher.core.skins.MinecraftServicesClient
+import net.millida.launcher.core.skins.MsCape
+import net.millida.launcher.core.skins.TextureKind
 import net.millida.launcher.core.skins.TexturePng
 import top.haicube.hcl.desktop.data.DesktopStore
 
@@ -69,6 +71,66 @@ class MicrosoftSkinService(private val store: DesktopStore) {
         withContext(Dispatchers.IO) {
             profileClient.uploadSkin(accessToken, normalizeForUpload(png), slim)
         }
+
+    /**
+     * Reads the account's owned capes and which one is active, caching every
+     * texture. Only the authenticated profile endpoint lists unowned capes.
+     */
+    suspend fun ownedCapes(accountId: String, accessToken: String): List<MsCape> =
+        withContext(Dispatchers.IO) {
+            val capes = profileClient.profile(accessToken).capes
+            capes.forEach { cape -> cacheCapeTexture(accountId, cape) }
+            capes
+        }
+
+    /** Makes an owned cape active for every game the account joins. */
+    suspend fun equipCape(accessToken: String, capeId: String): Unit =
+        withContext(Dispatchers.IO) {
+            profileClient.setCape(accessToken, capeId)
+        }
+
+    /** The core client treats an empty id as "remove the active cape". */
+    suspend fun clearCape(accessToken: String): Unit =
+        withContext(Dispatchers.IO) {
+            profileClient.setCape(accessToken, "")
+        }
+
+    private suspend fun cacheCapeTexture(accountId: String, cape: MsCape) {
+        val target = store.capeFile(accountId, cape.id)
+        if (target.isFile) {
+            val cached = runCatching { target.readBytes() }.getOrNull()
+            if (cached != null && validCape(cached)) return
+        }
+        val bytes = attempt {
+            Downloader().bytes(secureCapeUrl(cape.url), limit = TexturePng.MAX_BYTES)
+        } ?: return
+        if (!validCape(bytes)) return
+        target.parentFile?.mkdirs()
+        val temporary = File(target.parentFile, target.name + ".part")
+        temporary.writeBytes(bytes)
+        runCatching {
+            Files.move(
+                temporary.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        }.onFailure {
+            Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun validCape(bytes: ByteArray): Boolean =
+        bytes.isNotEmpty() &&
+            bytes.size <= TexturePng.MAX_BYTES &&
+            runCatching { TexturePng.validate(TextureKind.CAPE, bytes) }.isSuccess
+
+    private fun secureCapeUrl(raw: String): String {
+        val uri = URI(raw.trim())
+        require(uri.scheme?.lowercase() in setOf("http", "https")) { "不支持的披风地址" }
+        require(uri.host.equals(TEXTURE_HOST, ignoreCase = true)) { "披风地址不来自 Minecraft 官方纹理站" }
+        return URI("https", null, TEXTURE_HOST, -1, uri.path, uri.query, null).toString()
+    }
 
     private suspend fun <T> attempt(block: suspend () -> T): T? = try {
         block()

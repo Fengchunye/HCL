@@ -75,6 +75,22 @@ object SkinImages {
         return runCatching { ImageIO.read(file) }.getOrNull()
     }
 
+    /**
+     * The cape's outward-facing panel: a 64x32 (or HD multiple) cape sheet stores
+     * it at (1,1), 10x16 pixels, with one-pixel padding around it.
+     */
+    fun capeFace(cape: BufferedImage): BufferedImage? {
+        if (cape.width <= 0 || cape.height <= 0 || cape.width % 64 != 0) return null
+        val scale = cape.width / 64
+        if (scale !in 1..4 || cape.height != 32 * scale) return null
+        val face = BufferedImage(10 * scale, 16 * scale, BufferedImage.TYPE_INT_ARGB)
+        face.createGraphics().apply {
+            drawImage(cape, 0, 0, 10 * scale, 16 * scale, scale, scale, 11 * scale, 17 * scale, null)
+            dispose()
+        }
+        return face
+    }
+
     fun toPngBytes(image: BufferedImage): ByteArray =
         ByteArrayOutputStream().use { output ->
             ImageIO.write(image, "png", output)

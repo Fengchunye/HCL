@@ -83,7 +83,7 @@ fun AccountsScreen(
                         OutlinedButton(onClick = { skinAccountId = activeAccount.id }) {
                             Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("皮肤管理")
+                            Text("皮肤与披风")
                         }
                     }
                     OutlinedButton(onClick = { showOfflineDialog = true }) {

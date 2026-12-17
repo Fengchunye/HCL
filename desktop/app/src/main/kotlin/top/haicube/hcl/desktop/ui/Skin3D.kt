@@ -19,6 +19,9 @@ import top.haicube.hcl.desktop.data.SkinVariant
  * cheap enough to update continuously.
  */
 object Skin3DRenderer {
+    /** The body's back is at z = -2; the cape hangs a little behind it. */
+    private const val CAPE_Z = 2.6f
+
     internal data class Vec3(val x: Float, val y: Float, val z: Float)
 
     private data class UvRect(
@@ -73,7 +76,11 @@ object Skin3DRenderer {
     )
 
     /** Builds the face list once for a skin; the result is reused while dragging. */
-    internal fun buildModel(skin: BufferedImage, variant: SkinVariant): Skin3DModel? {
+    internal fun buildModel(
+        skin: BufferedImage,
+        variant: SkinVariant,
+        cape: BufferedImage? = null,
+    ): Skin3DModel? {
         if (skin.width <= 0 || skin.height <= 0 || skin.width % 64 != 0) return null
         val textureScale = skin.width / 64f
         if (textureScale !in 1f..4f) return null
@@ -153,6 +160,22 @@ object Skin3DRenderer {
             )
         }
 
+        if (cape != null) {
+            val face = SkinImages.capeFace(cape)
+            if (face != null) {
+                // Corners are ordered so the 10x16 pane reads correctly from behind (the camera at -z).
+                faces += Skin3DFace(
+                    image = face,
+                    corners = arrayOf(
+                        Vec3(5f, -4f, -CAPE_Z),
+                        Vec3(-5f, -4f, -CAPE_Z),
+                        Vec3(-5f, 12f, -CAPE_Z),
+                        Vec3(5f, 12f, -CAPE_Z),
+                    ),
+                )
+            }
+        }
+
         return Skin3DModel(faces)
     }
 
@@ -212,8 +235,9 @@ object Skin3DRenderer {
         height: Int,
         yawDegrees: Float,
         pitchDegrees: Float,
+        cape: BufferedImage? = null,
     ): BufferedImage? {
-        val model = buildModel(skin, variant) ?: return null
+        val model = buildModel(skin, variant, cape) ?: return null
         return render(model, width, height, yawDegrees, pitchDegrees)
     }
 

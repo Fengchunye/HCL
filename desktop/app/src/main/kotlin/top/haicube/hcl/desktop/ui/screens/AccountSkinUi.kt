@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,8 @@ import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import net.millida.launcher.core.skins.MsCape
+import top.haicube.hcl.desktop.DesktopCapeState
 import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.DesktopAccount
 import top.haicube.hcl.desktop.data.DesktopAccountKind
@@ -72,12 +75,16 @@ import top.haicube.hcl.desktop.ui.Skin3DRenderer
 import top.haicube.hcl.desktop.ui.SkinImages
 
 private const val SKIN_INITIAL_YAW = -24f
+private const val SKIN_INITIAL_BACK_YAW = 204f
 private const val SKIN_INITIAL_PITCH = 4f
 
 private data class SkinPreviewKey(
     val accountId: String,
     val path: String,
     val modified: Long,
+    val capePath: String,
+    val capeModified: Long,
+    val capeRevision: Long,
     val variant: SkinVariant,
     val revision: Long,
 )
@@ -105,7 +112,7 @@ fun AccountSkinScreen(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "皮肤管理",
+                        text = "皮肤与披风",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -136,6 +143,12 @@ fun AccountSkinPanel(
     val skinFile = runCatching { controller.skinFileFor(account) }.getOrNull()
     val hasSkin = skinFile?.isFile == true
     val autoOfficialSkin = account.kind == DesktopAccountKind.MICROSOFT && account.autoSkin
+    val capeStates by controller.capeStates.collectAsState()
+    val capeState = capeStates[account.id] ?: DesktopCapeState()
+    val activeCape = capeState.activeCape
+    val activeCapeFile = activeCape?.let { cape ->
+        runCatching { controller.capeFileFor(account, cape.id) }.getOrNull()
+    }
     var confirmMicrosoftImport by remember { mutableStateOf(false) }
     val sourceLabel = when {
         account.kind == DesktopAccountKind.MICROSOFT && account.autoSkin && hasSkin ->
@@ -146,25 +159,39 @@ fun AccountSkinPanel(
     val modified = runCatching {
         skinFile?.takeIf { it.isFile }?.lastModified() ?: 0L
     }.getOrDefault(0L)
+    val capeModified = runCatching {
+        activeCapeFile?.takeIf { it.isFile }?.lastModified() ?: 0L
+    }.getOrDefault(0L)
+    LaunchedEffect(account.id, account.kind) {
+        if (account.kind == DesktopAccountKind.MICROSOFT) {
+            controller.refreshMicrosoftCapes(account.id)
+        }
+    }
     val modelState = produceState<Skin3DRenderer.Skin3DModel?>(
         initialValue = null,
         key1 = SkinPreviewKey(
             accountId = account.id,
             path = skinFile?.absolutePath.orEmpty(),
             modified = modified,
+            capePath = activeCapeFile?.absolutePath.orEmpty(),
+            capeModified = capeModified,
+            capeRevision = capeState.revision,
             variant = account.skinVariant,
             revision = skinRevision,
         ),
     ) {
         value = withContext(Dispatchers.Default) {
+            val cape = activeCapeFile
+                ?.takeIf { it.isFile }
+                ?.let { file -> runCatching { SkinImages.decodeSkin(file) }.getOrNull() }
             val custom = skinFile
                 ?.takeIf { it.isFile }
                 ?.let { file -> runCatching { SkinImages.decodeSkin(file) }.getOrNull() }
             val selected = custom?.let { image ->
-                runCatching { Skin3DRenderer.buildModel(image, account.skinVariant) }.getOrNull()
+                runCatching { Skin3DRenderer.buildModel(image, account.skinVariant, cape) }.getOrNull()
             }
             selected ?: SkinImages.defaultSkin(account.skinVariant)?.let { image ->
-                runCatching { Skin3DRenderer.buildModel(image, account.skinVariant) }.getOrNull()
+                runCatching { Skin3DRenderer.buildModel(image, account.skinVariant, cape) }.getOrNull()
             }
         }
     }
@@ -181,6 +208,7 @@ fun AccountSkinPanel(
                 Skin3DPreview(
                     model = modelState.value,
                     accountId = account.id,
+                    capeActive = activeCape != null,
                     modifier = Modifier
                         .width(300.dp)
                         .height(390.dp),
@@ -267,6 +295,10 @@ fun AccountSkinPanel(
             }
         }
     }
+    if (account.kind == DesktopAccountKind.MICROSOFT) {
+        Spacer(Modifier.height(16.dp))
+        OfficialCapePanel(controller, account, capeState)
+    }
     if (confirmMicrosoftImport) {
         ConfirmDialog(
             title = "同步到 Minecraft 账号",
@@ -280,6 +312,182 @@ fun AccountSkinPanel(
             },
             onDismiss = { confirmMicrosoftImport = false },
         )
+    }
+}
+
+@Composable
+private fun OfficialCapePanel(
+    controller: LauncherController,
+    account: DesktopAccount,
+    state: DesktopCapeState,
+) {
+    val updating = state.loading || state.busyCapeId != null
+    HclCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(20.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "披风",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.width(8.dp))
+                Badge("官方")
+                Spacer(Modifier.weight(1f))
+                if (updating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.padding(end = 8.dp).size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
+                TextButton(
+                    onClick = { controller.refreshMicrosoftCapes(account.id) },
+                    enabled = !updating,
+                ) {
+                    Text("刷新")
+                }
+            }
+            Text(
+                text = "来自 Microsoft 账号的官方披风。切换或卸下后会立即更新到账号，其他玩家也能看到。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            if (state.loading && state.capes.isEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("正在读取官方披风…", style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
+                state.error?.let { message ->
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (state.capes.isEmpty()) {
+                    Text(
+                        text = when {
+                            state.loaded && state.error == null -> "此账号还没有可用的官方披风。"
+                            !state.loaded && state.error == null -> "正在读取官方披风…"
+                            else -> "无法读取官方披风，请点击“刷新”重试。"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.capes.forEach { cape ->
+                            CapeRow(
+                                controller = controller,
+                                account = account,
+                                cape = cape,
+                                file = runCatching { controller.capeFileFor(account, cape.id) }.getOrNull(),
+                                enabled = !updating,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapeRow(
+    controller: LauncherController,
+    account: DesktopAccount,
+    cape: MsCape,
+    file: File?,
+    enabled: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CapeThumbnail(
+            file = file,
+            modifier = Modifier.width(48.dp).height(77.dp),
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = cape.alias.ifBlank { "官方披风" },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (cape.active) {
+                Spacer(Modifier.height(4.dp))
+                Badge("使用中")
+            }
+        }
+        if (cape.active) {
+            OutlinedButton(
+                onClick = { controller.selectMicrosoftCape(account.id, null) },
+                enabled = enabled,
+            ) {
+                Text("卸下")
+            }
+        } else {
+            Button(
+                onClick = { controller.selectMicrosoftCape(account.id, cape.id) },
+                enabled = enabled,
+            ) {
+                Text("使用")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapeThumbnail(file: File?, modifier: Modifier = Modifier) {
+    val modified = runCatching { file?.takeIf { it.isFile }?.lastModified() ?: 0L }.getOrDefault(0L)
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = file?.absolutePath.orEmpty(),
+        key2 = modified,
+    ) {
+        value = if (file?.isFile == true) {
+            withContext(Dispatchers.IO) {
+                SkinImages.decodeSkin(file)
+                    ?.let(SkinImages::capeFace)
+                    ?.toComposeImageBitmap()
+            }
+        } else {
+            null
+        }
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = bitmap
+        if (image != null) {
+            Image(
+                bitmap = image,
+                contentDescription = "披风缩略图",
+                modifier = Modifier.fillMaxSize(),
+                filterQuality = FilterQuality.None,
+            )
+        } else {
+            Text(
+                text = "—",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -326,10 +534,12 @@ private fun SkinModelChoice(
 private fun Skin3DPreview(
     model: Skin3DRenderer.Skin3DModel?,
     accountId: String,
+    capeActive: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var yaw by remember(accountId) { mutableFloatStateOf(SKIN_INITIAL_YAW) }
-    var pitch by remember(accountId) { mutableFloatStateOf(SKIN_INITIAL_PITCH) }
+    val initialYaw = if (capeActive) SKIN_INITIAL_BACK_YAW else SKIN_INITIAL_YAW
+    var yaw by remember(accountId, capeActive) { mutableFloatStateOf(initialYaw) }
+    var pitch by remember(accountId, capeActive) { mutableFloatStateOf(SKIN_INITIAL_PITCH) }
     var preview by remember(accountId) { mutableStateOf<ImageBitmap?>(null) }
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current
@@ -387,7 +597,7 @@ private fun Skin3DPreview(
             }
             Surface(
                 onClick = {
-                    yaw = SKIN_INITIAL_YAW
+                    yaw = initialYaw
                     pitch = SKIN_INITIAL_PITCH
                 },
                 shape = CircleShape,
