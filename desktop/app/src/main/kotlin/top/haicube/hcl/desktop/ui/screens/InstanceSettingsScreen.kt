@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,18 +19,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -50,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +68,7 @@ import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.DesktopInstance
 import top.haicube.hcl.desktop.data.DesktopInstanceContentItem
 import top.haicube.hcl.desktop.data.DesktopInstanceContentKind
+import top.haicube.hcl.desktop.data.DesktopSettings
 import top.haicube.hcl.desktop.data.GameWindowMode
 import top.haicube.hcl.desktop.data.effectiveIsolation
 import top.haicube.hcl.desktop.data.effectiveWindowMode
@@ -68,23 +76,30 @@ import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.ConfirmDialog
 import top.haicube.hcl.desktop.ui.HclCard
 
+private enum class InstanceSection(
+    val title: String,
+    val icon: ImageVector,
+    val contentKind: DesktopInstanceContentKind? = null,
+) {
+    OVERVIEW("概览", Icons.Filled.Home),
+    GAME_SETTINGS("游戏设置", Icons.Filled.Settings),
+    MODS("模组", Icons.Filled.Extension, DesktopInstanceContentKind.MOD),
+    RESOURCE_PACKS("资源包", Icons.Filled.Palette, DesktopInstanceContentKind.RESOURCEPACK),
+    SHADERS("光影包", Icons.Filled.Brush, DesktopInstanceContentKind.SHADER),
+    SAVES("存档", Icons.Filled.Folder, DesktopInstanceContentKind.SAVE),
+    ADVANCED("高级管理", Icons.Filled.DeleteForever),
+}
+
 @Composable
 fun InstanceSettingsScreen(
     controller: LauncherController,
     instance: DesktopInstance,
     onBack: () -> Unit,
 ) {
-    var kind by remember(instance.id) { mutableStateOf(DesktopInstanceContentKind.MOD) }
-    var items by remember { mutableStateOf<List<DesktopInstanceContentItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
-    var pendingDelete by remember { mutableStateOf<DesktopInstanceContentItem?>(null) }
+    var section by remember(instance.id) { mutableStateOf(InstanceSection.OVERVIEW) }
     val contentRevision by controller.contentRevision.collectAsState()
     val settings by controller.settings.collectAsState()
-    LaunchedEffect(instance.id, kind, contentRevision) {
-        loading = true
-        items = controller.listInstanceContent(instance.id, kind)
-        loading = false
-    }
+
     Column(Modifier.fillMaxSize()) {
         InstanceSettingsHeader(
             instance = instance,
@@ -92,6 +107,151 @@ fun InstanceSettingsScreen(
             onOpenFolder = { controller.openInstanceFolder(instance.id) },
         )
         Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            InstanceNavigation(
+                section = section,
+                onSelect = { section = it },
+            )
+            Spacer(Modifier.width(16.dp))
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                when (section) {
+                    InstanceSection.OVERVIEW -> InstanceOverviewPage(controller, instance)
+                    InstanceSection.GAME_SETTINGS -> InstanceGameSettingsPage(controller, instance, settings)
+                    InstanceSection.MODS,
+                    InstanceSection.RESOURCE_PACKS,
+                    InstanceSection.SHADERS,
+                    InstanceSection.SAVES -> {
+                        val kind = section.contentKind ?: DesktopInstanceContentKind.MOD
+                        InstanceContentPage(
+                            controller = controller,
+                            instance = instance,
+                            kind = kind,
+                            contentRevision = contentRevision,
+                        )
+                    }
+                    InstanceSection.ADVANCED -> InstanceAdvancedPage(controller, instance)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstanceNavigation(
+    section: InstanceSection,
+    onSelect: (InstanceSection) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(178.dp)
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        InstanceNavigationItem(InstanceSection.OVERVIEW, section, onSelect)
+        InstanceNavigationItem(InstanceSection.GAME_SETTINGS, section, onSelect)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "游戏资源",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+        InstanceNavigationItem(InstanceSection.MODS, section, onSelect)
+        InstanceNavigationItem(InstanceSection.RESOURCE_PACKS, section, onSelect)
+        InstanceNavigationItem(InstanceSection.SHADERS, section, onSelect)
+        InstanceNavigationItem(InstanceSection.SAVES, section, onSelect)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "管理",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+        InstanceNavigationItem(InstanceSection.ADVANCED, section, onSelect)
+    }
+}
+
+@Composable
+private fun InstanceNavigationItem(
+    item: InstanceSection,
+    selected: InstanceSection,
+    onSelect: (InstanceSection) -> Unit,
+) {
+    val isSelected = item == selected
+    Surface(
+        onClick = { onSelect(item) },
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        contentColor = if (isSelected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = item.icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = item.title,
+                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InstanceSettingsHeader(
+    instance: DesktopInstance,
+    onBack: () -> Unit,
+    onOpenFolder: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回首页")
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "实例设置",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = instance.name,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        OutlinedButton(onClick = onOpenFolder) {
+            Icon(Icons.Filled.FolderOpen, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("打开文件夹")
+        }
+    }
+}
+
+@Composable
+private fun InstanceOverviewPage(
+    controller: LauncherController,
+    instance: DesktopInstance,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
         HclCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -109,19 +269,27 @@ fun InstanceSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Badge(
-                        text = if (instance.gameInstalled) "游戏核心已就绪" else "游戏核心未完成",
-                        color = if (instance.gameInstalled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        },
-                        container = if (instance.gameInstalled) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer
-                        },
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Badge(
+                            text = if (instance.gameInstalled) "游戏核心已就绪" else "游戏核心未完成",
+                            color = if (instance.gameInstalled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                            container = if (instance.gameInstalled) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.errorContainer
+                            },
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "已启动 ${instance.launchCount} 次",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Spacer(Modifier.width(16.dp))
                 Button(
@@ -138,9 +306,44 @@ fun InstanceSettingsScreen(
         }
         Spacer(Modifier.height(12.dp))
         HclCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth()) {
+            Column {
                 Text(
-                    text = "版本设置",
+                    text = "快捷方式",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { controller.openInstanceFolder(instance.id) }) {
+                        Icon(Icons.Filled.FolderOpen, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("实例文件夹")
+                    }
+                    OutlinedButton(onClick = { controller.openInstanceSavesFolder(instance.id) }) {
+                        Icon(Icons.Filled.Folder, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("存档文件夹")
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun InstanceGameSettingsPage(
+    controller: LauncherController,
+    instance: DesktopInstance,
+    settings: DesktopSettings,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        HclCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    text = "游戏设置",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                 )
@@ -173,112 +376,364 @@ fun InstanceSettingsScreen(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            DesktopInstanceContentKind.entries.forEach { option ->
-                ContentKindChip(
-                    label = option.label,
-                    selected = option == kind,
-                    onClick = { kind = option },
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "${kind.label} · ${items.size} 项",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = kindHint(kind),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (kind.canImport) {
-                TextButton(
-                    onClick = {
-                        val source = chooseInstanceContentFile(
-                            kind,
-                            controller.contentDownloadDirectory(),
-                        )
-                        if (source != null) {
-                            controller.importInstanceContent(instance.id, kind, source)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun InstanceContentPage(
+    controller: LauncherController,
+    instance: DesktopInstance,
+    kind: DesktopInstanceContentKind,
+    contentRevision: Long,
+) {
+    var contentItems by remember(instance.id, kind) { mutableStateOf<List<DesktopInstanceContentItem>>(emptyList()) }
+    var loading by remember(instance.id, kind) { mutableStateOf(true) }
+    var selectionMode by remember(instance.id, kind) { mutableStateOf(false) }
+    var selected by remember(instance.id, kind) { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingSingleDelete by remember(instance.id, kind) { mutableStateOf<DesktopInstanceContentItem?>(null) }
+    var pendingBatchDelete by remember(instance.id, kind) { mutableStateOf(false) }
+
+    LaunchedEffect(instance.id, kind, contentRevision) {
+        loading = true
+        val loaded = controller.listInstanceContent(instance.id, kind)
+        contentItems = loaded
+        selected = selected.intersect(loaded.mapTo(HashSet()) { it.name })
+        loading = false
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "${kind.label} · ${contentItems.size} 项",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = kindHint(kind),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!selectionMode) {
+                    TextButton(
+                        onClick = {
+                            selectionMode = true
+                            selected = emptySet()
+                        },
+                        enabled = contentItems.isNotEmpty(),
+                    ) {
+                        Text("多选")
+                    }
+                    if (kind.canImport) {
+                        TextButton(
+                            onClick = {
+                                val source = chooseInstanceContentFile(
+                                    kind,
+                                    controller.contentDownloadDirectory(),
+                                )
+                                if (source != null) {
+                                    controller.importInstanceContent(instance.id, kind, source)
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("添加")
                         }
-                    },
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("添加")
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        when {
-            loading -> Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
+        if (!selectionMode && kind.canToggle && contentItems.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    TextButton(
+                        onClick = {
+                            controller.setInstanceContentEnabledBatch(
+                                instance.id,
+                                kind,
+                                contentItems.mapTo(HashSet()) { it.name },
+                                true,
+                            )
+                        },
+                    ) {
+                        Text("全部启用")
+                    }
+                    TextButton(
+                        onClick = {
+                            controller.setInstanceContentEnabledBatch(
+                                instance.id,
+                                kind,
+                                contentItems.mapTo(HashSet()) { it.name },
+                                false,
+                            )
+                        },
+                    ) {
+                        Text("全部禁用")
+                    }
+                }
+            }
+        }
+        if (selectionMode) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
-                        "正在读取${kind.label}…",
+                        text = "已选 ${selected.size} 项",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                    TextButton(onClick = { selected = contentItems.mapTo(HashSet()) { it.name } }) {
+                        Text("全选")
+                    }
+                    TextButton(onClick = { selected = emptySet() }) {
+                        Text("清空")
+                    }
+                    if (kind.canToggle) {
+                        TextButton(
+                            onClick = {
+                                controller.setInstanceContentEnabledBatch(
+                                    instance.id,
+                                    kind,
+                                    selected,
+                                    true,
+                                )
+                                selectionMode = false
+                                selected = emptySet()
+                            },
+                            enabled = selected.isNotEmpty(),
+                        ) {
+                            Text("启用")
+                        }
+                        TextButton(
+                            onClick = {
+                                controller.setInstanceContentEnabledBatch(
+                                    instance.id,
+                                    kind,
+                                    selected,
+                                    false,
+                                )
+                                selectionMode = false
+                                selected = emptySet()
+                            },
+                            enabled = selected.isNotEmpty(),
+                        ) {
+                            Text("禁用")
+                        }
+                    }
+                    TextButton(
+                        onClick = { pendingBatchDelete = true },
+                        enabled = selected.isNotEmpty(),
+                    ) {
+                        Text("删除所选")
+                    }
+                    TextButton(
+                        onClick = {
+                            selectionMode = false
+                            selected = emptySet()
+                        },
+                    ) {
+                        Text("结束多选")
+                    }
+                }
+            }
+        }
+        when {
+            loading -> item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "正在读取${kind.label}…",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            contentItems.isEmpty() -> item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = emptyContentHint(kind),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            items.isEmpty() -> Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = emptyContentHint(kind),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            else -> items(contentItems, key = { it.name }) { item ->
+                InstanceContentRow(
+                    item = item,
+                    kind = kind,
+                    selectionMode = selectionMode,
+                    selected = item.name in selected,
+                    onSelect = {
+                        selected = if (item.name in selected) {
+                            selected - item.name
+                        } else {
+                            selected + item.name
+                        }
+                    },
+                    onToggle = { enabled ->
+                        controller.setInstanceContentEnabled(
+                            instance.id,
+                            kind,
+                            item.name,
+                            enabled,
+                        )
+                    },
+                    onDelete = { pendingSingleDelete = item },
                 )
-            }
-            else -> LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
-            ) {
-                items(items, key = { it.name }) { item ->
-                    InstanceContentRow(
-                        item = item,
-                        kind = kind,
-                        onToggle = { enabled ->
-                            controller.setInstanceContentEnabled(
-                                instance.id,
-                                kind,
-                                item.name,
-                                enabled,
-                            )
-                        },
-                        onDelete = { pendingDelete = item },
-                    )
-                }
             }
         }
     }
-    pendingDelete?.let { item ->
+
+    pendingSingleDelete?.let { item ->
         ConfirmDialog(
             title = "删除${kind.label}",
-            message = "确定删除“${item.displayName}”吗？",
+            message = "确定删除“${item.displayName}”吗？此操作无法恢复。",
             confirmLabel = "删除",
             onConfirm = {
                 controller.deleteInstanceContent(instance.id, kind, item.name)
-                pendingDelete = null
+                pendingSingleDelete = null
             },
-            onDismiss = { pendingDelete = null },
+            onDismiss = { pendingSingleDelete = null },
+        )
+    }
+    if (pendingBatchDelete) {
+        ConfirmDialog(
+            title = "删除所选${kind.label}",
+            message = "确定删除已选的 ${selected.size} 项${kind.label}吗？此操作无法恢复。",
+            confirmLabel = "删除",
+            onConfirm = {
+                val names = selected.toList()
+                pendingBatchDelete = false
+                selectionMode = false
+                selected = emptySet()
+                controller.deleteInstanceContentBatch(instance.id, kind, names.toSet())
+            },
+            onDismiss = { pendingBatchDelete = false },
+        )
+    }
+}
+
+@Composable
+private fun InstanceAdvancedPage(
+    controller: LauncherController,
+    instance: DesktopInstance,
+) {
+    var confirmRemove by remember { mutableStateOf(false) }
+    var confirmDeleteFolder by remember { mutableStateOf(false) }
+    val deleteTargets = controller.instanceFolderDeleteTargets(instance.id)
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        HclCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    text = "从列表中删除",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "只移除 HCL 的实例记录，不删除 Minecraft 版本文件夹、模组、存档或配置。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = { confirmRemove = true }) {
+                    Text("从列表中删除")
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        HclCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Text(
+                    text = "删除实例文件夹",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "删除该实例的隔离游戏数据目录和版本核心文件夹，然后从列表移除。共享的游戏数据目录不会被删除；如果其他实例共用同一版本文件夹，也会一并受影响。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (deleteTargets.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        deleteTargets.forEach { target ->
+                            Text(
+                                text = target.absolutePath,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { confirmDeleteFolder = true },
+                    enabled = deleteTargets.isNotEmpty(),
+                ) {
+                    Icon(Icons.Filled.DeleteForever, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("删除实例文件夹")
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (confirmRemove) {
+        ConfirmDialog(
+            title = "警告：从列表中删除",
+            message = "确定从 HCL 实例列表删除“${instance.name}”吗？游戏文件会被保留。",
+            confirmLabel = "删除",
+            onConfirm = {
+                confirmRemove = false
+                controller.deleteInstance(instance.id)
+            },
+            onDismiss = { confirmRemove = false },
+        )
+    }
+    if (confirmDeleteFolder) {
+        ConfirmDialog(
+            title = "警告：删除实例文件夹",
+            message = "以下文件夹及其中的全部内容将被永久删除，无法恢复：\n" +
+                deleteTargets.joinToString("\n") { it.absolutePath } +
+                "\n\n共享游戏数据目录不会删除。",
+            confirmLabel = "永久删除",
+            onConfirm = {
+                confirmDeleteFolder = false
+                controller.deleteInstanceFolderAndRecord(instance.id)
+            },
+            onDismiss = { confirmDeleteFolder = false },
         )
     }
 }
@@ -334,89 +789,32 @@ private fun SettingDropdownRow(
 }
 
 @Composable
-private fun InstanceSettingsHeader(
-    instance: DesktopInstance,
-    onBack: () -> Unit,
-    onOpenFolder: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回首页")
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = "实例设置",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = instance.name,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        OutlinedButton(onClick = onOpenFolder) {
-            Icon(Icons.Filled.FolderOpen, contentDescription = null)
-            Spacer(Modifier.width(6.dp))
-            Text("打开文件夹")
-        }
-    }
-}
-
-@Composable
-private fun ContentKindChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(999.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        border = if (selected) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        },
-    ) {
-        Text(
-            text = label,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
-        )
-    }
-}
-
-@Composable
 private fun InstanceContentRow(
     item: DesktopInstanceContentItem,
     kind: DesktopInstanceContentKind,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
     HclCard(
         modifier = Modifier.fillMaxWidth(),
+        onClick = if (selectionMode) onSelect else null,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selectionMode) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    modifier = Modifier.size(30.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+            }
             Icon(
                 imageVector = contentIcon(kind),
                 contentDescription = null,
@@ -449,19 +847,21 @@ private fun InstanceContentRow(
                     }
                 }
             }
-            if (kind.canToggle) {
-                Spacer(Modifier.width(8.dp))
-                Switch(checked = item.enabled, onCheckedChange = onToggle)
-            }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier.size(38.dp),
-            ) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = "删除${item.displayName}",
-                    modifier = Modifier.size(20.dp),
-                )
+            if (!selectionMode) {
+                if (kind.canToggle) {
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = item.enabled, onCheckedChange = onToggle)
+                }
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "删除${item.displayName}",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }

@@ -44,6 +44,7 @@ data class DesktopInstance(
     val loader: String = "Vanilla",
     val loaderVersion: String = "",
     val createdAt: Long = System.currentTimeMillis(),
+    val launchCount: Int = 0,
     val gameInstalled: Boolean = false,
     /** Installation root (usually `.minecraft`) for an imported or HCL-created instance. */
     val gameDir: String = "",
@@ -82,6 +83,8 @@ data class DesktopSettings(
     val autoDownloadUpdates: Boolean = false,
     /** Last launcher version code that completed startup; used for update-success prompt. */
     val lastLaunchedVersionCode: Int = 0,
+    /** Servers the player added to the status page. */
+    val customServers: List<DesktopCustomServer> = emptyList(),
     /** Folder containing Minecraft version profiles used by "import all instances". */
     val instanceFolderPath: String = defaultInstanceFolderPath(),
     /** Default for versions that do not override the isolation setting. */
@@ -89,6 +92,16 @@ data class DesktopSettings(
     /** Default launch state for versions that do not override the window mode. */
     val gameWindowMode: GameWindowMode = GameWindowMode.DEFAULT,
 )
+
+@Serializable
+data class DesktopCustomServer(
+    val id: String,
+    val address: String,
+    val name: String = "",
+    val note: String = "",
+) {
+    val displayName: String get() = name.ifBlank { address }
+}
 
 fun DesktopInstance.effectiveIsolation(settings: DesktopSettings): Boolean =
     isolated ?: settings.versionIsolationDefault

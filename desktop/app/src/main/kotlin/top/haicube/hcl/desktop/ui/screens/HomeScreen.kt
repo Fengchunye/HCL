@@ -25,7 +25,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -64,7 +63,6 @@ import top.haicube.hcl.desktop.game.MinecraftInstallation
 import top.haicube.hcl.desktop.game.MinecraftInstallationScanner
 import top.haicube.hcl.desktop.ui.AccountAvatar
 import top.haicube.hcl.desktop.ui.Badge
-import top.haicube.hcl.desktop.ui.ConfirmDialog
 import top.haicube.hcl.desktop.ui.HclCard
 import top.haicube.hcl.desktop.ui.NewInstanceDialog
 import top.haicube.hcl.desktop.ui.PageHeader
@@ -81,7 +79,6 @@ fun HomeScreen(
     val skinRevision by controller.skinRevision.collectAsState()
     val activeAccount = accounts.firstOrNull { it.id == settings.activeAccountId }
     var showNewInstance by remember { mutableStateOf(false) }
-    var deleteTarget by remember { mutableStateOf<DesktopInstance?>(null) }
     var importInstallation by remember { mutableStateOf<MinecraftInstallation?>(null) }
     var settingsInstanceId by remember { mutableStateOf<String?>(null) }
     val selectedInstance = instances.firstOrNull { it.id == settings.selectedInstanceId }
@@ -220,7 +217,6 @@ fun HomeScreen(
                                 controller.selectInstance(instance.id)
                                 settingsInstanceId = instance.id
                             },
-                            onDelete = { deleteTarget = instance },
                         )
                     }
                 }
@@ -248,18 +244,6 @@ fun HomeScreen(
         NewInstanceDialog(
             controller = controller,
             onDismiss = { showNewInstance = false },
-        )
-    }
-    deleteTarget?.let { target ->
-        ConfirmDialog(
-            title = "删除实例",
-            message = "从 HCL 移除“${target.name}”？只会移除实例记录，不会删除 Minecraft 版本文件夹、模组、存档或配置。",
-            confirmLabel = "删除",
-            onConfirm = {
-                controller.deleteInstance(target.id)
-                deleteTarget = null
-            },
-            onDismiss = { deleteTarget = null },
         )
     }
     importInstallation?.let { installation ->
@@ -336,7 +320,6 @@ private fun InstanceCapsuleRow(
     selected: Boolean,
     onSelect: () -> Unit,
     onOpenSettings: () -> Unit,
-    onDelete: () -> Unit,
 ) {
     Surface(
         onClick = onSelect,
@@ -393,11 +376,6 @@ private fun InstanceCapsuleRow(
                 onClick = onOpenSettings,
                 icon = Icons.Filled.Settings,
                 description = "实例设置",
-            )
-            CompactIconButton(
-                onClick = onDelete,
-                icon = Icons.Filled.Delete,
-                description = "删除实例",
             )
         }
     }

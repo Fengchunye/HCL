@@ -41,8 +41,10 @@ import net.millida.launcher.core.mojang.HostProfile
 import net.millida.launcher.core.mojang.VersionManifest
 import net.millida.launcher.core.mojang.VersionResolver
 import net.millida.launcher.core.skins.TexturePng
+import net.millida.launcher.core.servers.ServerPing
 import top.haicube.hcl.desktop.data.DesktopAccount
 import top.haicube.hcl.desktop.data.DesktopAccountKind
+import top.haicube.hcl.desktop.data.DesktopCustomServer
 import top.haicube.hcl.desktop.data.DesktopInstance
 import top.haicube.hcl.desktop.data.DesktopInstanceContentItem
 import top.haicube.hcl.desktop.data.DesktopInstanceContentKind
@@ -299,6 +301,82 @@ class LauncherController(
         }
     }
 
+    fun setInstanceContentEnabledBatch(
+        instanceId: String,
+        kind: DesktopInstanceContentKind,
+        names: Set<String>,
+        enabled: Boolean,
+    ) {
+        if (names.isEmpty()) return
+        if (!kind.canToggle) {
+            notify("${kind.label}不支持启用或禁用")
+            return
+        }
+        scope.launch {
+            val instance = instances.value.firstOrNull { it.id == instanceId } ?: run {
+                notify("实例不存在")
+                return@launch
+            }
+            val directory = store.ensureGameDataDir(instance, settings.value)
+            val result = withContext(Dispatchers.IO) {
+                var changed = 0
+                var failed = 0
+                names.forEach { name ->
+                    if (runCatching {
+                            DesktopInstanceContentManager.setEnabled(directory, kind, name, enabled)
+                        }.isSuccess
+                    ) {
+                        changed += 1
+                    } else {
+                        failed += 1
+                    }
+                }
+                changed to failed
+            }
+            if (result.first > 0) contentRevision.value += 1
+            val action = if (enabled) "启用" else "禁用"
+            notify(
+                "已${action} ${result.first} 项" +
+                    if (result.second > 0) "，${result.second} 项失败" else "",
+            )
+        }
+    }
+
+    fun deleteInstanceContentBatch(
+        instanceId: String,
+        kind: DesktopInstanceContentKind,
+        names: Set<String>,
+    ) {
+        if (names.isEmpty()) return
+        scope.launch {
+            val instance = instances.value.firstOrNull { it.id == instanceId } ?: run {
+                notify("实例不存在")
+                return@launch
+            }
+            val directory = store.ensureGameDataDir(instance, settings.value)
+            val result = withContext(Dispatchers.IO) {
+                var deleted = 0
+                var failed = 0
+                names.forEach { name ->
+                    if (runCatching {
+                            DesktopInstanceContentManager.delete(directory, kind, name)
+                        }.isSuccess
+                    ) {
+                        deleted += 1
+                    } else {
+                        failed += 1
+                    }
+                }
+                deleted to failed
+            }
+            if (result.first > 0) contentRevision.value += 1
+            notify(
+                "已删除 ${result.first} 项" +
+                    if (result.second > 0) "，${result.second} 项失败" else "",
+            )
+        }
+    }
+
     fun openInstanceFolder(instanceId: String) {
         val instance = instances.value.firstOrNull { it.id == instanceId } ?: return
         runCatching {
@@ -306,6 +384,19 @@ class LauncherController(
             Desktop.getDesktop().open(directory)
         }.onFailure {
             notify("无法打开实例文件夹：${it.message ?: "未知错误"}")
+        }
+    }
+
+    fun openInstanceSavesFolder(instanceId: String) {
+        val instance = instances.value.firstOrNull { it.id == instanceId } ?: return
+        runCatching {
+            val directory = File(
+                store.ensureGameDataDir(instance, settings.value),
+                "saves",
+            ).also { it.mkdirs() }
+            Desktop.getDesktop().open(directory)
+        }.onFailure {
+            notify("无法打开存档文件夹：${it.message ?: "未知错误"}")
         }
     }
 
@@ -590,6 +681,48 @@ class LauncherController(
 
     fun dismissUpdateSuccess() {
         updateSuccessVisible.value = false
+    }
+
+    fun addCustomServer(address: String, displayName: String, note: String): Boolean {
+        val cleanedAddress = address.trim()
+        if (
+            cleanedAddress.isBlank() ||
+            cleanedAddress.any { it.isWhitespace() } ||
+            "://" in cleanedAddress
+        ) {
+            notify("请输入 host 或 host:port 形式的服务器地址")
+            return false
+        }
+        val host = runCatching { ServerPing.splitHostPort(cleanedAddress).first }
+            .getOrNull()
+            .orEmpty()
+        if (host.isBlank()) {
+            notify("服务器地址无效")
+            return false
+        }
+        if (settings.value.customServers.any {
+                it.address.equals(cleanedAddress, ignoreCase = true)
+            }
+        ) {
+            notify("这个服务器地址已经添加过了")
+            return false
+        }
+        val entry = DesktopCustomServer(
+            id = UUID.randomUUID().toString(),
+            address = cleanedAddress,
+            name = displayName.trim(),
+            note = note.trim(),
+        )
+        updateSettings { it.copy(customServers = it.customServers + entry) }
+        return true
+    }
+
+    fun deleteCustomServer(id: String) {
+        updateSettings { current ->
+            current.copy(
+                customServers = current.customServers.filterNot { it.id == id },
+            )
+        }
     }
 
     private fun startUpdateScheduler() {
@@ -1224,17 +1357,76 @@ class LauncherController(
     }
 
     fun deleteInstance(id: String) {
-        val target = instances.value.firstOrNull { it.id == id } ?: return
+        val target = removeInstanceRecord(id) ?: return
+        notify("已从列表移除实例：${target.name}")
+    }
+
+    fun instanceFolderDeleteTargets(instanceId: String): List<File> {
+        val instance = instances.value.firstOrNull { it.id == instanceId } ?: return emptyList()
+        return instanceDeletionTargets(instance)
+    }
+
+    /**
+     * Deletes the instance's isolated game data and version profile folder, then
+     * removes the HCL record. Shared, non-isolated game data is never deleted.
+     */
+    fun deleteInstanceFolderAndRecord(instanceId: String) {
+        val target = instances.value.firstOrNull { it.id == instanceId } ?: return
+        val targets = instanceDeletionTargets(target)
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    targets.forEach { directory ->
+                        if (directory.exists() && !directory.deleteRecursively()) {
+                            throw IOException("无法删除文件夹：${directory.absolutePath}")
+                        }
+                    }
+                }
+                removeInstanceRecord(instanceId)
+                notify("已删除实例文件夹：${target.name}")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                notify("删除实例文件夹失败：${error.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    private fun removeInstanceRecord(id: String): DesktopInstance? {
+        val target = instances.value.firstOrNull { it.id == id } ?: return null
         val next = instances.value.filterNot { it.id == id }
         instances.value = next
         store.saveInstances(next)
         if (settings.value.selectedInstanceId == id) {
             updateSettings { it.copy(selectedInstanceId = next.firstOrNull()?.id.orEmpty()) }
         }
-        if (target.gameDir.isBlank()) {
-            runCatching { File(store.instanceRoot, target.id).deleteRecursively() }
+        return target
+    }
+
+    private fun instanceDeletionTargets(instance: DesktopInstance): List<File> {
+        if (instance.gameDir.isBlank()) {
+            return listOf(File(store.instanceRoot, instance.id))
         }
-        notify("已删除实例：${target.name}")
+        val targets = LinkedHashSet<File>()
+        val dataFolder = instance.dataFolder.takeIf { it.isNotBlank() }
+        if (dataFolder != null) {
+            versionFolderInsideMinecraft(instance, dataFolder)?.let { targets += it }
+        }
+        val versionId = instance.launchVersionId.takeIf { it.isNotBlank() }
+        if (versionId != null) {
+            versionFolderInsideMinecraft(instance, versionId)?.let { targets += it }
+        }
+        return targets.toList()
+    }
+
+    private fun versionFolderInsideMinecraft(instance: DesktopInstance, folderName: String): File? {
+        if (instance.gameDir.isBlank() || folderName.isBlank()) return null
+        val versions = File(instance.gameDir, "versions")
+        val root = runCatching { versions.canonicalFile }.getOrNull() ?: return null
+        val target = runCatching { File(versions, folderName).canonicalFile }.getOrNull() ?: return null
+        val prefix = root.path + File.separator
+        if (!target.path.startsWith(prefix, ignoreCase = true)) return null
+        return target
     }
 
     fun launchInstance(id: String) {
@@ -1299,6 +1491,7 @@ class LauncherController(
         val updated = instances.value.map {
             if (it.id != id) return@map it
             val installed = it.copy(
+                launchCount = it.launchCount + 1,
                 gameInstalled = true,
                 launchVersionId = it.launchVersionId.ifBlank { versionId },
             )
