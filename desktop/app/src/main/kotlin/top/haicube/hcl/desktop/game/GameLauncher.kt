@@ -35,6 +35,7 @@ import top.haicube.hcl.desktop.data.IP_PREFERENCE_IPV6
 import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
+import top.haicube.hcl.desktop.data.effectiveJavaPath
 import top.haicube.hcl.desktop.data.effectiveWindowMode
 import top.haicube.hcl.desktop.DesktopBuildInfo
 
@@ -76,15 +77,16 @@ class GameLauncher(
         val layout = GameLayout(instanceDir).also { it.ensure() }
         val downloader = Downloader(source = DownloadSource.fromId(settings.downloadSource))
         val resolver = VersionResolver(layout, downloader, HostProfile.WINDOWS_X64)
-        val gameInstaller = GameInstaller(layout, downloader, resolver)
-        var selectedJava: JavaRuntime? = null
+            val gameInstaller = GameInstaller(layout, downloader, resolver)
+            var selectedJava: JavaRuntime? = null
+            val selectedJavaPath = instance.effectiveJavaPath(settings)
 
-        suspend fun javaFor(requirement: JavaRequirement): JavaRuntime {
-            val current = selectedJava
-            if (current != null && requirement.accepts(current.major)) return current
-            val found = javaManager.ensure(requirement, settings.javaPath) { status ->
-                onProgress(status, null)
-            }
+            suspend fun javaFor(requirement: JavaRequirement): JavaRuntime {
+                val current = selectedJava
+                if (current != null && requirement.accepts(current.major)) return current
+                val found = javaManager.ensure(requirement, selectedJavaPath) { status ->
+                    onProgress(status, null)
+                }
             selectedJava = found
             return found
         }

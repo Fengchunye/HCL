@@ -24,6 +24,7 @@ import java.awt.event.WindowEvent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
+import top.haicube.hcl.desktop.data.CLOSE_ACTION_TRAY
 import top.haicube.hcl.desktop.data.DesktopStore
 import top.haicube.hcl.desktop.ui.HclDesktopApp
 import top.haicube.hcl.desktop.ui.HclDesktopTheme
@@ -52,11 +53,30 @@ fun main() = application {
             store.saveWindowPosition(position.x.value, position.y.value)
         }
     }
-    val closeWindow: () -> Unit = {
+    val exitLauncher: () -> Unit = {
         saveWindowPosition()
+        trayHolder.tray?.dispose()
+        exitApplication()
+    }
+    val showLauncher: () -> Unit = {
+        windowState.isMinimized = false
+        windowVisible = true
+    }
+    val hideLauncher: () -> Unit = {
         if (trayHolder.tray?.isInstalled == true) {
             windowVisible = false
         } else {
+            windowState.isMinimized = true
+        }
+    }
+    val closeWindow: () -> Unit = {
+        saveWindowPosition()
+        val action = runCatching { store.loadSettings().closeWindowAction }
+            .getOrDefault(CLOSE_ACTION_TRAY)
+        if (action == CLOSE_ACTION_TRAY && trayHolder.tray?.isInstalled == true) {
+            windowVisible = false
+        } else {
+            trayHolder.tray?.dispose()
             exitApplication()
         }
     }
@@ -154,6 +174,9 @@ fun main() = application {
                 controller = controller,
                 windowState = windowState,
                 onClose = closeWindow,
+                onHideLauncher = hideLauncher,
+                onShowLauncher = showLauncher,
+                onExitLauncher = exitLauncher,
             )
         }
     }

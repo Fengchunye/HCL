@@ -67,6 +67,9 @@ import java.net.URI
 import top.haicube.hcl.desktop.DesktopOperationState
 import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.DesktopAccount
+import top.haicube.hcl.desktop.data.LAUNCHER_VISIBILITY_EXIT
+import top.haicube.hcl.desktop.data.LAUNCHER_VISIBILITY_HIDE
+import top.haicube.hcl.desktop.data.LAUNCHER_VISIBILITY_MINIMIZE
 import top.haicube.hcl.desktop.ui.screens.AccountsScreen
 import top.haicube.hcl.desktop.ui.screens.DownloadsScreen
 import top.haicube.hcl.desktop.ui.screens.HomeScreen
@@ -87,6 +90,9 @@ fun FrameWindowScope.HclDesktopApp(
     controller: LauncherController,
     windowState: WindowState,
     onClose: () -> Unit,
+    onHideLauncher: () -> Unit,
+    onShowLauncher: () -> Unit,
+    onExitLauncher: () -> Unit,
 ) {
     var page by remember { mutableStateOf(DesktopPage.HOME) }
     val settings by controller.settings.collectAsState()
@@ -99,8 +105,42 @@ fun FrameWindowScope.HclDesktopApp(
     val modpackProgress by controller.modpackProgress.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val activeAccount = accounts.firstOrNull { it.id == settings.activeAccountId }
+    var appliedLauncherVisibility by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(controller) {
         controller.events.collect { message -> snackbarHostState.showSnackbar(message) }
+    }
+    LaunchedEffect(controller) {
+        controller.gameLaunched.collect {
+            val behavior = controller.settings.value.launcherVisibility
+            appliedLauncherVisibility = behavior
+            when (behavior) {
+                LAUNCHER_VISIBILITY_MINIMIZE -> windowState.isMinimized = true
+                LAUNCHER_VISIBILITY_HIDE -> onHideLauncher()
+                LAUNCHER_VISIBILITY_EXIT -> onExitLauncher()
+            }
+        }
+    }
+    LaunchedEffect(controller) {
+        controller.gameExited.collect {
+            when (appliedLauncherVisibility) {
+                LAUNCHER_VISIBILITY_MINIMIZE -> {
+                    windowState.isMinimized = false
+                    runCatching {
+                        window.toFront()
+                        window.requestFocus()
+                    }
+                }
+                LAUNCHER_VISIBILITY_HIDE -> {
+                    windowState.isMinimized = false
+                    onShowLauncher()
+                    runCatching {
+                        window.toFront()
+                        window.requestFocus()
+                    }
+                }
+            }
+            appliedLauncherVisibility = null
+        }
     }
     var dragOver by remember { mutableStateOf(false) }
     val modpackDropTarget = remember(controller) {

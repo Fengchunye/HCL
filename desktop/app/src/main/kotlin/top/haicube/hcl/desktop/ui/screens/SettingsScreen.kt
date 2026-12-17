@@ -1,6 +1,7 @@
 package top.haicube.hcl.desktop.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Coffee
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
@@ -25,11 +27,11 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -43,11 +45,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.File
 import javax.swing.JFileChooser
@@ -56,6 +58,8 @@ import kotlin.math.roundToInt
 import top.haicube.hcl.desktop.DesktopBuildInfo
 import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.GameWindowMode
+import top.haicube.hcl.desktop.data.CLOSE_ACTION_EXIT
+import top.haicube.hcl.desktop.data.CLOSE_ACTION_TRAY
 import top.haicube.hcl.desktop.data.IP_PREFERENCE_IPV4
 import top.haicube.hcl.desktop.data.IP_PREFERENCE_IPV6
 import top.haicube.hcl.desktop.data.IP_PREFERENCE_SYSTEM
@@ -63,6 +67,10 @@ import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
+import top.haicube.hcl.desktop.data.LAUNCHER_VISIBILITY_EXIT
+import top.haicube.hcl.desktop.data.LAUNCHER_VISIBILITY_HIDE
+import top.haicube.hcl.desktop.data.LAUNCHER_VISIBILITY_KEEP
+import top.haicube.hcl.desktop.data.LAUNCHER_VISIBILITY_MINIMIZE
 import top.haicube.hcl.desktop.data.PROCESS_PRIORITY_ABOVE_NORMAL
 import top.haicube.hcl.desktop.data.PROCESS_PRIORITY_BELOW_NORMAL
 import top.haicube.hcl.desktop.data.PROCESS_PRIORITY_HIGH
@@ -73,11 +81,10 @@ import top.haicube.hcl.desktop.game.MinecraftInstallationScanner
 import top.haicube.hcl.desktop.ui.HCL_ACCENTS
 import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.ChoiceChip
+import top.haicube.hcl.desktop.ui.CompactTextField
 import top.haicube.hcl.desktop.ui.HclCard
 import top.haicube.hcl.desktop.ui.PageHeader
 import top.haicube.hcl.desktop.ui.UpdateSettingsCard
-
-private val SettingsFieldHeight: Dp = 56.dp
 
 private enum class SettingsCategory(
     val title: String,
@@ -101,28 +108,26 @@ fun SettingsScreen(controller: LauncherController) {
             subtitle = "按类别管理游戏、Java、实例与启动器选项。",
         )
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth().weight(1f)) {
-            Column(
-                modifier = Modifier.width(184.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                SettingsCategory.entries.forEach { item ->
-                    SettingsNavItem(
-                        category = item,
-                        selected = item == category,
-                        onClick = { category = item },
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SettingsCategory.entries.forEach { item ->
+                SettingsNavItem(
+                    category = item,
+                    selected = item == category,
+                    onClick = { category = item },
+                )
             }
-            Spacer(Modifier.width(18.dp))
-            Box(Modifier.weight(1f).fillMaxSize()) {
-                when (category) {
-                    SettingsCategory.GAME -> GameSettingsPage(controller, settings)
-                    SettingsCategory.JAVA -> JavaSettingsPage(controller, settings)
-                    SettingsCategory.MANAGE -> ManageSettingsPage(controller, settings)
-                    SettingsCategory.LAUNCHER -> LauncherSettingsPage(controller, settings)
-                    SettingsCategory.ABOUT -> AboutSettingsPage(controller)
-                }
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when (category) {
+                SettingsCategory.GAME -> GameSettingsPage(controller, settings)
+                SettingsCategory.JAVA -> JavaSettingsPage(controller, settings)
+                SettingsCategory.MANAGE -> ManageSettingsPage(controller, settings)
+                SettingsCategory.LAUNCHER -> LauncherSettingsPage(controller, settings)
+                SettingsCategory.ABOUT -> AboutSettingsPage(controller)
             }
         }
     }
@@ -143,7 +148,7 @@ private fun SettingsNavItem(
         } else {
             MaterialTheme.colorScheme.onSurface
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -168,6 +173,10 @@ private fun GameSettingsPage(
     controller: LauncherController,
     settings: top.haicube.hcl.desktop.data.DesktopSettings,
 ) {
+    val runtimes by controller.javaRuntimes.collectAsState()
+    val scanning by controller.javaScanning.collectAsState()
+    LaunchedEffect(Unit) { controller.refreshJavaRuntimes() }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
     ) {
@@ -214,11 +223,138 @@ private fun GameSettingsPage(
             )
         }
         Spacer(Modifier.height(12.dp))
+        SettingsCard("游戏 Java") {
+            Text(
+                "选择启动 Minecraft 时使用的 Java。默认自动切换，会根据游戏版本和加载器选择合适的运行时。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            GameJavaSelector(
+                selectedPath = settings.javaPath,
+                runtimes = runtimes,
+                scanning = scanning,
+                onSelect = { path -> controller.setJavaPath(path) },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsCard("启动器可见性（游戏启动后）") {
+            Text(
+                "参照 PCL：游戏启动后让启动器保持当前状态、最小化、隐藏到托盘或直接关闭。选择最小化或隐藏时，游戏退出后会重新显示启动器；关闭启动器不会结束游戏。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(
+                    LAUNCHER_VISIBILITY_KEEP to "保持不变",
+                    LAUNCHER_VISIBILITY_MINIMIZE to "最小化",
+                    LAUNCHER_VISIBILITY_HIDE to "隐藏到托盘",
+                    LAUNCHER_VISIBILITY_EXIT to "关闭启动器",
+                ).forEach { (value, label) ->
+                    ChoiceChip(
+                        label = label,
+                        selected = settings.launcherVisibility == value,
+                        onClick = {
+                            controller.updateSettings { it.copy(launcherVisibility = value) }
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         AdvancedLaunchSettingsCard(controller, settings)
         Spacer(Modifier.height(12.dp))
         MemorySettingsCard(controller, settings)
         Spacer(Modifier.height(24.dp))
     }
+}
+
+@Composable
+private fun GameJavaSelector(
+    selectedPath: String,
+    runtimes: List<JavaRuntime>,
+    scanning: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = javaSelectionLabel(selectedPath, runtimes, "自动切换")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("游戏 Java", fontWeight = FontWeight.Bold)
+            Text(
+                when {
+                    selectedPath.isBlank() && scanning && runtimes.isEmpty() ->
+                        "当前：自动切换（正在检测 Java…）"
+                    selectedPath.isBlank() -> "当前：自动切换"
+                    else -> "当前：$selectedLabel"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Box {
+            OutlinedButton(onClick = { expanded = true }) {
+                Text(selectedLabel)
+                Icon(
+                    imageVector = Icons.Filled.ArrowDropDown,
+                    contentDescription = null,
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("自动切换") },
+                    onClick = {
+                        expanded = false
+                        onSelect("")
+                    },
+                )
+                runtimes.forEach { runtime ->
+                    DropdownMenuItem(
+                        text = { Text("Java ${runtime.major} · ${runtime.home.name}") },
+                        onClick = {
+                            expanded = false
+                            onSelect(runtime.home.absolutePath)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun javaSelectionLabel(
+    path: String,
+    runtimes: List<JavaRuntime>,
+    fallback: String,
+): String {
+    if (path.isBlank()) return fallback
+    val runtime = runtimes.firstOrNull { javaRuntimeMatchesPath(it, path) }
+    return runtime?.let { "Java ${it.major} · ${it.home.name}" } ?: "自定义路径"
+}
+
+private fun javaRuntimeMatchesPath(runtime: JavaRuntime, path: String): Boolean {
+    fun normalize(file: File): String =
+        runCatching { file.canonicalPath }
+            .getOrElse { file.absolutePath }
+            .trimEnd('\\', '/')
+            .lowercase()
+
+    val target = path.trim().trimEnd('\\', '/').lowercase()
+    if (target.isEmpty()) return false
+    return target == normalize(runtime.home) ||
+        target == normalize(runtime.executable) ||
+        target == normalize(runtime.launchExecutable)
 }
 
 @Composable
@@ -238,12 +374,11 @@ private fun AdvancedLaunchSettingsCard(
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            CompactTextField(
                 value = customInfo,
                 onValueChange = { customInfo = it.take(80) },
-                singleLine = true,
-                placeholder = { Text("默认：HaiCubeLauncher ${DesktopBuildInfo.VERSION}") },
-                modifier = Modifier.weight(1f).height(SettingsFieldHeight),
+                placeholder = "默认：HaiCubeLauncher ${DesktopBuildInfo.VERSION}",
+                modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(10.dp))
             Button(
@@ -253,7 +388,6 @@ private fun AdvancedLaunchSettingsCard(
                     }
                     controller.notifyUser("自定义信息已保存")
                 },
-                modifier = Modifier.height(SettingsFieldHeight),
             ) {
                 Text("保存")
             }
@@ -408,23 +542,21 @@ private fun JavaSettingsPage(
     ) {
         SettingsCard("手动 Java 路径") {
             Text(
-                "留空时自动检测和下载；手动指定后，兼容该版本的运行时会优先使用它。",
+                "这里可以直接填写或导入 java.exe 路径；游戏分类中的“游戏 Java”默认为自动切换，也可以选择下面检测到的运行时。兼容所选版本的 Java 会优先使用。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                CompactTextField(
                     value = javaPath,
                     onValueChange = { javaPath = it },
-                    singleLine = true,
-                    placeholder = { Text("例如 C:\\Program Files\\Java\\jdk-25\\bin\\java.exe") },
-                    modifier = Modifier.weight(1f).height(SettingsFieldHeight),
+                    placeholder = "例如 C:\\Program Files\\Java\\jdk-25\\bin\\java.exe",
+                    modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
                 Button(
                     onClick = { controller.setJavaPath(javaPath) },
-                    modifier = Modifier.height(SettingsFieldHeight),
                 ) {
                     Text("保存")
                 }
@@ -434,7 +566,6 @@ private fun JavaSettingsPage(
                 Button(
                     onClick = controller::refreshJavaRuntimes,
                     enabled = !scanning,
-                    modifier = Modifier.height(SettingsFieldHeight),
                 ) {
                     if (scanning) {
                         CircularProgressIndicator(
@@ -457,7 +588,6 @@ private fun JavaSettingsPage(
                             controller.notifyUser("已设置手动 Java：${chosen.absolutePath}")
                         }
                     },
-                    modifier = Modifier.height(SettingsFieldHeight),
                 ) {
                     Text("手动导入 Java…")
                 }
@@ -559,17 +689,18 @@ private fun ManageSettingsPage(
         Spacer(Modifier.height(12.dp))
         SettingsCard("实例安装路径") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                CompactTextField(
                     value = settings.instanceFolderPath,
                     onValueChange = { path ->
                         controller.updateSettings { it.copy(instanceFolderPath = path) }
                     },
-                    label = { Text("实例文件夹路径") },
-                    placeholder = { Text("选择 .minecraft 或 versions 文件夹") },
-                    singleLine = true,
+                    placeholder = "实例文件夹路径：选择 .minecraft 或 versions",
                     trailingIcon = {
-                        IconButton(
-                            onClick = {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
                                 val current = settings.instanceFolderPath.trim()
                                     .takeIf { it.isNotEmpty() }
                                     ?.let(::File)
@@ -583,18 +714,22 @@ private fun ManageSettingsPage(
                                     }
                                 }
                             },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Filled.FolderOpen, contentDescription = "选择实例文件夹")
+                            Icon(
+                                Icons.Filled.FolderOpen,
+                                contentDescription = "选择实例文件夹",
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     },
-                    modifier = Modifier.weight(1f).height(SettingsFieldHeight),
+                    modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
                 Button(
                     onClick = {
                         controller.importAllMinecraftProfiles(settings.instanceFolderPath)
                     },
-                    modifier = Modifier.height(SettingsFieldHeight),
                 ) {
                     Text("从路径导入所有实例")
                 }
@@ -682,6 +817,29 @@ private fun LauncherSettingsPage(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsCard("关闭窗口时") {
+            Text(
+                "选择点击启动器关闭按钮时的行为。隐藏到托盘后可从托盘图标重新打开或退出。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    CLOSE_ACTION_TRAY to "隐藏到托盘",
+                    CLOSE_ACTION_EXIT to "退出启动器",
+                ).forEach { (value, label) ->
+                    ChoiceChip(
+                        label = label,
+                        selected = settings.closeWindowAction == value,
+                        onClick = {
+                            controller.updateSettings { it.copy(closeWindowAction = value) }
+                        },
+                    )
                 }
             }
         }

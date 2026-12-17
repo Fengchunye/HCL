@@ -35,7 +35,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +72,7 @@ import top.haicube.hcl.desktop.data.ModrinthDesktopClient
 import top.haicube.hcl.desktop.data.ProjectSource
 import top.haicube.hcl.desktop.data.normalizeModrinthFilters
 import top.haicube.hcl.desktop.ui.Badge
+import top.haicube.hcl.desktop.ui.CompactTextField
 import top.haicube.hcl.desktop.ui.HclCard
 import top.haicube.hcl.desktop.ui.NewInstanceDialog
 import top.haicube.hcl.desktop.ui.PageHeader
@@ -518,25 +518,22 @@ fun DownloadsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                OutlinedTextField(
+                                CompactTextField(
                                     value = query,
-                                        onValueChange = { query = it.take(80) },
-                                        singleLine = true,
-                                        placeholder = { Text("搜索版本号…") },
-                                        modifier = Modifier.weight(1f).height(56.dp),
-                                    )
-                                    FilterChip(
-                                        selected = !allTypes,
-                                        onClick = { allTypes = false },
-                                        label = { Text("正式版") },
-                                        modifier = Modifier.height(56.dp),
-                                    )
-                                    FilterChip(
-                                        selected = allTypes,
-                                        onClick = { allTypes = true },
-                                        label = { Text("全部版本") },
-                                        modifier = Modifier.height(56.dp),
-                                    )
+                                    onValueChange = { query = it.take(80) },
+                                    placeholder = "搜索版本号…",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FilterChip(
+                                    selected = !allTypes,
+                                    onClick = { allTypes = false },
+                                    label = { Text("正式版") },
+                                )
+                                FilterChip(
+                                    selected = allTypes,
+                                    onClick = { allTypes = true },
+                                    label = { Text("全部版本") },
+                                )
                             }
                         }
                         when {
@@ -692,19 +689,16 @@ fun DownloadsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                OutlinedTextField(
+                                CompactTextField(
                                     value = query,
                                     onValueChange = { query = it.take(80) },
-                                    singleLine = true,
-                                        label = { Text("搜索${category.label}") },
-                                        placeholder = { Text("例如 Sodium、Iris、Faithful") },
-                                        modifier = Modifier.weight(1f).height(56.dp),
-                                    )
-                                    OutlinedButton(
-                                        onClick = { showFilters = true },
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.height(56.dp),
-                                    ) {
+                                    placeholder = "搜索${category.label}，例如 Sodium、Iris、Faithful",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedButton(
+                                    onClick = { showFilters = true },
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
                                     Icon(Icons.Filled.Tune, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
                                     Text(if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选")
@@ -715,10 +709,9 @@ fun DownloadsScreen(
                                             searchModrinthNow(type, query, filters)
                                         }
                                     },
-                                        enabled = !searching,
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.height(56.dp),
-                                    ) {
+                                    enabled = !searching,
+                                    shape = RoundedCornerShape(14.dp),
+                                ) {
                                     Text("搜索")
                                 }
                             }

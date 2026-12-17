@@ -213,6 +213,10 @@ class LauncherController(
     val contentRevision = MutableStateFlow(0L)
     val updateSuccessVisible = MutableStateFlow(false)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    /** Emitted after a Minecraft process has successfully started. */
+    val gameLaunched = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    /** Emitted after a started Minecraft process exits. */
+    val gameExited = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val javaRuntimes = MutableStateFlow<List<JavaRuntime>>(emptyList())
     val javaScanning = MutableStateFlow(false)
     private var javaScanGeneration = 0
@@ -1119,13 +1123,24 @@ class LauncherController(
         contentRevision.value += 1
     }
 
-    fun setInstanceWindowMode(id: String, mode: GameWindowMode?) {
-        val current = instances.value.firstOrNull { it.id == id } ?: return
-        if (current.windowMode == mode) return
-        val next = instances.value.map { if (it.id == id) it.copy(windowMode = mode) else it }
-        instances.value = next
-        store.saveInstances(next)
-    }
+        fun setInstanceWindowMode(id: String, mode: GameWindowMode?) {
+            val current = instances.value.firstOrNull { it.id == id } ?: return
+            if (current.windowMode == mode) return
+            val next = instances.value.map { if (it.id == id) it.copy(windowMode = mode) else it }
+            instances.value = next
+            store.saveInstances(next)
+        }
+
+        fun setInstanceJavaPath(id: String, path: String) {
+            val normalized = path.trim()
+            val current = instances.value.firstOrNull { it.id == id } ?: return
+            if (current.javaPath == normalized) return
+            val next = instances.value.map {
+                if (it.id == id) it.copy(javaPath = normalized) else it
+            }
+            instances.value = next
+            store.saveInstances(next)
+        }
 
     fun sharedGameDir(): File = store.sharedGameDir(settings.value)
 
@@ -1919,9 +1934,11 @@ class LauncherController(
                 markInstalled(instance.id, result.versionId)
                 operation.value = null
                 notify("已启动 ${instance.name}")
+                gameLaunched.tryEmit(Unit)
                 scope.launch {
                     val code = withContext(Dispatchers.IO) { runCatching { result.process.waitFor() }.getOrNull() }
                     if (code != null) notify("Minecraft 已退出（代码 $code）")
+                    gameExited.tryEmit(Unit)
                 }
             } catch (cancelled: CancellationException) {
                 operation.value = null

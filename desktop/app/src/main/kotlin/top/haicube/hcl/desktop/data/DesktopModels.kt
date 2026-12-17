@@ -59,6 +59,8 @@ data class DesktopInstance(
     val isolated: Boolean? = null,
     /** Per-version game-window override; null inherits [DesktopSettings.gameWindowMode]. */
     val windowMode: GameWindowMode? = null,
+    /** Per-version Java override; blank inherits [DesktopSettings.javaPath]. */
+    val javaPath: String = "",
 )
 
 @Serializable
@@ -97,6 +99,10 @@ data class DesktopSettings(
     val ipPreference: String = IP_PREFERENCE_SYSTEM,
     /** Windows process priority applied to a newly launched game process. */
     val processPriority: String = PROCESS_PRIORITY_NORMAL,
+    /** What the title-bar close button does. */
+    val closeWindowAction: String = CLOSE_ACTION_TRAY,
+    /** What the launcher does after a game process starts. */
+    val launcherVisibility: String = LAUNCHER_VISIBILITY_KEEP,
 )
 
 @Serializable
@@ -114,6 +120,10 @@ fun DesktopInstance.effectiveIsolation(settings: DesktopSettings): Boolean =
 
 fun DesktopInstance.effectiveWindowMode(settings: DesktopSettings): GameWindowMode =
     windowMode ?: settings.gameWindowMode
+
+/** Instance override first, then the global game-Java selection; blank means auto. */
+fun DesktopInstance.effectiveJavaPath(settings: DesktopSettings): String =
+    javaPath.trim().ifBlank { settings.javaPath.trim() }
 
 fun defaultInstanceFolderPath(): String {
     val appData = System.getenv("APPDATA")?.trim().orEmpty()
@@ -134,6 +144,14 @@ const val PROCESS_PRIORITY_BELOW_NORMAL = "below_normal"
 const val PROCESS_PRIORITY_NORMAL = "normal"
 const val PROCESS_PRIORITY_ABOVE_NORMAL = "above_normal"
 const val PROCESS_PRIORITY_HIGH = "high"
+
+const val CLOSE_ACTION_TRAY = "tray"
+const val CLOSE_ACTION_EXIT = "exit"
+
+const val LAUNCHER_VISIBILITY_KEEP = "keep"
+const val LAUNCHER_VISIBILITY_MINIMIZE = "minimize"
+const val LAUNCHER_VISIBILITY_HIDE = "hide"
+const val LAUNCHER_VISIBILITY_EXIT = "exit"
 
 const val UPDATE_CHECK_LAUNCH = "launch"
 const val UPDATE_CHECK_DAILY = "daily"
