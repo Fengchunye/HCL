@@ -81,6 +81,7 @@ import top.haicube.hcl.desktop.data.DesktopSettings
 import top.haicube.hcl.desktop.data.GameWindowMode
 import top.haicube.hcl.desktop.data.effectiveIsolation
 import top.haicube.hcl.desktop.data.effectiveWindowMode
+import top.haicube.hcl.desktop.game.JavaRuntime
 import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.ConfirmDialog
 import top.haicube.hcl.desktop.ui.HclCard
@@ -116,30 +117,28 @@ fun InstanceSettingsScreen(
             onOpenFolder = { controller.openInstanceFolder(instance.id) },
         )
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().weight(1f)) {
-            InstanceNavigation(
-                section = section,
-                onSelect = { section = it },
-            )
-            Spacer(Modifier.width(16.dp))
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                when (section) {
-                    InstanceSection.OVERVIEW -> InstanceOverviewPage(controller, instance)
-                    InstanceSection.GAME_SETTINGS -> InstanceGameSettingsPage(controller, instance, settings)
-                    InstanceSection.MODS,
-                    InstanceSection.RESOURCE_PACKS,
-                    InstanceSection.SHADERS,
-                    InstanceSection.SAVES -> {
-                        val kind = section.contentKind ?: DesktopInstanceContentKind.MOD
-                        InstanceContentPage(
-                            controller = controller,
-                            instance = instance,
-                            kind = kind,
-                            contentRevision = contentRevision,
-                        )
-                    }
-                    InstanceSection.ADVANCED -> InstanceAdvancedPage(controller, instance)
+        InstanceNavigation(
+            section = section,
+            onSelect = { section = it },
+        )
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when (section) {
+                InstanceSection.OVERVIEW -> InstanceOverviewPage(controller, instance)
+                InstanceSection.GAME_SETTINGS -> InstanceGameSettingsPage(controller, instance, settings)
+                InstanceSection.MODS,
+                InstanceSection.RESOURCE_PACKS,
+                InstanceSection.SHADERS,
+                InstanceSection.SAVES -> {
+                    val kind = section.contentKind ?: DesktopInstanceContentKind.MOD
+                    InstanceContentPage(
+                        controller = controller,
+                        instance = instance,
+                        kind = kind,
+                        contentRevision = contentRevision,
+                    )
                 }
+                InstanceSection.ADVANCED -> InstanceAdvancedPage(controller, instance)
             }
         }
     }
@@ -150,33 +149,18 @@ private fun InstanceNavigation(
     section: InstanceSection,
     onSelect: (InstanceSection) -> Unit,
 ) {
-    Column(
+    Row(
         modifier = Modifier
-            .width(178.dp)
-            .fillMaxHeight()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         InstanceNavigationItem(InstanceSection.OVERVIEW, section, onSelect)
         InstanceNavigationItem(InstanceSection.GAME_SETTINGS, section, onSelect)
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "游戏资源",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
         InstanceNavigationItem(InstanceSection.MODS, section, onSelect)
         InstanceNavigationItem(InstanceSection.RESOURCE_PACKS, section, onSelect)
         InstanceNavigationItem(InstanceSection.SHADERS, section, onSelect)
         InstanceNavigationItem(InstanceSection.SAVES, section, onSelect)
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "管理",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-        )
         InstanceNavigationItem(InstanceSection.ADVANCED, section, onSelect)
     }
 }
@@ -197,7 +181,7 @@ private fun InstanceNavigationItem(
         } else {
             MaterialTheme.colorScheme.onSurface
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -346,6 +330,11 @@ private fun InstanceGameSettingsPage(
     instance: DesktopInstance,
     settings: DesktopSettings,
 ) {
+    val runtimes by controller.javaRuntimes.collectAsState()
+    LaunchedEffect(Unit) { controller.refreshJavaRuntimes() }
+    val globalJavaLabel = selectedJavaOptionLabel(settings.javaPath, runtimes, "自动切换")
+    val instanceJavaLabel = selectedJavaOptionLabel(instance.javaPath, runtimes, "跟随全局")
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
     ) {
@@ -380,6 +369,26 @@ private fun InstanceGameSettingsPage(
                         add("跟随全局" to { controller.setInstanceWindowMode(instance.id, null) })
                         GameWindowMode.entries.forEach { mode ->
                             add(mode.label to { controller.setInstanceWindowMode(instance.id, mode) })
+                        }
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                SettingDropdownRow(
+                    label = "游戏 Java",
+                    hint = if (instance.javaPath.isBlank()) {
+                        "当前：跟随全局（$globalJavaLabel）"
+                    } else {
+                        "当前：$instanceJavaLabel；不兼容时会自动改用合适版本"
+                    },
+                    value = if (instance.javaPath.isBlank()) "跟随全局" else instanceJavaLabel,
+                    options = buildList {
+                        add("跟随全局" to { controller.setInstanceJavaPath(instance.id, "") })
+                        runtimes.forEach { runtime ->
+                            add(
+                                javaRuntimeOptionLabel(runtime) to {
+                                    controller.setInstanceJavaPath(instance.id, runtime.home.absolutePath)
+                                },
+                            )
                         }
                     },
                 )
@@ -745,6 +754,33 @@ private fun InstanceAdvancedPage(
             onDismiss = { confirmDeleteFolder = false },
         )
     }
+}
+
+private fun selectedJavaOptionLabel(
+    path: String,
+    runtimes: List<JavaRuntime>,
+    fallback: String,
+): String {
+    if (path.isBlank()) return fallback
+    val runtime = runtimes.firstOrNull { runtimeMatchesJavaPath(it, path) }
+    return runtime?.let(::javaRuntimeOptionLabel) ?: "自定义路径"
+}
+
+private fun javaRuntimeOptionLabel(runtime: JavaRuntime): String =
+    "Java ${runtime.major} · ${runtime.home.name}"
+
+private fun runtimeMatchesJavaPath(runtime: JavaRuntime, path: String): Boolean {
+    fun normalize(file: File): String =
+        runCatching { file.canonicalPath }
+            .getOrElse { file.absolutePath }
+            .trimEnd('\\', '/')
+            .lowercase()
+
+    val target = path.trim().trimEnd('\\', '/').lowercase()
+    if (target.isEmpty()) return false
+    return target == normalize(runtime.home) ||
+        target == normalize(runtime.executable) ||
+        target == normalize(runtime.launchExecutable)
 }
 
 @Composable
