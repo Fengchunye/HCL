@@ -2,7 +2,7 @@
 
 HCL 的 Windows x64 桌面启动器，使用 Compose Desktop，界面包含自绘标题栏和左侧固定竖排 dock。Minecraft 安装、加载器安装、Java 运行时管理、账号逻辑和启动内核复用 [`android/engine/core`](../android/engine/core)，桌面层只负责 Windows 进程、原生 DLL、DPAPI 凭据存储和界面。
 
-当前版本：`2.0.17`，与 Android 版版本号一致。应用、标题栏、安装程序、安装目录和快捷方式名称使用 HaiCubeLauncher 全称。
+当前版本：`2.1.0`，与 Android 版版本号一致。应用、标题栏、安装程序、安装目录和快捷方式名称使用 HaiCubeLauncher 全称。
 
 > 2.0.12 起 Windows 安装程序由 MSI 改为 EXE。2.0.11 及更早版本的内置更新器无法自动切换到 EXE 渠道，请手动运行一次 2.0.12 或更新版安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`。
 >
@@ -13,18 +13,18 @@ HCL 的 Windows x64 桌面启动器，使用 Compose Desktop，界面包含自�
 - **标题栏与窗口**：无系统标题栏的自绘标题栏，显示 HaiCubeLauncher 品牌和白底圆形社徽，支持拖动和最小化；关闭窗口会隐藏到系统托盘而不是结束进程。启动器主窗口不提供最大化按钮或双击最大化；Minecraft 游戏窗口的启动状态在版本/全局设置中单独配置。主窗口使用 Windows 11 DWM 圆角，首次启动时在工作区居中显示，之后记住上次所在位置并保存到 `desktop/window.json`。
 - **系统托盘**：应用运行时在 Windows 通知区域显示白底圆形社徽图标。单击或双击图标、以及托盘菜单的“显示 HaiCubeLauncher”都会恢复主窗口；右键菜单使用与主界面一致的圆角卡片、强调色和社徽，点击外部或按 Esc 关闭，只有“退出 HaiCubeLauncher”才真正结束进程。
 - **左侧 dock**：首页、账号、下载、状态、设置五页，底部显示当前账号。
-- **首页**：账号概览、压缩为单行的实例胶囊列表、新建实例、导入实例、右下角悬浮启动胶囊（复刻 Android 版）和实例设置入口；操作进度显示在右上角，提示显示在底部。实例行在一行内显示名称、Minecraft 版本与加载器，带“当前”标记、设置和删除按钮；点击实例行只选中当前版本，点击齿轮图标进入实例设置。启动胶囊可点击“启动”运行当前版本，右侧箭头用于切换实例；首次启动会自动安装游戏文件。导入时会读取实例安装路径中的 `.minecraft`、其上级目录或 `versions` 文件夹，解析 `versions/<版本>/<版本>.json` 并识别原版 / Fabric / Forge / NeoForge 和基础 Minecraft 版本；导入对话框支持逐项复选框、全选和清空，可一次导入多个版本。导入实例默认继承全局版本隔离设置：开启隔离时直接使用原有 `versions/<版本>` 文件夹（模组、配置、存档、options.txt 等）作为游戏目录，关闭时使用共享游戏目录；与其他实例统一显示和管理，不再展示“导入”标记。新建实例的版本文件、依赖库和资源安装到设置中的实例安装路径，数据目录位于该路径下 `versions/` 中。
-- **实例设置**：实例名称与版本摘要、版本设置、游戏核心状态、启动/安装并启动、打开实例文件夹；版本设置可选择版本隔离（跟随全局/开启/关闭）和游戏窗口启动状态（跟随全局/保持游戏设置/窗口化/最大化/全屏）。开启版本隔离时，导入版本使用原有 `versions/<版本>` 数据目录，新建实例使用设置路径下以实例名命名的 `versions/<数据文件夹>`；关闭时未隔离实例共享实例安装路径中的游戏数据目录（默认 `.minecraft`，没有则回退 `%APPDATA%\.minecraft`）。下方提供模组、光影、资源包和存档四类内容管理。模组/光影/资源包可启用或禁用（`.disabled` 后缀）、从本地添加文件、删除；存档可查看和删除；切换分类时实时读取实例数据目录。通过路径导入的实例与 HCL 自建实例使用相同的设置页。
-- **账号与皮肤**：添加、切换、删除离线账号；Microsoft 官方设备代码登录（自动复制一次性代码并打开 `https://www.microsoft.com/link`）；登录后自动从 Minecraft 官方档案同步皮肤和手臂模型类型（纤细/经典）。账号头像为无圆角的方形皮肤头像。皮肤管理位于账号页的二级页面：按住模型拖动旋转，可切换史蒂夫/艾利克斯手臂模型、导入 PNG 皮肤、恢复默认皮肤或重新同步官方皮肤；Microsoft 账号的官方皮肤会自动同步手臂模型，导入本地皮肤并确认后会同步到该 Microsoft 账号（128/256 高清皮肤会等比缩小为 64×64/64×32 后上传），也可以在皮肤页手动重新上传本地皮肤。离线账号的本地皮肤仅用于 HCL 内的头像与 3D 预览，不会写入游戏；游戏内正版皮肤以 Microsoft 账号档案为准。Microsoft 访问令牌和刷新令牌使用当前 Windows 用户的 DPAPI 加密保存（`%APPDATA%\HCL\desktop\secrets`），启动前自动校验和续期。
+- **首页**：账号概览、压缩为单行的实例胶囊列表、新建实例、导入实例、右下角悬浮启动胶囊（复刻 Android 版）和实例设置入口；操作进度显示在右上角，提示显示在底部。实例行在一行内显示名称、Minecraft 版本与加载器，带“当前”标记和齿轮设置按钮；点击实例行只选中当前版本，点击齿轮图标进入实例设置；删除入口已移到实例设置。启动胶囊可点击“启动”运行当前版本，右侧箭头用于切换实例；首次启动会自动安装游戏文件。首页导入会先打开文件夹选择器（不修改设置中的实例安装路径），读取所选 `.minecraft`、其上级目录或 `versions` 文件夹，解析 `versions/<版本>/<版本>.json` 并识别原版 / Fabric / Forge / NeoForge 和基础 Minecraft 版本；导入对话框支持逐项复选框、全选和清空，可一次导入多个版本。导入实例默认继承全局版本隔离设置：开启隔离时直接使用原有 `versions/<版本>` 文件夹（模组、配置、存档、options.txt 等）作为游戏目录，关闭时使用共享游戏目录；与其他实例统一显示和管理，不再展示“导入”标记。新建实例的版本文件、依赖库和资源安装到设置中的实例安装路径，数据目录位于该路径下 `versions/` 中。
+- **实例设置**：左侧分类包括概览、游戏设置、模组、资源包、光影包、存档和高级管理，右侧整页滚动。概览显示核心状态、启动次数、启动/安装按钮以及打开实例/存档文件夹快捷方式；游戏设置可覆盖版本隔离和游戏窗口启动状态；内容页支持启用/禁用（`.disabled` 后缀）、添加、删除、多选与快捷操作，并通过文件图标显示模组等内容类型。开启隔离时导入版本使用原 `versions/<版本>`，新建实例使用设置路径下 `versions/<数据文件夹>`；关闭时未隔离实例共用游戏数据目录（默认 `.minecraft`，无则回退 `%APPDATA%\.minecraft`）。高级管理提供“从列表中删除”（仅移除记录、保留文件）与“删除实例文件夹”（删除隔离数据目录与版本核心文件夹，点击前显示警告；共享数据目录不删除）。
+- **账号与皮肤**：添加、切换、删除离线账号；Microsoft 官方设备代码登录（自动复制一次性代码并打开 `https://www.microsoft.com/link`）；登录后自动从 Minecraft 官方档案同步皮肤和手臂模型类型（纤细/经典）。账号头像为无圆角的方形皮肤头像。皮肤管理位于账号页的二级页面：按住模型拖动旋转，可切换史蒂夫/艾利克斯手臂模型、导入 PNG 皮肤、恢复默认皮肤或重新同步官方皮肤；Microsoft 账号的官方皮肤会自动同步手臂模型，导入本地皮肤并确认后会同步到该 Microsoft 账号（128/256 高清皮肤会等比缩小为 64×64/64×32 后上传），也可以在皮肤页手动重新上传本地皮肤。离线账号的本地皮肤仅用于 HCL 内的头像与 3D 预览，不会写入游戏；游戏内正版皮肤以 Microsoft 账号档案为准。Microsoft 访问令牌和刷新令牌使用当前 Windows 用户的 DPAPI 加密保存（`%APPDATA%\HCL\desktop\secrets`），启动前自动校验和续期。Microsoft 账号的皮肤页还会显示已拥有的官方披风，可切换或卸下，并在 3D 预览中显示当前披风。
 - **任务控制**：进行中的游戏启动/安装、更新检查、更新下载与准备、资源下载和本地整合包导入都可在进度卡片或对话框中点 X 取消；更新弹窗的 X 只关闭弹窗，后台下载可在设置页继续查看和取消。
-- **下载**：支持 Mojang 游戏版本、Fabric / Forge / NeoForge 加载器版本，以及 Modrinth 模组、材质、光影和整合包。可按关键词搜索，并按游戏版本、加载器、分类和排序筛选；Modrinth 项目图标直接显示图案，不再叠加图标底色；项目详情按游戏版本分组显示版本，可选择兼容实例安装、仅下载，或在整合包页导入本地 `.mrpack`。
+- **下载**：支持 Mojang 游戏版本、Fabric / Forge / NeoForge 加载器版本、Modrinth 模组/材质/光影/整合包，以及通过 Millida 代理获取的 CurseForge 模组。可按关键词搜索，并按游戏版本、加载器、分类和排序筛选；项目图标直接显示图案，不再叠加图标底色；项目详情按游戏版本分组显示版本，可选择兼容实例安装或仅下载。整合包支持 Modrinth `.mrpack`、CurseForge manifest、MultiMC/Prism 和通用 ZIP（无版本信息时可选择现有实例或新建实例）；可以把 `.zip`/`.mrpack` 拖入窗口；下载或导入前会弹出实例名称对话框，默认使用整合包名称，遇到同名实例会警告且不会自动改名；支持在整合包页导入本地文件。
 - **实例**：Minecraft 版本 + Vanilla / Fabric / Forge / NeoForge 加载器；新建实例首次启动自动安装游戏文件、依赖库、资源和加载器；导入的版本直接使用 `.minecraft/versions` 中已有的版本描述启动，所需缺失文件仍会补齐。
-- **Java**：自动发现 `JAVA_HOME`、系统 Java、常见安装目录和 `%APPDATA%\HCL\desktop\java`；缺少版本要求的 Java 时，从 Adoptium 下载 Windows x64 Temurin JRE，校验 SHA-256 后解压。下载失败时回退到本机可接受的 Java。
+- **Java**：自动发现 `JAVA_HOME`、系统 Java、常见安装目录和 `%APPDATA%\HCL\desktop\java`；缺少版本要求的 Java 时，从 Adoptium 下载 Windows x64 Temurin JRE，校验 SHA-256 后解压，下载失败时回退到本机可接受的 Java。设置页的 Java 页展示已检测运行时，可自动检测并手动导入 `java.exe`。
 - **下载源**：官方源 / BMCLAPI 镜像；镜像失败自动回退官方源。
-- **状态**：从 `{serverUrl}/api/status` 读取 HCL 服务器状态、玩家数、版本和延迟。
+- **状态**：从 `{serverUrl}/api/status` 读取 HCL 服务器状态、玩家数、版本和延迟；支持添加/删除自定义服务器（地址、显示名称、备注），并直接探测在线、延迟、版本与人数。
 - **内存**：可在设置中选择自动分配或手动设置。自动模式按本机物理内存的约四分之一设置游戏堆上限（四舍五入到 512 MB，限制 1–8 GB）；手动模式使用 1–16 GB 滑块。
-- **更新**：设置页不再提供服务端地址编辑，改为与 Android 同款的应用更新检查：手动检查、每次打开/每天/每周/每月自动检查、每次发现新版本后显示更新弹窗、SHA-256 校验。更新包从更新服务器（及可选 GitHub Releases）下载便携 ZIP，校验并解压到安装目录旁的暂存目录；点击“重启并更新”后由内置更新助手在应用退出时替换 `app/`、`runtime/` 和启动器并重新启动，失败时会尝试回滚并重启旧版本。更新过程使用简洁进度展示，不再标出 1/2/3 步骤。
-- **设置**：深色主题、强调色、自动/手动内存、下载源、Java 路径、全局设置（默认版本隔离与 Minecraft 游戏窗口启动状态，关闭隔离时显示共享数据目录）、实例安装路径（同时用于新建实例安装和导入，输入框标签为“实例文件夹路径”）及“从路径导入所有实例”按钮、应用更新、打开数据目录。
+- **更新**：设置页不再提供服务端地址编辑，改为与 Android 同款的应用更新检查：手动检查、每次打开/每天/每周/每月自动检查、每次发现新版本后显示更新弹窗、SHA-256 校验；可开启“自动下载更新包”，检测到新版本后自动准备便携更新包，更新后首次启动会显示更新成功提示。更新包从更新服务器（及可选 GitHub Releases）下载便携 ZIP，校验并解压到安装目录旁的暂存目录；点击“重启并更新”后由内置更新助手在应用退出时替换 `app/`、`runtime/` 和启动器并重新启动，失败时会尝试回滚并重启旧版本。更新过程使用简洁进度展示，不再标出 1/2/3 步骤。
+- **设置**：按游戏、Java、管理、启动器、关于分类。游戏页提供默认版本隔离、游戏窗口启动状态、游戏内存、F3 自定义信息、IP 协议偏好与进程优先级；Java 页提供自动检测、手动导入和运行时列表；管理页提供下载源、实例安装路径（同时用于新建实例安装和导入）及“从路径导入所有实例”按钮、打开数据目录；启动器页提供深色主题/强调色与应用更新；关于页显示版本信息。
 
 ## 当前范围与限制
 
@@ -69,7 +69,7 @@ $env:HCL_DESKTOP_HOME = "D:\HCL-Desktop-Data"
 产物位于 `app/build/compose/binaries/main/app/HaiCubeLauncher/`。发布免安装更新时，将该目录压缩为 ZIP（顶层目录保持 `HaiCubeLauncher/`）：
 
 ```powershell
-Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -DestinationPath .\app\build\compose\binaries\main\app\HaiCubeLauncher-2.0.17-windows-x64-portable.zip -Force
+Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -DestinationPath .\app\build\compose\binaries\main\app\HaiCubeLauncher-2.1.0-windows-x64-portable.zip -Force
 ```
 
 生成 EXE 安装程序：
@@ -78,7 +78,7 @@ Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -De
 .\gradlew.bat :app:packageExe
 ```
 
-Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.17.exe`。安装程序仅用于首次安装和旧客户端升级；2.0.15 起的应用内更新使用便携 ZIP，不再启动安装程序。安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项；使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。安装程序和向导使用白底圆形社徽图标，并通过 `src/main/resources/installer/` 中的 `main.wxs` 模板、`win-banner.bmp` 和 `win-dialog.bmp` 覆盖 WiX 默认向导横幅与欢迎/完成画面。
+Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/exe/HaiCubeLauncher-2.1.0.exe`。安装程序仅用于首次安装和旧客户端升级；2.0.15 起的应用内更新使用便携 ZIP，不再启动安装程序。安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项；使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。安装程序和向导使用白底圆形社徽图标，并通过 `src/main/resources/installer/` 中的 `main.wxs` 模板、`win-banner.bmp` 和 `win-dialog.bmp` 覆盖 WiX 默认向导横幅与欢迎/完成画面。
 
 ## 数据布局
 
@@ -95,9 +95,10 @@ desktop/java/                                   自动下载的 Temurin JRE
 desktop/cache/                                  下载缓存
 desktop/secrets/                                DPAPI 加密的令牌文件
 desktop/skins/                                  官方皮肤与本地导入皮肤的头像缓存
+desktop/capes/                                  官方披风纹理缓存
 ```
 
-版本隔离关闭时，未隔离实例共享“实例安装路径”中的游戏数据目录（通常为 `.minecraft`，包括 `saves`、`mods`、`config` 与 `options.txt`）；没有有效安装路径时回退到 `%APPDATA%\.minecraft`，仍不可用则使用 HCL 根目录下的 `shared-game`。开启隔离的导入实例使用原有 `versions/<版本>`，新建实例使用设置路径下 `versions/<数据文件夹>` 作为游戏数据目录。删除实例只移除 HCL 记录，不会删除版本文件夹、共享数据或外部 `.minecraft`。
+版本隔离关闭时，未隔离实例共享“实例安装路径”中的游戏数据目录（通常为 `.minecraft`，包括 `saves`、`mods`、`config` 与 `options.txt`）；没有有效安装路径时回退到 `%APPDATA%\.minecraft`，仍不可用则使用 HCL 根目录下的 `shared-game`。开启隔离的导入实例使用原有 `versions/<版本>`，新建实例使用设置路径下 `versions/<数据文件夹>` 作为游戏数据目录。实例设置的“从列表中删除”会移除 HCL 记录但保留文件；“删除实例文件夹”会删除该实例的隔离数据目录和版本核心文件夹，共享数据与外部 `.minecraft` 不会被删除。
 
 ## 验证记录
 

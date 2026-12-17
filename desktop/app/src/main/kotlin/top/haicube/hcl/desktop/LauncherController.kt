@@ -118,8 +118,8 @@ data class DesktopCapeState(
 }
 
 object DesktopBuildInfo {
-    const val VERSION = "2.0.17"
-    const val VERSION_CODE = 51
+    const val VERSION = "2.1.0"
+    const val VERSION_CODE = 52
     const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
     const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
 
