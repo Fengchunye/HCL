@@ -473,12 +473,13 @@ class GameActivity : ComponentActivity() {
             }
             val launchRequest = LaunchRequest(
                 version = resolved,
+                launchVersionName = "HaiCubeLauncher ${appVersionName()}",
                 session = session,
                 gameDir = gameDir,
                 memoryMb = heapMb,
                 windowWidth = windowWidth,
                 windowHeight = windowHeight,
-                launcherName = "HCL",
+                launcherName = "HaiCubeLauncher",
                 launcherVersion = appVersionName(),
             )
             val builtSpec = if (loader == "Forge" || loader == "NeoForge") {

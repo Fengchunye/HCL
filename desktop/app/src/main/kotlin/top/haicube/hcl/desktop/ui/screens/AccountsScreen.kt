@@ -77,7 +77,6 @@ fun AccountsScreen(
     Column(Modifier.fillMaxSize()) {
         PageHeader(
             title = "账号",
-            subtitle = "离线账号完全保存在本机；微软账号令牌保存在 Windows 凭据保护（DPAPI）中。",
             trailing = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (activeAccount != null) {
@@ -201,20 +200,6 @@ private fun AccountCard(
                         Spacer(Modifier.width(6.dp))
                         Badge("当前", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
                     }
-                }
-                val subtitle = when (account.kind) {
-                    DesktopAccountKind.OFFLINE -> null
-                    DesktopAccountKind.MICROSOFT ->
-                        "Microsoft 正版账号" +
-                            if (account.xuid.isNotBlank()) " · XUID ${account.xuid.take(8)}…" else ""
-                }
-                if (!subtitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
             IconButton(onClick = onDelete) {

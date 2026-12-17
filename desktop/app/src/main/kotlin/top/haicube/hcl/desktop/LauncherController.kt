@@ -1057,9 +1057,6 @@ class LauncherController(
                 notify("无法准备实例游戏目录：${error.message ?: "未知错误"}")
                 return false
             }
-        if (settings.value.instanceFolderPath.isBlank()) {
-            updateSettings { it.copy(instanceFolderPath = root.absolutePath) }
-        }
         val next = instances.value + instance
         instances.value = next
         store.saveInstances(next)
@@ -1111,7 +1108,6 @@ class LauncherController(
             notify("该路径下没有可导入的 Minecraft 实例")
             return 0
         }
-        updateSettings { it.copy(instanceFolderPath = installation.gameDir.absolutePath) }
         return importMinecraftProfiles(installation, installation.profiles)
     }
 

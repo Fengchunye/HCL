@@ -8,6 +8,11 @@ import java.io.File
 
 data class LaunchRequest(
     val version: ResolvedVersion,
+    /**
+     * Name passed as `--version`. Minecraft shows it in F3 as the launched
+     * version; launchers use it for branding. Defaults to the profile id.
+     */
+    val launchVersionName: String = version.id,
     val session: GameSession,
     val gameDir: File,
     val memoryMb: Int,
@@ -88,7 +93,7 @@ class LaunchSpecBuilder(private val layout: GameLayout) {
             "auth_xuid" to request.session.xuid,
             "clientid" to "",
             "user_type" to request.session.userType,
-            "version_name" to version.id,
+            "version_name" to request.launchVersionName,
             "version_type" to "HCL",
             "game_directory" to request.gameDir.absolutePath,
             "assets_root" to assetsRoot.absolutePath,

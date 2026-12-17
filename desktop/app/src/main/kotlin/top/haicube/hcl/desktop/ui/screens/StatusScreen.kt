@@ -177,16 +177,18 @@ private fun ServerCard(server: ServerStatusItem) {
                             Badge("离线", MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.errorContainer)
                         }
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = listOfNotNull(
-                            server.type.takeIf { it.isNotBlank() },
-                            server.version.name.takeIf { it.isNotBlank() },
-                            server.latencyMs?.let { "$it ms" },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    val details = listOfNotNull(
+                        server.version.name.takeIf { it.isNotBlank() },
+                        server.latencyMs?.let { "$it ms" },
                     )
+                    if (details.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = details.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (server.description.isNotBlank()) {
                         Spacer(Modifier.height(3.dp))
                         Text(

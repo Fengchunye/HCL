@@ -93,7 +93,6 @@ fun HomeScreen(
         if (detected == null) {
             controller.notifyUser("未检测到可导入的 .minecraft 版本")
         } else {
-            controller.updateSettings { it.copy(instanceFolderPath = detected.gameDir.absolutePath) }
             importInstallation = detected
         }
     }
@@ -102,16 +101,10 @@ fun HomeScreen(
         val configured = settings.instanceFolderPath.trim()
             .takeIf { it.isNotEmpty() }
             ?.let(::File)
-        val detected = configured?.let(MinecraftInstallationScanner::detect)
-            ?: MinecraftInstallationScanner.detectDefault()
-        if (detected != null) {
-            importInstallation = detected
-        } else {
-            pickMinecraftFolder(
-                configured?.takeIf { it.isDirectory }
-                    ?: MinecraftInstallationScanner.defaultMinecraftDir()?.parentFile,
-            )
-        }
+        pickMinecraftFolder(
+            configured?.takeIf { it.isDirectory }
+                ?: MinecraftInstallationScanner.defaultMinecraftDir()?.parentFile,
+        )
     }
 
     val settingsInstance = settingsInstanceId?.let { id ->
@@ -438,7 +431,7 @@ private fun LaunchCapsule(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
+        targetValue = if (expanded) 0f else 180f,
         animationSpec = tween(durationMillis = 160),
         label = "launchCapsuleArrow",
     )

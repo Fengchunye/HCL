@@ -395,7 +395,7 @@ private fun LaunchCapsule(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
+        targetValue = if (expanded) 0f else 180f,
         animationSpec = tween(180),
         label = "version-arrow",
     )

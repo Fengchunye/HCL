@@ -34,6 +34,7 @@ import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
 import top.haicube.hcl.desktop.data.effectiveWindowMode
+import top.haicube.hcl.desktop.DesktopBuildInfo
 
 data class GameLaunchResult(
     val process: Process,
@@ -156,6 +157,7 @@ class GameLauncher(
         onProgress("生成启动参数…", null)
         val launchRequest = LaunchRequest(
             version = resolved,
+            launchVersionName = "HaiCubeLauncher ${DesktopBuildInfo.VERSION}",
             session = session,
             gameDir = gameDataDir,
             memoryMb = if (settings.memoryMode == MEMORY_MODE_MANUAL) {
@@ -165,8 +167,8 @@ class GameLauncher(
             },
             windowWidth = 1280,
             windowHeight = 720,
-            launcherName = "HCL",
-            launcherVersion = "2.0.10",
+            launcherName = "HaiCubeLauncher",
+            launcherVersion = DesktopBuildInfo.VERSION,
         )
         val spec = if (instance.loader == "Forge" || instance.loader == "NeoForge") {
             ForgeLaunch.build(layout, launchRequest)
