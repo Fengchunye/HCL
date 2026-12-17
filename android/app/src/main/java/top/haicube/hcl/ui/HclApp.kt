@@ -114,7 +114,11 @@ private fun HclAppContent(viewModel: HclViewModel) {
     val hasLaunchCapsule = currentTab == HclTab.INSTANCES && instances.isNotEmpty()
     val goToTab: (HclTab) -> Unit = { tab ->
         scope.launch {
-            pagerState.animateScrollToPage(tab.ordinal)
+            if (settings.animationsEnabled) {
+                pagerState.animateScrollToPage(tab.ordinal)
+            } else {
+                pagerState.scrollToPage(tab.ordinal)
+            }
         }
     }
     val modpackPicker = rememberLauncherForActivityResult(
@@ -157,6 +161,7 @@ private fun HclAppContent(viewModel: HclViewModel) {
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
                         key = { page -> HclTab.entries[page].name },
+                        userScrollEnabled = settings.animationsEnabled,
                     ) { page ->
                         val tab = HclTab.entries[page]
                         val stateKey = if (tab == HclTab.INSTANCES) {

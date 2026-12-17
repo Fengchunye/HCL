@@ -21,4 +21,5 @@ dependencies {
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     api("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+    testImplementation(kotlin("test"))
 }

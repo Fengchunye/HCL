@@ -31,6 +31,7 @@ data class AppSettings(
     val bootstrapCompleted: Boolean = false,
     val statusTwoColumns: Boolean = false,
     val pureBlack: Boolean = false,
+    val animationsEnabled: Boolean = true,
     val versionIsolationDefault: Boolean = true,
     val autoDownloadUpdates: Boolean = false,
     val lastLaunchedVersionCode: Int = 0,
@@ -94,6 +95,7 @@ class SettingsRepository(private val context: Context) {
         val bootstrapCompleted = booleanPreferencesKey("bootstrap_completed")
         val statusTwoColumns = booleanPreferencesKey("status_two_columns")
         val pureBlack = booleanPreferencesKey("pure_black")
+        val animationsEnabled = booleanPreferencesKey("animations_enabled")
         val versionIsolationDefault = booleanPreferencesKey("version_isolation_default")
         val autoDownloadUpdates = booleanPreferencesKey("auto_download_updates")
         val lastLaunchedVersionCode = intPreferencesKey("last_launched_version_code")
@@ -142,6 +144,10 @@ class SettingsRepository(private val context: Context) {
         context.hclDataStore.edit { it[Keys.pureBlack] = value }
     }
 
+    suspend fun setAnimationsEnabled(value: Boolean) {
+        context.hclDataStore.edit { it[Keys.animationsEnabled] = value }
+    }
+
     suspend fun setVersionIsolationDefault(value: Boolean) {
         context.hclDataStore.edit { it[Keys.versionIsolationDefault] = value }
     }
@@ -188,6 +194,7 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         bootstrapCompleted = prefs[keys.bootstrapCompleted] ?: false,
         statusTwoColumns = prefs[keys.statusTwoColumns] ?: false,
         pureBlack = prefs[keys.pureBlack] ?: false,
+        animationsEnabled = prefs[keys.animationsEnabled] ?: true,
         versionIsolationDefault = prefs[keys.versionIsolationDefault] ?: true,
         autoDownloadUpdates = prefs[keys.autoDownloadUpdates] ?: false,
         lastLaunchedVersionCode = prefs[keys.lastLaunchedVersionCode] ?: 0,

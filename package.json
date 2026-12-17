@@ -1,6 +1,6 @@
 {
   "name": "hcl",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "private": true,
   "description": "HaiCubeLauncher — 海立方 Minecraft 社的 Android / Windows Minecraft Java 版启动器",
   "type": "module",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",
-    "test": "node --test",
+    "test": "node --test tests",
     "publish:android": "node scripts/publish-android.mjs",
     "publish:windows": "node scripts/publish-windows.mjs"
   },

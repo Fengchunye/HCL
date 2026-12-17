@@ -1,6 +1,7 @@
 package top.haicube.hcl.desktop.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +86,7 @@ import top.haicube.hcl.desktop.game.JavaRuntime
 import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.ConfirmDialog
 import top.haicube.hcl.desktop.ui.HclCard
+import top.haicube.hcl.desktop.ui.pageSwitchTransition
 
 private enum class InstanceSection(
     val title: String,
@@ -123,22 +125,29 @@ fun InstanceSettingsScreen(
         )
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            when (section) {
-                InstanceSection.OVERVIEW -> InstanceOverviewPage(controller, instance)
-                InstanceSection.GAME_SETTINGS -> InstanceGameSettingsPage(controller, instance, settings)
-                InstanceSection.MODS,
-                InstanceSection.RESOURCE_PACKS,
-                InstanceSection.SHADERS,
-                InstanceSection.SAVES -> {
-                    val kind = section.contentKind ?: DesktopInstanceContentKind.MOD
-                    InstanceContentPage(
-                        controller = controller,
-                        instance = instance,
-                        kind = kind,
-                        contentRevision = contentRevision,
-                    )
+            AnimatedContent(
+                targetState = section,
+                transitionSpec = { pageSwitchTransition(settings.animationsEnabled) },
+                modifier = Modifier.fillMaxSize(),
+                label = "instance-section",
+            ) { targetSection ->
+                when (targetSection) {
+                    InstanceSection.OVERVIEW -> InstanceOverviewPage(controller, instance)
+                    InstanceSection.GAME_SETTINGS -> InstanceGameSettingsPage(controller, instance, settings)
+                    InstanceSection.MODS,
+                    InstanceSection.RESOURCE_PACKS,
+                    InstanceSection.SHADERS,
+                    InstanceSection.SAVES -> {
+                        val kind = targetSection.contentKind ?: DesktopInstanceContentKind.MOD
+                        InstanceContentPage(
+                            controller = controller,
+                            instance = instance,
+                            kind = kind,
+                            contentRevision = contentRevision,
+                        )
+                    }
+                    InstanceSection.ADVANCED -> InstanceAdvancedPage(controller, instance)
                 }
-                InstanceSection.ADVANCED -> InstanceAdvancedPage(controller, instance)
             }
         }
     }

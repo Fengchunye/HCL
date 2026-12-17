@@ -34,8 +34,15 @@ class GameInstaller(
 
     override suspend fun clientJar(gameVersion: String): File {
         val version = resolver.resolve(gameVersion)
-        val (primary, official) = clientFiles(version)
-            ?: throw IOException(tr("в описании версии {gameVersion} нет клиента", gameVersion))
+        val clientFiles = clientFiles(version)
+        if (clientFiles == null) {
+            // Profiles exported by other launchers (FCL, HMCL and older Prism
+            // layouts) often keep the merged client jar next to their custom
+            // version JSON without recording vanilla download metadata.
+            return localClientJar(version)
+                ?: throw IOException(tr("в описании версии {gameVersion} нет клиента", gameVersion))
+        }
+        val (primary, official) = clientFiles
         if (primary.url == official.url) {
             downloader.fetch(official)
         } else {
@@ -66,19 +73,25 @@ class GameInstaller(
         onStage(InstallStage.Meta(versionId))
         val version = resolver.resolve(versionId)
 
-        val (primaryClient, officialClient) = clientFiles(version)
-            ?: throw IOException(tr("в описании версии нет клиента"))
-        if (primaryClient.url == officialClient.url) {
-            downloader.fetchAll(listOf(officialClient)) { onStage(InstallStage.Client(it)) }
-        } else {
-            val total = primaryClient.size
-            val done = AtomicLong(0)
-            onStage(InstallStage.Client(TransferProgress(0, 1, 0, total, primaryClient.target.name)))
-            downloader.fetch(primaryClient, fallback = officialClient) { chunk ->
-                onStage(InstallStage.Client(TransferProgress(0, 1, done.addAndGet(chunk), total, primaryClient.target.name)))
+        val clientFiles = clientFiles(version)
+        if (clientFiles == null) {
+            if (localClientJar(version) == null) {
+                throw IOException(tr("в описании версии нет клиента"))
             }
-            val finished = done.get().takeIf { it > 0 } ?: primaryClient.target.length()
-            onStage(InstallStage.Client(TransferProgress(1, 1, finished, if (total > 0) total else finished, primaryClient.target.name)))
+        } else {
+            val (primaryClient, officialClient) = clientFiles
+            if (primaryClient.url == officialClient.url) {
+                downloader.fetchAll(listOf(officialClient)) { onStage(InstallStage.Client(it)) }
+            } else {
+                val total = primaryClient.size
+                val done = AtomicLong(0)
+                onStage(InstallStage.Client(TransferProgress(0, 1, 0, total, primaryClient.target.name)))
+                downloader.fetch(primaryClient, fallback = officialClient) { chunk ->
+                    onStage(InstallStage.Client(TransferProgress(0, 1, done.addAndGet(chunk), total, primaryClient.target.name)))
+                }
+                val finished = done.get().takeIf { it > 0 } ?: primaryClient.target.length()
+                onStage(InstallStage.Client(TransferProgress(1, 1, finished, if (total > 0) total else finished, primaryClient.target.name)))
+            }
         }
 
         val (produced, published) = version.libraries.partition { it.produced }
@@ -116,6 +129,10 @@ class GameInstaller(
         onStage(InstallStage.Done)
         return version
     }
+
+    /** A merged client jar that a third-party/external profile already carries. */
+    private fun localClientJar(version: ResolvedVersion): File? =
+        layout.versionJar(version.jarVersionId).takeIf { it.isFile && it.length() > 0L }
 
     /**
      * What [install] would download for [versionId] right now. A file that is

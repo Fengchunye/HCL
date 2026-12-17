@@ -1,6 +1,7 @@
 package top.haicube.hcl.desktop.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +86,7 @@ import top.haicube.hcl.desktop.ui.CompactTextField
 import top.haicube.hcl.desktop.ui.HclCard
 import top.haicube.hcl.desktop.ui.PageHeader
 import top.haicube.hcl.desktop.ui.UpdateSettingsCard
+import top.haicube.hcl.desktop.ui.pageSwitchTransition
 
 private enum class SettingsCategory(
     val title: String,
@@ -122,12 +124,19 @@ fun SettingsScreen(controller: LauncherController) {
         }
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            when (category) {
-                SettingsCategory.GAME -> GameSettingsPage(controller, settings)
-                SettingsCategory.JAVA -> JavaSettingsPage(controller, settings)
-                SettingsCategory.MANAGE -> ManageSettingsPage(controller, settings)
-                SettingsCategory.LAUNCHER -> LauncherSettingsPage(controller, settings)
-                SettingsCategory.ABOUT -> AboutSettingsPage(controller)
+            AnimatedContent(
+                targetState = category,
+                transitionSpec = { pageSwitchTransition(settings.animationsEnabled) },
+                modifier = Modifier.fillMaxSize(),
+                label = "settings-category",
+            ) { targetCategory ->
+                when (targetCategory) {
+                    SettingsCategory.GAME -> GameSettingsPage(controller, settings)
+                    SettingsCategory.JAVA -> JavaSettingsPage(controller, settings)
+                    SettingsCategory.MANAGE -> ManageSettingsPage(controller, settings)
+                    SettingsCategory.LAUNCHER -> LauncherSettingsPage(controller, settings)
+                    SettingsCategory.ABOUT -> AboutSettingsPage(controller)
+                }
             }
         }
     }
@@ -785,6 +794,23 @@ private fun LauncherSettingsPage(
                     checked = settings.darkTheme,
                     onCheckedChange = { checked ->
                         controller.updateSettings { it.copy(darkTheme = checked) }
+                    },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("界面切换动画", fontWeight = FontWeight.Bold)
+                    Text(
+                        "页面、设置分类和实例分类切换时播放淡入滑动动画；关闭后立即切换。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.animationsEnabled,
+                    onCheckedChange = { checked ->
+                        controller.updateSettings { it.copy(animationsEnabled = checked) }
                     },
                 )
             }

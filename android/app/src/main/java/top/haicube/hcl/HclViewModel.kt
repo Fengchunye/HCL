@@ -526,6 +526,10 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setPureBlack(value) }
     }
 
+    fun setAnimationsEnabled(value: Boolean) {
+        viewModelScope.launch { repository.setAnimationsEnabled(value) }
+    }
+
     fun setVersionIsolationDefault(value: Boolean) {
         viewModelScope.launch {
             repository.setVersionIsolationDefault(value)

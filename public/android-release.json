@@ -1,16 +1,16 @@
 {
   "available": true,
-  "versionCode": 53,
-  "versionName": "2.1.1",
-  "title": "HCL 2.1.1",
-  "apkUrl": "/downloads/HCL-2.1.1-53.apk",
-  "sha256": "11e0361f28e3171348c1ca0c05bd3f7a0554f961bec3a610d2ab86c087c624b8",
-  "size": 22634906,
-  "publishedAt": "2026-12-17T16:37:04.869Z",
+  "versionCode": 54,
+  "versionName": "2.1.2",
+  "title": "HCL 2.1.2",
+  "apkUrl": "/downloads/HCL-2.1.2-54.apk",
+  "sha256": "562b46fe34e83ec6e0e3b0fb47336f885def4ade7732b8128ffe26090ac20664",
+  "size": 22635914,
+  "publishedAt": "2026-12-17T17:31:52.414Z",
   "minVersionCode": null,
   "notes": [
-    "实例存档列表读取游戏生成的 icon.png，显示真实存档图标；模组、资源包和光影包继续使用实际图标。",
-    "下载页搜索输入行改为紧凑高度，按钮保持默认高度，不再额外增高。"
+    "修复从 FCL 等第三方启动器导入的 Forge 1.7.2 实例因版本描述缺少客户端下载信息而无法启动的问题（共享启动内核）。",
+    "设置 > 外观新增“界面切换动画”开关，默认开启；关闭后顶部页面切换改为即时切换并禁用滑动切换。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.1/HCL-2.1.1-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.2/HCL-2.1.2-android.apk"
 }

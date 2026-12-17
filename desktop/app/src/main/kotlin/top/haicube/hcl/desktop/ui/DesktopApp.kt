@@ -1,6 +1,7 @@
 package top.haicube.hcl.desktop.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.hoverable
@@ -202,16 +203,23 @@ fun FrameWindowScope.HclDesktopApp(
                     )
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         Box(Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = 28.dp)) {
-                            when (page) {
-                                DesktopPage.HOME -> HomeScreen(
-                                    controller = controller,
-                                    onOpenDownloads = { page = DesktopPage.DOWNLOADS },
-                                    onOpenAccounts = { page = DesktopPage.ACCOUNTS },
-                                )
-                                DesktopPage.ACCOUNTS -> AccountsScreen(controller)
-                                DesktopPage.DOWNLOADS -> DownloadsScreen(controller) { page = DesktopPage.HOME }
-                                DesktopPage.STATUS -> StatusScreen(controller)
-                                DesktopPage.SETTINGS -> SettingsScreen(controller)
+                            AnimatedContent(
+                                targetState = page,
+                                transitionSpec = { pageSwitchTransition(settings.animationsEnabled) },
+                                modifier = Modifier.fillMaxSize(),
+                                label = "desktop-page",
+                            ) { targetPage ->
+                                when (targetPage) {
+                                    DesktopPage.HOME -> HomeScreen(
+                                        controller = controller,
+                                        onOpenDownloads = { page = DesktopPage.DOWNLOADS },
+                                        onOpenAccounts = { page = DesktopPage.ACCOUNTS },
+                                    )
+                                    DesktopPage.ACCOUNTS -> AccountsScreen(controller)
+                                    DesktopPage.DOWNLOADS -> DownloadsScreen(controller) { page = DesktopPage.HOME }
+                                    DesktopPage.STATUS -> StatusScreen(controller)
+                                    DesktopPage.SETTINGS -> SettingsScreen(controller)
+                                }
                             }
                         }
                         OperationOverlay(

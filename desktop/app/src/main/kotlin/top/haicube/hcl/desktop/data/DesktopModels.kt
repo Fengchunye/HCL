@@ -73,6 +73,8 @@ data class DesktopWindowPosition(
 data class DesktopSettings(
     val darkTheme: Boolean = false,
     val accentId: String = "sea",
+    /** Play a short fade/slide when switching pages or grouped tabs. */
+    val animationsEnabled: Boolean = true,
     val memoryMode: String = MEMORY_MODE_AUTO,
     val memoryMb: Int = 4096,
     val downloadSource: String = "official",

@@ -158,8 +158,8 @@ data class DesktopCapeState(
 }
 
 object DesktopBuildInfo {
-    const val VERSION = "2.1.1"
-    const val VERSION_CODE = 53
+    const val VERSION = "2.1.2"
+    const val VERSION_CODE = 54
     const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
     const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
 
@@ -1941,7 +1941,7 @@ class LauncherController(
                 gameLaunched.tryEmit(Unit)
                 scope.launch {
                     val code = withContext(Dispatchers.IO) { runCatching { result.process.waitFor() }.getOrNull() }
-                    if (code != null) notify("Minecraft 已退出（代码 $code）")
+                    if (code != null && code != 0) notify("Minecraft 异常退出（代码 $code）")
                     gameExited.tryEmit(Unit)
                 }
             } catch (cancelled: CancellationException) {

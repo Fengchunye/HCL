@@ -6,11 +6,11 @@
 
 - **GitHub 仓库**：[Fengchunye/HaiCubeLauncher](https://github.com/Fengchunye/HaiCubeLauncher)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeLauncher/releases)
-- **APK（2.1.1 正式版）**：[releases/HCL-2.1.1-android.apk](releases/HCL-2.1.1-android.apk)
+- **APK（2.1.2 正式版）**：[releases/HCL-2.1.2-android.apk](releases/HCL-2.1.2-android.apk)
 - **Windows 桌面版**：[desktop/](desktop/)（Compose Desktop + 共享 `android/engine/core`）
-- **Windows 当前版本**：`2.1.1`（EXE 安装包 / 免安装便携 ZIP）
+- **Windows 当前版本**：`2.1.2`（EXE 安装包 / 免安装便携 ZIP）
 - **Android 桌面显示名**：`HaiCubeLauncher`
-- **包名 / 版本**：`top.haicube.hcl`，`2.1.1`（versionCode `53`）
+- **包名 / 版本**：`top.haicube.hcl`，`2.1.2`（versionCode `54`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
@@ -29,6 +29,8 @@ Windows 版采用 Compose Desktop，与 Android 版共享 `android/engine/core`�
 2.1.0 起，实例设置页改为侧栏分类与整页滚动，模组/光影/资源包/存档支持多选、批量操作和快捷按钮，高级管理区分“从列表中删除”与“删除实例文件夹”；状态页支持添加/删除自定义服务器（地址、显示名称、备注，并探测在线、延迟、版本和人数）；下载页新增通过 Millida 代理获取的 CurseForge 模组，整合包支持 Modrinth `.mrpack`、CurseForge manifest、MultiMC/Prism 和通用 ZIP，支持拖入以及实例名称对话框与同名实例警告；更新支持自动下载更新包和更新后成功提示。首页删除入口已移除。主窗口关闭按钮默认隐藏到系统托盘，也可在设置中选择直接退出。
 
 2.1.1 起，Windows 设置页与实例设置的分类导航改为顶部标签；新增全局/实例“游戏 Java”选择（默认自动切换/跟随全局），实例模组、资源包、光影包和存档显示真实图标（存档读取游戏生成的 `icon.png`）；输入框改为与默认按钮同高的紧凑高度；新增关闭窗口行为与启动游戏后的启动器可见性设置；修复 3D 披风模型的厚度和默认倾角。账号皮肤管理仍位于账号二级页，披风列表只在该页面打开时请求。Android 同步补充存档真实图标与下载搜索输入行高度。
+
+2.1.2 修复通过 FCL 等第三方启动器导入、版本描述缺少客户端下载信息的 Forge 1.7.2 实例无法启动的问题，本地已有合并客户端 jar 时直接使用；游戏正常退出（退出码 0）不再弹出“代码 0”提示，异常退出仍会提示；Windows 主页面、设置分类和实例分类切换新增淡入滑动动画，Android 顶部页面切换动画也可控制；两端设置中新增“界面切换动画”开关，默认开启。
 
 Windows 2.0.12 起安装程序由 MSI 改为 EXE，应用和安装程序使用 HaiCubeLauncher 全称，安装时可选择创建桌面和开始菜单快捷方式。由于安装包格式和更新清单字段发生变化，2.0.11 及更早版本的内置更新器不能自动切换到新渠道，需要手动运行一次 2.0.12 或更新版安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`，已有账号和实例记录不会被改名清除。Android 应用在桌面上的显示名称也已改为 HaiCubeLauncher。
 
@@ -93,7 +95,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.1.1`（versionCode `53`）。
+产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.1.2`（versionCode `54`）。
 
 注意：Windows 下项目路径包含非 ASCII 字符会导致 NDK/CMake 编译失败，构建引擎模块时请使用纯 ASCII 路径。
 
@@ -126,8 +128,8 @@ npm test
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.1.1-android.apk \
-  --version-code 53 --version-name 2.1.1 \
+  --apk releases/HCL-2.1.2-android.apk \
+  --version-code 54 --version-name 2.1.2 \
   --notes "更新内容"
 ```
 
@@ -135,10 +137,10 @@ npm run publish:android -- \
 
 ```bash
 npm run publish:windows -- \
-  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.1.1.exe \
-  --portable-zip desktop/app/build/compose/binaries/main/app/HaiCubeLauncher-2.1.1-windows-x64-portable.zip \
-  --github-portable-url https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.1/HaiCubeLauncher-2.1.1-windows-x64-portable.zip \
-  --version-code 53 --version-name 2.1.1 \
+  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.1.2.exe \
+  --portable-zip desktop/app/build/compose/binaries/main/app/HaiCubeLauncher-2.1.2-windows-x64-portable.zip \
+  --github-portable-url https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.2/HaiCubeLauncher-2.1.2-windows-x64-portable.zip \
+  --version-code 54 --version-name 2.1.2 \
   --notes "更新内容"
 ```
 

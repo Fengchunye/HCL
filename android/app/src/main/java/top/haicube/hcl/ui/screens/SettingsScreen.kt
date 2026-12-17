@@ -258,6 +258,14 @@ private fun AppearanceCard(
             onCheckedChange = viewModel::setPureBlack,
         )
 
+        Spacer(Modifier.height(10.dp))
+        ToggleRow(
+            title = "界面切换动画",
+            subtitle = "顶部页面切换与滑动时播放动画；关闭后改为即时切换",
+            checked = settings.animationsEnabled,
+            onCheckedChange = viewModel::setAnimationsEnabled,
+        )
+
         Spacer(Modifier.height(16.dp))
         FieldLabel("主题色", "当前：${currentAccent.name}")
         Row(
