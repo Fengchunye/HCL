@@ -6,11 +6,11 @@
 
 - **GitHub 仓库**：[Fengchunye/HaiCubeLauncher](https://github.com/Fengchunye/HaiCubeLauncher)
 - **GitHub Releases**：[Releases](https://github.com/Fengchunye/HaiCubeLauncher/releases)
-- **APK（2.0 正式版）**：[releases/HCL-2.0.15-android.apk](releases/HCL-2.0.15-android.apk)
+- **APK（2.0 正式版）**：[releases/HCL-2.0.16-android.apk](releases/HCL-2.0.16-android.apk)
 - **Windows 桌面版**：[desktop/](desktop/)（Compose Desktop + 共享 `android/engine/core`）
-- **Windows 当前版本**：`2.0.15`（EXE 安装包 / 免安装便携 ZIP）
+- **Windows 当前版本**：`2.0.16`（EXE 安装包 / 免安装便携 ZIP）
 - **Android 桌面显示名**：`HaiCubeLauncher`
-- **包名 / 版本**：`top.haicube.hcl`，`2.0.15`（versionCode `49`）
+- **包名 / 版本**：`top.haicube.hcl`，`2.0.16`（versionCode `50`）
 - **许可证**：[GPL-3.0](LICENSE)
 - **系统要求**：Android 8.0+（minSdk 26），compileSdk / targetSdk 37
 
@@ -18,13 +18,13 @@
 
 **HaiCubeLauncher** 是海立方 Minecraft 社的 Minecraft Java 版启动器。Android 版基于 Millida Launcher 的开源启动内核，Windows 桌面版使用 Compose Desktop 并复用同一启动内核。
 
-支持 Java 8/17/21/25 的 Vanilla、Fabric、Forge 与 NeoForge 实例（旧版本兼容性随版本而异），提供离线账号与 Microsoft 设备代码登录、官方皮肤同步、实例内容管理、Mojang 与 Modrinth 资源下载；Windows 桌面版还提供内嵌 3D 皮肤管理、系统托盘菜单和 2.0.15 起的免安装应用内更新。旧版 1.x（HCM）的数据不会迁移。
+支持 Java 8/17/21/25 的 Vanilla、Fabric、Forge 与 NeoForge 实例（旧版本兼容性随版本而异），提供离线账号与 Microsoft 设备代码登录、官方皮肤同步、实例内容管理、Mojang 与 Modrinth 资源下载。两端支持按版本设置版本隔离（默认继承全局设置，未隔离版本共享游戏数据目录）；Windows 桌面版还提供独立二级页的 3D 皮肤管理、Microsoft 手臂模型自动识别、本地皮肤上传到 Microsoft 账号、系统托盘菜单、Minecraft 游戏窗口启动状态和 2.0.15 起的免安装应用内更新。旧版 1.x（HCM）的数据不会迁移。
 
 开发与移植记录见 [docs/engine-port.md](docs/engine-port.md)，微软登录接入说明见 [docs/microsoft-login.md](docs/microsoft-login.md)。
 
 ## Windows 桌面版
 
-Windows 版采用 Compose Desktop，与 Android 版共享 `android/engine/core`。界面使用白底圆形社徽、自绘标题栏与左侧竖排 dock，包含首页、账号、下载、状态与设置；支持离线账号与 Microsoft 设备代码登录（令牌由 Windows DPAPI 保护）、官方皮肤同步、实例管理，以及 Vanilla / Fabric / Forge / NeoForge 的 Minecraft 安装与启动。账号页内嵌 3D 皮肤管理，可直接拖动旋转模型、切换史蒂夫/艾利克斯手臂模型、导入 PNG 皮肤，或恢复默认与官方皮肤。首页将实例压缩为单行胶囊，并复刻 Android 版的右下角悬浮启动胶囊；点击实例可进入实例设置页管理模组、光影、资源包与存档，实例不再区分来源。首页可从 `.minecraft` 勾选多个版本（支持全选）统一管理；设置页提供实例安装路径和一键导入所有实例。主窗口关闭后隐藏到系统托盘，托盘右键菜单使用与主界面一致的圆角卡片、强调色和社徽，可重新显示或退出。标题栏和应用/安装程序均使用 HaiCubeLauncher 全称；安装程序文件图标为白底圆形社徽，安装向导使用同主题白/蓝横幅与欢迎/完成画面；主窗口带 Windows 圆角、首次启动居中并记忆位置，不提供最大化。下载页提供 Mojang 版本、Fabric/Forge/NeoForge 加载器版本和 Modrinth 模组、材质、光影、整合包，可按关键词与条件筛选，项目图标去掉额外底色，详情页可选择实例安装或仅下载。程序会自动查找 Java 8/17/21/25，缺失时从 Adoptium 下载 Windows x64 Temurin JRE 并校验 SHA-256；下载源可选官方源或 BMCLAPI。游戏内存上限可在自动分配（本机物理内存约 1/4）或手动 1–16 GB 之间切换，设置页通过与 Android 相同的 HCL 更新服务检查 Windows 更新。
+Windows 版采用 Compose Desktop，与 Android 版共享 `android/engine/core`。界面使用白底圆形社徽、自绘标题栏与左侧竖排 dock，包含首页、账号、下载、状态与设置；支持离线账号与 Microsoft 设备代码登录（令牌由 Windows DPAPI 保护）、官方皮肤同步、实例管理，以及 Vanilla / Fabric / Forge / NeoForge 的 Minecraft 安装与启动。账号页提供二级皮肤管理页面，可直接拖动旋转模型、切换史蒂夫/艾利克斯手臂模型、导入 PNG 皮肤、恢复默认或同步官方皮肤；Microsoft 账号登录和同步时会自动读取官方手臂模型，导入的本地皮肤会同步到 Microsoft 账号（高清皮肤会等比缩小为 64×64/64×32 后上传），离线账号的本地皮肤仍只用于启动器头像与 3D 预览。首页将实例压缩为单行胶囊，并复刻 Android 版的右下角悬浮启动胶囊；点击实例行只选中当前版本，点击右侧齿轮图标进入实例设置页管理模组、光影、资源包与存档，实例不再区分来源。首页可从 `.minecraft` 勾选多个版本（支持全选）统一管理，导入的实例默认继承全局版本隔离设置；版本设置中可以单独选择版本隔离（跟随全局/开启/关闭）和游戏窗口启动状态（跟随全局/保持游戏设置/窗口化/最大化/全屏）。设置页提供全局设置、实例安装路径和一键导入所有实例；关闭版本隔离时，未隔离版本共用实例安装路径中的游戏数据目录。主窗口关闭后隐藏到系统托盘，托盘右键菜单使用与主界面一致的圆角卡片、强调色和社徽，可重新显示或退出。标题栏和应用/安装程序均使用 HaiCubeLauncher 全称；安装程序文件图标为白底圆形社徽，安装向导使用同主题白/蓝横幅与欢迎/完成画面；主窗口带 Windows 圆角、首次启动居中并记忆位置，启动器主窗口本身不提供最大化；Minecraft 游戏窗口的启动状态由全局/版本设置控制。下载页提供 Mojang 版本、Fabric/Forge/NeoForge 加载器版本和 Modrinth 模组、材质、光影、整合包，可按关键词与条件筛选，项目图标去掉额外底色，详情页可选择实例安装或仅下载。程序会自动查找 Java 8/17/21/25，缺失时从 Adoptium 下载 Windows x64 Temurin JRE 并校验 SHA-256；下载源可选官方源或 BMCLAPI。游戏内存上限可在自动分配（本机物理内存约 1/4）或手动 1–16 GB 之间切换，设置页通过与 Android 相同的 HCL 更新服务检查 Windows 更新。
 
 Windows 2.0.12 起安装程序由 MSI 改为 EXE，应用和安装程序使用 HaiCubeLauncher 全称，安装时可选择创建桌面和开始菜单快捷方式。由于安装包格式和更新清单字段发生变化，2.0.11 及更早版本的内置更新器不能自动切换到新渠道，需要手动运行一次 2.0.12 或更新版安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`，已有账号和实例记录不会被改名清除。Android 应用在桌面上的显示名称也已改为 HaiCubeLauncher。
 
@@ -53,6 +53,7 @@ cd desktop
 
 - **页面**：首页、下载、状态、设置四页，可点击底栏或左右滑动切换；应用存活期间保留各页状态，直到彻底退出。
 - **首页**：账号入口、单行实例列表、悬浮启动胶囊（右侧选择版本）和实例设置；实例中可启用/禁用、删除、添加模组、光影、资源包和存档，并显示文件图标。
+- **版本隔离**：设置中可配置默认版本隔离；每个实例设置支持跟随全局、开启或关闭。开启时每个实例使用独立游戏数据目录，关闭时未隔离实例共享同一个游戏数据目录。
 - **账号**：账号管理页支持添加、切换、重命名、删除多个离线账号，以及通过 Microsoft 官方设备代码流程登录、切换和删除多个微软账号；游戏使用当前选中的账号启动。设备代码流程会自动复制一次性代码并打开 Microsoft 登录页。微软账号的 Minecraft 访问令牌和刷新令牌保存在 Android Keystore 加密存储中，启动时自动续期。登录后自动从 Minecraft 官方档案同步皮肤作为头像，已有账号缺少头像时也会在启动时补齐；手动选择皮肤或默认头像后不再自动覆盖，重新登录可恢复同步。账号头像为无圆角的方形皮肤头像，支持内层和外层（帽子）双层皮肤；外层头发仅向外延伸半格并按轮廓保留透明镂空，背景可见；无自定义皮肤的账号可选择史蒂夫或艾利克斯默认脸，并支持从皮肤文件截取头像和导出裁剪后的头像。
 - **下载**：Mojang 版本清单、Fabric/Forge/NeoForge 加载器版本，以及 Modrinth 模组、材质、光影和整合包。搜索支持按游戏版本、加载器、分类与排序筛选；点击项目进入详情，按 Minecraft 版本折叠展示；点击版本后选择兼容实例或仅下载，整合包版本会自动下载并导入。
 - **下载源**：设置中可选“官方源”或“BMCLAPI 镜像”；镜像覆盖 Minecraft 版本清单、版本 JSON、客户端、依赖库、资源和 Fabric 元数据，失败时回退官方源。
@@ -65,6 +66,7 @@ cd desktop
 ## 当前限制
 
 - Java 8 旧版本（一般为 1.16.5 及更早）使用旧窗口兼容层，部分早期的原版/Forge 版本仍可能无法启动；区分短按实体需要游戏写入准星目标数据，旧版本通常需要相应的目标模组。游戏运行时与启动路径仍需 arm64 真机验收。
+- Android 游戏固定在全屏 Surface 中运行，没有桌面式窗口最大化/窗口化选项；游戏窗口启动状态设置仅 Windows 提供。
 - Minecraft 26.3+ 的 SDL3 路径仍属实验功能；26.4 的 MobileGlues 渲染器选择仍需真机复测。
 - 整合包导入目前仅支持 Modrinth `.mrpack`；CurseForge 与 Quilt 尚未支持。
 - 当前 APK 使用 debug 签名侧载测试，正式签名发布前需要固定 release keystore。
@@ -86,7 +88,7 @@ cd android
 ./gradlew :runtime:assembleDebug # 引擎原生运行时模块
 ```
 
-产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.15`（versionCode `49`）。
+产物位于 `android/app/build/outputs/apk/`。当前版本为 `2.0.16`（versionCode `50`）。
 
 注意：Windows 下项目路径包含非 ASCII 字符会导致 NDK/CMake 编译失败，构建引擎模块时请使用纯 ASCII 路径。
 
@@ -119,8 +121,8 @@ npm test
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.0.15-android.apk \
-  --version-code 49 --version-name 2.0.15 \
+  --apk releases/HCL-2.0.16-android.apk \
+  --version-code 50 --version-name 2.0.16 \
   --notes "更新内容"
 ```
 
@@ -128,9 +130,10 @@ npm run publish:android -- \
 
 ```bash
 npm run publish:windows -- \
-  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.15.exe \
-  --portable-zip desktop/app/build/compose/binaries/main/app/HaiCubeLauncher-2.0.15-windows-x64-portable.zip \
-  --version-code 49 --version-name 2.0.15 \
+  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.0.16.exe \
+  --portable-zip desktop/app/build/compose/binaries/main/app/HaiCubeLauncher-2.0.16-windows-x64-portable.zip \
+  --github-portable-url https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.16/HaiCubeLauncher-2.0.16-windows-x64-portable.zip \
+  --version-code 50 --version-name 2.0.16 \
   --notes "更新内容"
 ```
 

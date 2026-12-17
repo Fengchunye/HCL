@@ -18,13 +18,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -62,6 +66,7 @@ import top.haicube.hcl.desktop.data.DesktopAccount
 import top.haicube.hcl.desktop.data.DesktopAccountKind
 import top.haicube.hcl.desktop.data.SkinVariant
 import top.haicube.hcl.desktop.ui.Badge
+import top.haicube.hcl.desktop.ui.ConfirmDialog
 import top.haicube.hcl.desktop.ui.HclCard
 import top.haicube.hcl.desktop.ui.Skin3DRenderer
 import top.haicube.hcl.desktop.ui.SkinImages
@@ -78,6 +83,50 @@ private data class SkinPreviewKey(
 )
 
 @Composable
+fun AccountSkinScreen(
+    controller: LauncherController,
+    account: DesktopAccount,
+    skinRevision: Long,
+    onBack: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回账号",
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "皮肤管理",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Badge("3D")
+                }
+                Text(
+                    text = "当前账号 · ${account.nick}，按住模型拖动即可旋转查看。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        AccountSkinPanel(controller, account, skinRevision)
+    }
+}
+
+@Composable
 fun AccountSkinPanel(
     controller: LauncherController,
     account: DesktopAccount,
@@ -86,6 +135,8 @@ fun AccountSkinPanel(
 ) {
     val skinFile = runCatching { controller.skinFileFor(account) }.getOrNull()
     val hasSkin = skinFile?.isFile == true
+    val autoOfficialSkin = account.kind == DesktopAccountKind.MICROSOFT && account.autoSkin
+    var confirmMicrosoftImport by remember { mutableStateOf(false) }
     val sourceLabel = when {
         account.kind == DesktopAccountKind.MICROSOFT && account.autoSkin && hasSkin ->
             "Microsoft 官方皮肤（自动同步）"
@@ -123,28 +174,6 @@ fun AccountSkinPanel(
         contentPadding = PaddingValues(20.dp),
     ) {
         Column(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "皮肤管理",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Badge("3D")
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "当前账号 · ${account.nick}，按住模型拖动即可旋转查看。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -168,7 +197,10 @@ fun AccountSkinPanel(
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(Modifier.height(12.dp))
-                    Text("手臂模型", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = if (autoOfficialSkin) "手臂模型 · 自动" else "手臂模型",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -178,6 +210,7 @@ fun AccountSkinPanel(
                             SkinModelChoice(
                                 variant = variant,
                                 selected = account.skinVariant == variant,
+                                enabled = !autoOfficialSkin,
                                 onClick = {
                                     controller.setAccountSkinModel(account.id, variant)
                                 },
@@ -185,18 +218,15 @@ fun AccountSkinPanel(
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "纤细模型使用 3 像素宽手臂；没有自定义皮肤时也会切换默认外观。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     Spacer(Modifier.height(18.dp))
                     Button(
                         onClick = {
-                            val chosen = chooseSkinFile(skinFile)
-                            if (chosen != null) {
-                                controller.importAccountSkin(account.id, chosen)
+                            if (account.kind == DesktopAccountKind.MICROSOFT) {
+                                confirmMicrosoftImport = true
+                            } else {
+                                chooseSkinFile(skinFile)?.let { chosen ->
+                                    controller.importAccountSkin(account.id, chosen)
+                                }
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -211,6 +241,19 @@ fun AccountSkinPanel(
                     ) {
                         Text("使用默认皮肤")
                     }
+                    if (
+                        account.kind == DesktopAccountKind.MICROSOFT &&
+                        hasSkin &&
+                        !account.autoSkin
+                    ) {
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            onClick = { controller.uploadLocalMicrosoftSkin(account.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("上传到 Minecraft 账号")
+                        }
+                    }
                     if (account.kind == DesktopAccountKind.MICROSOFT) {
                         Spacer(Modifier.height(4.dp))
                         TextButton(
@@ -219,22 +262,24 @@ fun AccountSkinPanel(
                         ) {
                             Text("同步 Microsoft 官方皮肤")
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "本地皮肤只影响 HCL 内的头像与 3D 预览；同步官方皮肤会从 Microsoft 档案重新获取。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = "支持 64×64、64×32 及 128/256 高清倍数的 PNG 皮肤。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
+    }
+    if (confirmMicrosoftImport) {
+        ConfirmDialog(
+            title = "同步到 Minecraft 账号",
+            message = "导入后会同时更新这个 Microsoft 账号的 Minecraft 官方皮肤，其他玩家也会看到。",
+            confirmLabel = "继续",
+            onConfirm = {
+                confirmMicrosoftImport = false
+                chooseSkinFile(skinFile)?.let { chosen ->
+                    controller.importAccountSkin(account.id, chosen)
+                }
+            },
+            onDismiss = { confirmMicrosoftImport = false },
+        )
     }
 }
 
@@ -242,11 +287,13 @@ fun AccountSkinPanel(
 private fun SkinModelChoice(
     variant: SkinVariant,
     selected: Boolean,
+    enabled: Boolean = true,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(999.dp),
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer

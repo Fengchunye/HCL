@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,7 +60,19 @@ fun AccountsScreen(
     val skinRevision by controller.skinRevision.collectAsState()
     var showOfflineDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<DesktopAccount?>(null) }
+    var skinAccountId by remember { mutableStateOf<String?>(null) }
     val activeAccount = accounts.firstOrNull { it.id == settings.activeAccountId }
+    val skinAccount = skinAccountId?.let { id -> accounts.firstOrNull { it.id == id } }
+
+    if (skinAccount != null) {
+        AccountSkinScreen(
+            controller = controller,
+            account = skinAccount,
+            skinRevision = skinRevision,
+            onBack = { skinAccountId = null },
+        )
+        return
+    }
 
     Column(Modifier.fillMaxSize()) {
         PageHeader(
@@ -67,6 +80,13 @@ fun AccountsScreen(
             subtitle = "离线账号完全保存在本机；微软账号令牌保存在 Windows 凭据保护（DPAPI）中。",
             trailing = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (activeAccount != null) {
+                        OutlinedButton(onClick = { skinAccountId = activeAccount.id }) {
+                            Icon(Icons.Filled.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("皮肤管理")
+                        }
+                    }
                     OutlinedButton(onClick = { showOfflineDialog = true }) {
                         Icon(Icons.Filled.AccountCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -113,23 +133,6 @@ fun AccountsScreen(
                         onSelect = { controller.selectAccount(account.id) },
                         onDelete = { deleteTarget = account },
                     )
-                }
-                item(key = "account-skin-panel") {
-                    if (activeAccount != null) {
-                        AccountSkinPanel(
-                            controller = controller,
-                            account = activeAccount,
-                            skinRevision = skinRevision,
-                        )
-                    } else {
-                        HclCard(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = "选择一个账号后，这里会显示该账号的 3D 皮肤。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -199,20 +202,19 @@ private fun AccountCard(
                         Badge("当前", MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
                     }
                 }
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = when (account.kind) {
-                        DesktopAccountKind.OFFLINE -> "离线账号 · 本机生成 UUID"
-                        DesktopAccountKind.MICROSOFT ->
-                            "Microsoft 正版账号" +
-                                if (account.xuid.isNotBlank()) " · XUID ${account.xuid.take(8)}…" else ""
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (!active) {
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = onSelect) { Text("使用这个账号") }
+                val subtitle = when (account.kind) {
+                    DesktopAccountKind.OFFLINE -> null
+                    DesktopAccountKind.MICROSOFT ->
+                        "Microsoft 正版账号" +
+                            if (account.xuid.isNotBlank()) " · XUID ${account.xuid.take(8)}…" else ""
+                }
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             IconButton(onClick = onDelete) {

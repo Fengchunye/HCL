@@ -48,8 +48,12 @@ data class InstanceContentItem(
 }
 
 class InstanceContentManager(private val context: Context) {
-    fun list(instance: GameInstance, kind: InstanceContentKind): List<InstanceContentItem> {
-        val directory = directory(instance, kind)
+    fun list(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+        isolated: Boolean,
+    ): List<InstanceContentItem> {
+        val directory = directory(instance, kind, isolated)
         val entries = directory.listFiles() ?: return emptyList()
         return entries.asSequence()
             .filterNot { it.name.startsWith(".") }
@@ -347,9 +351,10 @@ class InstanceContentManager(private val context: Context) {
         kind: InstanceContentKind,
         name: String,
         enabled: Boolean,
+        isolated: Boolean,
     ): String {
         if (!kind.canToggle) throw IOException("${kind.label}不支持启用或禁用")
-        val directory = directory(instance, kind)
+        val directory = directory(instance, kind, isolated)
         val source = child(directory, name) ?: throw IOException("文件名无效")
         if (!source.exists()) throw IOException("文件不存在：$name")
         val wasEnabled = !name.endsWith(DISABLED_SUFFIX)
@@ -366,15 +371,25 @@ class InstanceContentManager(private val context: Context) {
         return targetName
     }
 
-    fun delete(instance: GameInstance, kind: InstanceContentKind, name: String) {
-        val directory = directory(instance, kind)
+    fun delete(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+        name: String,
+        isolated: Boolean,
+    ) {
+        val directory = directory(instance, kind, isolated)
         val target = child(directory, name) ?: throw IOException("文件名无效")
         if (!target.exists()) throw IOException("文件不存在：$name")
         val removed = if (target.isDirectory) target.deleteRecursively() else target.delete()
         if (!removed) throw IOException("无法删除：$name")
     }
 
-    fun import(instance: GameInstance, kind: InstanceContentKind, uri: Uri): String {
+    fun import(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+        uri: Uri,
+        isolated: Boolean,
+    ): String {
         if (!kind.canImport) throw IOException("${kind.label}不支持从文件导入")
         val rawName = queryDisplayName(uri)
         val name = sanitizeName(rawName)
@@ -384,7 +399,7 @@ class InstanceContentManager(private val context: Context) {
                 "请选择 ${kind.acceptedExtensions.joinToString(" / ") { ".$it" }} 文件",
             )
         }
-        val directory = directory(instance, kind)
+        val directory = directory(instance, kind, isolated)
         val destination = child(directory, name) ?: throw IOException("文件名无效")
         val temp = File(directory, ".hcl-import-${UUID.randomUUID()}.part")
         try {
@@ -403,8 +418,15 @@ class InstanceContentManager(private val context: Context) {
         return name
     }
 
-    fun directory(instance: GameInstance, kind: InstanceContentKind): File {
-        return File(InstancePaths.directory(context, instance), kind.folder).apply { mkdirs() }
+    fun directory(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+        isolated: Boolean,
+    ): File {
+        return File(
+            InstancePaths.gameDirectory(context, instance, isolated),
+            kind.folder,
+        ).apply { mkdirs() }
     }
 
     private fun child(directory: File, name: String): File? {

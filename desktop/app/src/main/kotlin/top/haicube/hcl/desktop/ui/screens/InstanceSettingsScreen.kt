@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Extension
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +61,9 @@ import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.DesktopInstance
 import top.haicube.hcl.desktop.data.DesktopInstanceContentItem
 import top.haicube.hcl.desktop.data.DesktopInstanceContentKind
+import top.haicube.hcl.desktop.data.GameWindowMode
+import top.haicube.hcl.desktop.data.effectiveIsolation
+import top.haicube.hcl.desktop.data.effectiveWindowMode
 import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.ConfirmDialog
 import top.haicube.hcl.desktop.ui.HclCard
@@ -73,6 +79,7 @@ fun InstanceSettingsScreen(
     var loading by remember { mutableStateOf(true) }
     var pendingDelete by remember { mutableStateOf<DesktopInstanceContentItem?>(null) }
     val contentRevision by controller.contentRevision.collectAsState()
+    val settings by controller.settings.collectAsState()
     LaunchedEffect(instance.id, kind, contentRevision) {
         loading = true
         items = controller.listInstanceContent(instance.id, kind)
@@ -127,6 +134,43 @@ fun InstanceSettingsScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(if (instance.gameInstalled) "启动" else "安装并启动")
                 }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        HclCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    text = "版本设置",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(10.dp))
+                SettingDropdownRow(
+                    label = "版本隔离",
+                    hint = "当前：${if (instance.effectiveIsolation(settings)) "独立游戏数据目录" else "共享游戏数据目录"}",
+                    value = when (instance.isolated) {
+                        null -> "跟随全局"
+                        true -> "开启"
+                        false -> "关闭"
+                    },
+                    options = listOf(
+                        "跟随全局" to { controller.setInstanceIsolation(instance.id, null) },
+                        "开启" to { controller.setInstanceIsolation(instance.id, true) },
+                        "关闭" to { controller.setInstanceIsolation(instance.id, false) },
+                    ),
+                )
+                Spacer(Modifier.height(8.dp))
+                SettingDropdownRow(
+                    label = "游戏窗口",
+                    hint = "当前：${instance.effectiveWindowMode(settings).label}",
+                    value = instance.windowMode?.label ?: "跟随全局",
+                    options = buildList {
+                        add("跟随全局" to { controller.setInstanceWindowMode(instance.id, null) })
+                        GameWindowMode.entries.forEach { mode ->
+                            add(mode.label to { controller.setInstanceWindowMode(instance.id, mode) })
+                        }
+                    },
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -236,6 +280,56 @@ fun InstanceSettingsScreen(
             },
             onDismiss = { pendingDelete = null },
         )
+    }
+}
+
+@Composable
+private fun SettingDropdownRow(
+    label: String,
+    hint: String,
+    value: String,
+    options: List<Pair<String, () -> Unit>>,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box {
+            OutlinedButton(
+                onClick = { expanded = true },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(value)
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                options.forEach { (option, action) ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = {
+                            expanded = false
+                            action()
+                        },
+                    )
+                }
+            }
+        }
     }
 }
 

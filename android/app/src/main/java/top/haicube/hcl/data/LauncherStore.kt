@@ -181,6 +181,11 @@ class LauncherStore(context: Context) {
                         loaderVersion = item.optString("loaderVersion", ""),
                         createdAt = item.optLong("createdAt", System.currentTimeMillis()),
                         gameInstalled = item.optBoolean("gameInstalled", false),
+                        isolated = if (item.has("isolated") && !item.isNull("isolated")) {
+                            item.optBoolean("isolated")
+                        } else {
+                            null
+                        },
                     ),
                 )
             }
@@ -191,8 +196,7 @@ class LauncherStore(context: Context) {
     fun saveInstances(instances: List<GameInstance>) {
         val array = JSONArray()
         instances.forEach { instance ->
-            array.put(
-                JSONObject()
+            val entry = JSONObject()
                     .put("id", instance.id)
                     .put("name", instance.name)
                     .put("minecraftVersion", instance.minecraftVersion)
@@ -200,8 +204,9 @@ class LauncherStore(context: Context) {
                     .put("loader", instance.loader)
                     .put("loaderVersion", instance.loaderVersion)
                     .put("createdAt", instance.createdAt)
-                    .put("gameInstalled", instance.gameInstalled),
-            )
+                    .put("gameInstalled", instance.gameInstalled)
+            if (instance.isolated != null) entry.put("isolated", instance.isolated)
+            array.put(entry)
         }
         prefs.edit().putString(KEY_INSTANCES, array.toString()).apply()
     }

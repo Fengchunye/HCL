@@ -1,10 +1,15 @@
 package top.haicube.hcl.desktop.game
 
 import java.io.File
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.net.URI
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Base64
+import javax.imageio.ImageIO
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,20 +23,30 @@ import net.millida.launcher.core.skins.MinecraftServicesClient
 import net.millida.launcher.core.skins.TexturePng
 import top.haicube.hcl.desktop.data.DesktopStore
 
+data class MicrosoftSkinSyncResult(
+    val fetched: Boolean,
+    val slim: Boolean? = null,
+)
+
 /** Fetches the official profile skin and stores it as the local avatar texture. */
 class MicrosoftSkinService(private val store: DesktopStore) {
     private val profileClient = MinecraftServicesClient()
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    suspend fun sync(accountId: String, uuid: String, accessToken: String?): Boolean =
+    suspend fun sync(accountId: String, uuid: String, accessToken: String?): MicrosoftSkinSyncResult =
         withContext(Dispatchers.IO) {
-            val url = if (!accessToken.isNullOrBlank()) {
-                attempt { profileClient.profile(accessToken).skinUrl }
+            val profile = if (!accessToken.isNullOrBlank()) {
+                attempt { profileClient.profile(accessToken) }
             } else {
                 null
-            }?.takeIf { it.isNotBlank() } ?: attempt { sessionSkinUrl(uuid) } ?: return@withContext false
-            val bytes = attempt { Downloader().bytes(secureSkinUrl(url), limit = MAX_BYTES) } ?: return@withContext false
-            if (!validSkin(bytes)) return@withContext false
+            }
+            val profileUrl = profile?.skinUrl?.takeIf { it.isNotBlank() }
+            val session = if (profileUrl == null) attempt { sessionSkin(uuid) } else null
+            val url = profileUrl ?: session?.url ?: return@withContext MicrosoftSkinSyncResult(false, profile?.slim ?: session?.slim)
+            val slim = profile?.takeIf { profileUrl != null }?.slim ?: session?.slim
+            val bytes = attempt { Downloader().bytes(secureSkinUrl(url), limit = MAX_BYTES) }
+                ?: return@withContext MicrosoftSkinSyncResult(false, slim)
+            if (!validSkin(bytes)) return@withContext MicrosoftSkinSyncResult(false, slim)
             val target = store.skinFile(accountId)
             target.parentFile?.mkdirs()
             val temporary = File(target.parentFile, target.name + ".part")
@@ -46,7 +61,13 @@ class MicrosoftSkinService(private val store: DesktopStore) {
             }.onFailure {
                 Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
-            true
+            MicrosoftSkinSyncResult(true, slim)
+        }
+
+    /** Uploads an imported PNG as the licensed account's current skin, downscaling HD skins. */
+    suspend fun upload(accessToken: String, png: ByteArray, slim: Boolean): Unit =
+        withContext(Dispatchers.IO) {
+            profileClient.uploadSkin(accessToken, normalizeForUpload(png), slim)
         }
 
     private suspend fun <T> attempt(block: suspend () -> T): T? = try {
@@ -57,7 +78,12 @@ class MicrosoftSkinService(private val store: DesktopStore) {
         null
     }
 
-    private suspend fun sessionSkinUrl(uuid: String): String? {
+    private data class SessionSkin(
+        val url: String,
+        val slim: Boolean,
+    )
+
+    private suspend fun sessionSkin(uuid: String): SessionSkin? {
         val bare = uuid.replace("-", "").trim().lowercase()
         if (bare.length != 32) return null
         val dashed = "${bare.substring(0, 8)}-${bare.substring(8, 12)}-${bare.substring(12, 16)}" +
@@ -76,8 +102,11 @@ class MicrosoftSkinService(private val store: DesktopStore) {
         val decoded = String(Base64.getDecoder().decode(textures), Charsets.UTF_8)
         return runCatching {
             val skin = json.parseToJsonElement(decoded).jsonObject["textures"]
-                ?.jsonObject?.get("SKIN")?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
-            skin?.takeIf { it.isNotBlank() }
+                ?.jsonObject?.get("SKIN")?.jsonObject
+            val url = skin?.get("url")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: return@runCatching null
+            val model = skin["metadata"]?.jsonObject?.get("model")?.jsonPrimitive?.contentOrNull
+            SessionSkin(url, model.equals("slim", ignoreCase = true))
         }.getOrNull()
     }
 
@@ -97,6 +126,32 @@ class MicrosoftSkinService(private val store: DesktopStore) {
         if (scale !in 1..4) return false
         if (height != 64 * scale && height != 32 * scale) return false
         return true
+    }
+
+    private fun normalizeForUpload(bytes: ByteArray): ByteArray {
+        val image = ImageIO.read(ByteArrayInputStream(bytes))
+            ?: throw IllegalArgumentException("无法读取皮肤图片")
+        val scale = image.width / 64
+        if (scale !in 1..4 || image.width % 64 != 0) {
+            throw IllegalArgumentException("不支持的皮肤尺寸")
+        }
+        if (image.height != 64 * scale && image.height != 32 * scale) {
+            throw IllegalArgumentException("不支持的皮肤尺寸")
+        }
+        if (scale == 1) return bytes
+        val targetHeight = image.height / scale
+        val target = BufferedImage(64, targetHeight, BufferedImage.TYPE_INT_ARGB)
+        target.createGraphics().apply {
+            setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR)
+            drawImage(image, 0, 0, 64, targetHeight, null)
+            dispose()
+        }
+        return ByteArrayOutputStream().use { output ->
+            if (!ImageIO.write(target, "png", output)) {
+                throw IllegalArgumentException("无法转换皮肤图片")
+            }
+            output.toByteArray()
+        }
     }
 
     private companion object {

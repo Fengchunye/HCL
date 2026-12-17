@@ -222,7 +222,8 @@ fun HomeScreen(
                         InstanceCapsuleRow(
                             instance = instance,
                             selected = instance.id == selectedInstance?.id,
-                            onOpen = {
+                            onSelect = { controller.selectInstance(instance.id) },
+                            onOpenSettings = {
                                 controller.selectInstance(instance.id)
                                 settingsInstanceId = instance.id
                             },
@@ -259,7 +260,7 @@ fun HomeScreen(
     deleteTarget?.let { target ->
         ConfirmDialog(
             title = "删除实例",
-            message = "从 HCL 移除“${target.name}”？如果实例文件夹由 HCL 管理，其中的模组、存档和配置也会一并删除。",
+            message = "从 HCL 移除“${target.name}”？如果实例使用独立数据目录，其中的模组、存档和配置也会一并删除；共享数据目录不受影响。",
             confirmLabel = "删除",
             onConfirm = {
                 controller.deleteInstance(target.id)
@@ -340,11 +341,12 @@ private fun AccountOverview(
 private fun InstanceCapsuleRow(
     instance: DesktopInstance,
     selected: Boolean,
-    onOpen: () -> Unit,
+    onSelect: () -> Unit,
+    onOpenSettings: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Surface(
-        onClick = onOpen,
+        onClick = onSelect,
         shape = RoundedCornerShape(999.dp),
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
@@ -395,7 +397,7 @@ private fun InstanceCapsuleRow(
             }
             Spacer(Modifier.width(2.dp))
             CompactIconButton(
-                onClick = onOpen,
+                onClick = onOpenSettings,
                 icon = Icons.Filled.Settings,
                 description = "实例设置",
             )

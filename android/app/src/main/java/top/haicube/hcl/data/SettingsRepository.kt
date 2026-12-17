@@ -27,6 +27,7 @@ data class AppSettings(
     val bootstrapCompleted: Boolean = false,
     val statusTwoColumns: Boolean = false,
     val pureBlack: Boolean = false,
+    val versionIsolationDefault: Boolean = true,
 )
 
 val HCL_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
@@ -77,6 +78,7 @@ class SettingsRepository(private val context: Context) {
         val bootstrapCompleted = booleanPreferencesKey("bootstrap_completed")
         val statusTwoColumns = booleanPreferencesKey("status_two_columns")
         val pureBlack = booleanPreferencesKey("pure_black")
+        val versionIsolationDefault = booleanPreferencesKey("version_isolation_default")
     }
 
     val settings: Flow<AppSettings> = context.hclDataStore.data
@@ -120,6 +122,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setPureBlack(value: Boolean) {
         context.hclDataStore.edit { it[Keys.pureBlack] = value }
     }
+
+    suspend fun setVersionIsolationDefault(value: Boolean) {
+        context.hclDataStore.edit { it[Keys.versionIsolationDefault] = value }
+    }
 }
 
 internal fun mapSettings(prefs: Preferences): AppSettings {
@@ -141,5 +147,6 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         bootstrapCompleted = prefs[keys.bootstrapCompleted] ?: false,
         statusTwoColumns = prefs[keys.statusTwoColumns] ?: false,
         pureBlack = prefs[keys.pureBlack] ?: false,
+        versionIsolationDefault = prefs[keys.versionIsolationDefault] ?: true,
     )
 }

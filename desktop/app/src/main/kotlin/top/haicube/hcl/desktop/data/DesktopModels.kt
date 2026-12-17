@@ -16,6 +16,14 @@ enum class SkinVariant(val label: String) {
 }
 
 @Serializable
+enum class GameWindowMode(val label: String) {
+    DEFAULT("保持游戏设置"),
+    WINDOWED("窗口化"),
+    MAXIMIZED("最大化"),
+    FULLSCREEN("全屏"),
+}
+
+@Serializable
 data class DesktopAccount(
     val id: String,
     val nick: String,
@@ -41,6 +49,10 @@ data class DesktopInstance(
     val gameDir: String = "",
     /** Existing version profile id in [gameDir], when the instance launches a profile already on disk. */
     val launchVersionId: String = "",
+    /** Per-version override; null inherits [DesktopSettings.versionIsolationDefault]. */
+    val isolated: Boolean? = null,
+    /** Per-version game-window override; null inherits [DesktopSettings.gameWindowMode]. */
+    val windowMode: GameWindowMode? = null,
 )
 
 @Serializable
@@ -63,7 +75,17 @@ data class DesktopSettings(
     val lastUpdateCheckAt: Long = 0L,
     /** Folder containing Minecraft version profiles used by "import all instances". */
     val instanceFolderPath: String = defaultInstanceFolderPath(),
+    /** Default for versions that do not override the isolation setting. */
+    val versionIsolationDefault: Boolean = true,
+    /** Default launch state for versions that do not override the window mode. */
+    val gameWindowMode: GameWindowMode = GameWindowMode.DEFAULT,
 )
+
+fun DesktopInstance.effectiveIsolation(settings: DesktopSettings): Boolean =
+    isolated ?: settings.versionIsolationDefault
+
+fun DesktopInstance.effectiveWindowMode(settings: DesktopSettings): GameWindowMode =
+    windowMode ?: settings.gameWindowMode
 
 fun defaultInstanceFolderPath(): String {
     val appData = System.getenv("APPDATA")?.trim().orEmpty()

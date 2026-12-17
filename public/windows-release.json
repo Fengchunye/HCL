@@ -1,23 +1,22 @@
 {
   "available": true,
-  "versionCode": 49,
-  "versionName": "2.0.15",
-  "title": "HaiCubeLauncher 2.0.15",
-  "exeUrl": "/downloads/HaiCubeLauncher-2.0.15-windows-x64.exe",
-  "sha256": "483d3bc316fc7c695025953cd11cdf9968d9c91d2f1f6ec4fd2c5528b2488229",
-  "size": 120646656,
-  "publishedAt": "2026-12-16T17:11:54.990Z",
+  "versionCode": 50,
+  "versionName": "2.0.16",
+  "title": "HaiCubeLauncher 2.0.16",
+  "exeUrl": "/downloads/HaiCubeLauncher-2.0.16-windows-x64.exe",
+  "sha256": "66ea6871fc6c41854f46fc3e6951a5797428463e6c612d513f83544d62e426b1",
+  "size": 120687616,
+  "publishedAt": "2026-12-17T08:04:41.738Z",
   "minVersionCode": null,
   "notes": [
-    "Windows 更新改为免安装方式：下载、校验并暂存便携更新包后，重启时直接替换程序文件，不再运行 EXE 安装程序；2.0.14 及更早客户端首次升级到 2.0.15 仍走原有安装器渠道。",
-    "更新弹窗移除 1/2/3 步骤，改为简洁进度展示；检查、下载、启动和资源导入任务均提供关闭或取消入口。",
-    "账号页内嵌 3D 皮肤管理：可拖动旋转预览、切换史蒂夫/艾利克斯手臂模型、导入 PNG、恢复默认或同步 Microsoft 官方皮肤。",
-    "托盘右键菜单重新设计，采用与整体配色一致的圆角卡片、强调色和社徽。",
-    "更新失败时会尝试由内置更新助手回滚并重启旧版本。"
+    "版本设置新增版本隔离与 Minecraft 游戏窗口启动状态（保持游戏设置/窗口化/最大化/全屏）；设置页新增全局设置。",
+    "关闭版本隔离时，未隔离版本共享实例安装路径中的游戏数据目录；导入的实例默认继承全局版本隔离设置。",
+    "皮肤管理移至账号二级页面；Microsoft 账号自动读取官方手臂模型，本地皮肤导入确认后会同步到 Microsoft 账号。",
+    "首页点击实例只选中当前版本，点击齿轮图标进入实例设置；账号页移除离线副标题、“使用这个账号”按钮以及皮肤页多余说明。"
   ],
-  "githubExeUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.15/HaiCubeLauncher-2.0.15-windows-x64.exe",
-  "portableUrl": "/downloads/HaiCubeLauncher-2.0.15-windows-x64-portable.zip",
-  "portableSha256": "c81f0c99a1e9c4e34a8e73118acd4496a1e7ea0bd4059501dfb4107e89050845",
-  "portableSize": 118600793,
-  "githubPortableUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.15/HaiCubeLauncher-2.0.15-windows-x64-portable.zip"
+  "githubExeUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.16/HaiCubeLauncher-2.0.16-windows-x64.exe",
+  "portableUrl": "/downloads/HaiCubeLauncher-2.0.16-windows-x64-portable.zip",
+  "portableSha256": "0c4b27cbe41c8a0351acc8b4b4d3c17a33e2a29fc6c511ab9c3930de6d6c0e73",
+  "portableSize": 118650767,
+  "githubPortableUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.16/HaiCubeLauncher-2.0.16-windows-x64-portable.zip"
 }

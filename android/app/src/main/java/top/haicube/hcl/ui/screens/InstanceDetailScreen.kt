@@ -86,6 +86,7 @@ internal fun InstanceDetailScreen(
     var pendingImportKind by remember { mutableStateOf<InstanceContentKind?>(null) }
     var pendingDelete by remember { mutableStateOf<InstanceContentItem?>(null) }
     val contentRevision by viewModel.contentRevision.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val installState = install?.takeIf { it.instanceId == instance.id }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
@@ -150,6 +151,14 @@ internal fun InstanceDetailScreen(
                 viewModel = viewModel,
                 instance = instance,
                 installState = installState,
+            )
+        }
+
+        item {
+            VersionIsolationCard(
+                instance = instance,
+                globalDefault = settings.versionIsolationDefault,
+                onSelect = { isolated -> viewModel.setInstanceIsolation(instance.id, isolated) },
             )
         }
 
@@ -253,6 +262,52 @@ internal fun InstanceDetailScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun VersionIsolationCard(
+    instance: GameInstance,
+    globalDefault: Boolean,
+    onSelect: (Boolean?) -> Unit,
+) {
+    val effective = instance.isolated ?: globalDefault
+    val source = if (instance.isolated == null) "跟随全局" else "版本单独设置"
+    HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+        Column {
+            Text(
+                text = "版本隔离",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = "关闭后与其他未隔离版本共用游戏数据目录。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val options = listOf<Pair<String, Boolean?>>(
+                    "跟随全局" to null,
+                    "开启" to true,
+                    "关闭" to false,
+                )
+                options.forEach { (label, value) ->
+                    ContentKindChip(
+                        label = label,
+                        selected = instance.isolated == value,
+                        onClick = { onSelect(value) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "当前生效：${if (effective) "隔离" else "共享"}（$source）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

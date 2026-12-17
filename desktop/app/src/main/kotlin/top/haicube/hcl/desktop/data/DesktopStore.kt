@@ -72,19 +72,45 @@ class DesktopStore(rootOverride: File? = null) {
         write(windowFile, json.encodeToString(DesktopWindowPosition.serializer(), DesktopWindowPosition(x, y)))
     }
 
+    /** Version-file root: the existing .minecraft for imported versions, otherwise the instance's own folder. */
     fun instanceDir(instance: DesktopInstance): File =
         instance.gameDir.takeIf { it.isNotBlank() }?.let(::File) ?: File(instanceRoot, instance.id)
 
-    /** True when the instance directory belongs to this HCL data root and can be deleted with the instance. */
-    fun ownsInstanceDir(instance: DesktopInstance): Boolean {
-        if (instance.gameDir.isBlank()) return true
-        return runCatching {
-            instanceDir(instance).canonicalFile.startsWith(instanceRoot.canonicalFile)
-        }.getOrDefault(false)
+    /** HCL-owned directory used as the isolated game directory for this instance. */
+    fun isolatedDataDir(instance: DesktopInstance): File = File(instanceRoot, instance.id)
+
+    /**
+     * Game-data directory used when version isolation is off. The configured
+     * instance folder is the base .minecraft installation, so unisolated
+     * versions share saves, mods, configs and options with it (and each other).
+     */
+    fun sharedGameDir(settings: DesktopSettings): File {
+        val configured = settings.instanceFolderPath.trim()
+        if (configured.isNotEmpty()) {
+            val selected = File(configured)
+            if (selected.isDirectory) {
+                val nested = File(selected, ".minecraft")
+                sequenceOf(selected, nested)
+                    .firstOrNull { File(it, "versions").isDirectory }
+                    ?.let { return it }
+                if (selected.name.equals("versions", ignoreCase = true)) {
+                    return selected.parentFile ?: selected
+                }
+                if (nested.isDirectory) return nested
+                return selected
+            }
+        }
+        val appData = System.getenv("APPDATA")?.trim().orEmpty()
+        if (appData.isNotEmpty()) return File(appData, ".minecraft")
+        return File(root, "shared-game")
     }
 
-    fun ensureInstanceDir(instance: DesktopInstance): File {
-        val directory = instanceDir(instance)
+    /** Effective game-data directory for [instance], respecting its isolation override. */
+    fun gameDataDir(instance: DesktopInstance, settings: DesktopSettings): File =
+        if (instance.effectiveIsolation(settings)) isolatedDataDir(instance) else sharedGameDir(settings)
+
+    fun ensureGameDataDir(instance: DesktopInstance, settings: DesktopSettings): File {
+        val directory = gameDataDir(instance, settings)
         directory.mkdirs()
         listOf("mods", "resourcepacks", "shaderpacks", "saves", "config").forEach { name ->
             File(directory, name).mkdirs()

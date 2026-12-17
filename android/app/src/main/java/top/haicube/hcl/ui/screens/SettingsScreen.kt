@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
@@ -115,7 +116,7 @@ fun SettingsScreen(
             ScreenHeading(
                 eyebrow = "HaiCubeLauncher",
                 title = "设置",
-                subtitle = "外观、更新、诊断与关于",
+                subtitle = "游戏、外观、更新、诊断与关于",
             )
         }
         item {
@@ -124,6 +125,10 @@ fun SettingsScreen(
         item { CardGap() }
         item {
             DownloadCard(viewModel = viewModel, settings = settings)
+        }
+        item { CardGap() }
+        item {
+            GameCard(viewModel, settings)
         }
         item { CardGap() }
         item {
@@ -141,6 +146,31 @@ fun SettingsScreen(
         item {
             AboutCard(context = LocalContext.current, viewModel = viewModel)
         }
+    }
+}
+
+@Composable
+private fun GameCard(
+    viewModel: HclViewModel,
+    settings: AppSettings,
+) {
+    HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+        SectionTitle(
+            icon = Icons.Filled.Layers,
+            title = "全局设置",
+            subtitle = "版本隔离与数据目录",
+        )
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            title = "版本隔离（默认）",
+            subtitle = if (settings.versionIsolationDefault) {
+                "每个版本默认使用独立的游戏数据目录；版本设置可单独覆盖。"
+            } else {
+                "未单独设置的版本共用同一个游戏数据目录；版本设置可单独覆盖。"
+            },
+            checked = settings.versionIsolationDefault,
+            onCheckedChange = viewModel::setVersionIsolationDefault,
+        )
     }
 }
 

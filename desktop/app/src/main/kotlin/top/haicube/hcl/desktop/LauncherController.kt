@@ -54,6 +54,7 @@ import top.haicube.hcl.desktop.data.DesktopSettings
 import top.haicube.hcl.desktop.data.DesktopStore
 import top.haicube.hcl.desktop.data.DesktopVault
 import top.haicube.hcl.desktop.data.DesktopWindowsRelease
+import top.haicube.hcl.desktop.data.GameWindowMode
 import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
@@ -102,8 +103,8 @@ data class DesktopUpdateState(
 )
 
 object DesktopBuildInfo {
-    const val VERSION = "2.0.15"
-    const val VERSION_CODE = 49
+    const val VERSION = "2.0.16"
+    const val VERSION_CODE = 50
     const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
     const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
 
@@ -133,6 +134,7 @@ class LauncherController(
     private val updater = WindowsUpdater(store)
     private val refreshLock = Mutex()
     private val skinSyncs = mutableSetOf<String>()
+    private val profileSkinUploadJobs = mutableMapOf<String, Job>()
     private var loginJob: Job? = null
     private var launchJob: Job? = null
     private var updateCheckJob: Job? = null
@@ -152,8 +154,8 @@ class LauncherController(
     init {
         normalizeSelections()
         accounts.value
-            .filter { it.kind == DesktopAccountKind.MICROSOFT && it.autoSkin && !store.skinFile(it.id).isFile }
-            .forEach { account -> startMicrosoftSkinSync(account, null, replaceExisting = false) }
+            .filter { it.kind == DesktopAccountKind.MICROSOFT && it.autoSkin }
+            .forEach { account -> startMicrosoftSkinSync(account, null) }
         startUpdateScheduler()
     }
 
@@ -185,7 +187,7 @@ class LauncherController(
             "shader" -> "shaderpacks"
             else -> return null
         }
-        return File(store.ensureInstanceDir(instance), folder).also { it.mkdirs() }
+        return File(store.ensureGameDataDir(instance, settings.value), folder).also { it.mkdirs() }
     }
 
     fun contentDownloadDirectory(): File =
@@ -197,7 +199,7 @@ class LauncherController(
     ): List<DesktopInstanceContentItem> = withContext(Dispatchers.IO) {
         val instance = instances.value.firstOrNull { it.id == instanceId } ?: return@withContext emptyList()
         runCatching {
-            DesktopInstanceContentManager.list(store.ensureInstanceDir(instance), kind)
+            DesktopInstanceContentManager.list(store.ensureGameDataDir(instance, settings.value), kind)
         }.getOrDefault(emptyList())
     }
 
@@ -212,7 +214,7 @@ class LauncherController(
                     val instance = instances.value.firstOrNull { it.id == instanceId }
                         ?: throw IOException("实例不存在")
                     DesktopInstanceContentManager.import(
-                        store.ensureInstanceDir(instance),
+                        store.ensureGameDataDir(instance, settings.value),
                         kind,
                         sourceFile,
                     )
@@ -239,7 +241,7 @@ class LauncherController(
                     val instance = instances.value.firstOrNull { it.id == instanceId }
                         ?: throw IOException("实例不存在")
                     DesktopInstanceContentManager.setEnabled(
-                        store.ensureInstanceDir(instance),
+                        store.ensureGameDataDir(instance, settings.value),
                         kind,
                         name,
                         enabled,
@@ -265,7 +267,7 @@ class LauncherController(
                     val instance = instances.value.firstOrNull { it.id == instanceId }
                         ?: throw IOException("实例不存在")
                     DesktopInstanceContentManager.delete(
-                        store.ensureInstanceDir(instance),
+                        store.ensureGameDataDir(instance, settings.value),
                         kind,
                         name,
                     )
@@ -283,7 +285,7 @@ class LauncherController(
     fun openInstanceFolder(instanceId: String) {
         val instance = instances.value.firstOrNull { it.id == instanceId } ?: return
         runCatching {
-            val directory = store.ensureInstanceDir(instance)
+            val directory = store.ensureGameDataDir(instance, settings.value)
             Desktop.getDesktop().open(directory)
         }.onFailure {
             notify("无法打开实例文件夹：${it.message ?: "未知错误"}")
@@ -361,7 +363,7 @@ class LauncherController(
             DesktopModpackInstaller().install(
                 packageFile,
                 pack,
-                store.ensureInstanceDir(instance),
+                store.ensureGameDataDir(instance, settings.value),
                 onProgress,
             )
             notify("已导入整合包：${instance.name}")
@@ -600,9 +602,13 @@ class LauncherController(
     }
 
     fun updateSettings(transform: (DesktopSettings) -> DesktopSettings) {
-        val next = transform(settings.value)
+        val previous = settings.value
+        val next = transform(previous)
         settings.value = next
         store.saveSettings(next)
+        if (previous.versionIsolationDefault != next.versionIsolationDefault) {
+            contentRevision.value += 1
+        }
     }
 
     fun selectAccount(id: String) {
@@ -615,11 +621,37 @@ class LauncherController(
         updateSettings { it.copy(selectedInstanceId = id) }
     }
 
+    fun setInstanceIsolation(id: String, isolated: Boolean?) {
+        val current = instances.value.firstOrNull { it.id == id } ?: return
+        if (current.isolated == isolated) return
+        val next = instances.value.map { if (it.id == id) it.copy(isolated = isolated) else it }
+        instances.value = next
+        store.saveInstances(next)
+        contentRevision.value += 1
+    }
+
+    fun setInstanceWindowMode(id: String, mode: GameWindowMode?) {
+        val current = instances.value.firstOrNull { it.id == id } ?: return
+        if (current.windowMode == mode) return
+        val next = instances.value.map { if (it.id == id) it.copy(windowMode = mode) else it }
+        instances.value = next
+        store.saveInstances(next)
+    }
+
+    fun sharedGameDir(): File = store.sharedGameDir(settings.value)
+
+    fun uploadLocalMicrosoftSkin(accountId: String) {
+        startMicrosoftProfileSkinUpload(accountId)
+    }
+
     fun setAccountSkinModel(accountId: String, variant: SkinVariant) {
         val current = accounts.value.firstOrNull { it.id == accountId } ?: return
         if (current.skinVariant == variant) return
         updateAccount(accountId) { it.copy(skinVariant = variant) }
         skinRevision.value += 1
+        if (current.kind == DesktopAccountKind.MICROSOFT && !current.autoSkin) {
+            startMicrosoftProfileSkinUpload(accountId)
+        }
     }
 
     fun importAccountSkin(accountId: String, source: File): Boolean {
@@ -659,7 +691,11 @@ class LauncherController(
             it.copy(autoSkin = if (it.kind == DesktopAccountKind.MICROSOFT) false else it.autoSkin)
         }
         skinRevision.value += 1
-        notify("已更新 ${account.nick} 的皮肤")
+        if (account.kind == DesktopAccountKind.MICROSOFT) {
+            startMicrosoftProfileSkinUpload(accountId)
+        } else {
+            notify("已更新 ${account.nick} 的皮肤（离线账号仅用于启动器预览）")
+        }
         return true
     }
 
@@ -683,8 +719,8 @@ class LauncherController(
         }
         scope.launch {
             try {
-                val fetched = skinService.sync(account.id, account.uuid, null)
-                if (!fetched) {
+                val result = skinService.sync(account.id, account.uuid, null)
+                if (!result.fetched) {
                     notify("无法获取 Microsoft 官方皮肤，请检查网络后重试")
                     return@launch
                 }
@@ -693,7 +729,13 @@ class LauncherController(
                     store.removeSkin(accountId)
                     return@launch
                 }
-                updateAccount(accountId) { it.copy(autoSkin = true) }
+                val variant = result.slim?.let(::skinVariantFor)
+                updateAccount(accountId) {
+                    it.copy(
+                        autoSkin = true,
+                        skinVariant = variant ?: it.skinVariant,
+                    )
+                }
                 skinRevision.value += 1
                 notify("已恢复 Microsoft 官方皮肤")
             } catch (cancelled: CancellationException) {
@@ -778,7 +820,7 @@ class LauncherController(
                             val account = saveMicrosoftAccount(poll)
                             login.value = null
                             notify("已登录微软账号：${account.nick}")
-                            startMicrosoftSkinSync(account, poll.session.accessToken, replaceExisting = true)
+                            startMicrosoftSkinSync(account, poll.session.accessToken)
                             return@launch
                         }
                     }
@@ -884,23 +926,24 @@ class LauncherController(
     private fun startMicrosoftSkinSync(
         account: DesktopAccount,
         accessToken: String?,
-        replaceExisting: Boolean,
     ) {
         if (account.kind != DesktopAccountKind.MICROSOFT || !account.autoSkin) return
-        if (!replaceExisting && store.skinFile(account.id).isFile) return
         synchronized(skinSyncs) {
             if (!skinSyncs.add(account.id)) return
         }
         scope.launch {
             try {
-                val fetched = skinService.sync(account.id, account.uuid, accessToken)
-                if (fetched) {
-                    val current = accounts.value.firstOrNull { it.id == account.id }
-                    if (current == null) {
-                        store.removeSkin(account.id)
-                    } else if (current.autoSkin) {
-                        skinRevision.value += 1
+                val result = skinService.sync(account.id, account.uuid, accessToken)
+                if (!result.fetched && result.slim == null) return@launch
+                val current = accounts.value.firstOrNull { it.id == account.id }
+                if (current == null) {
+                    store.removeSkin(account.id)
+                } else if (current.autoSkin) {
+                    val variant = result.slim?.let(::skinVariantFor)
+                    if (variant != null && variant != current.skinVariant) {
+                        updateAccount(account.id) { it.copy(skinVariant = variant) }
                     }
+                    skinRevision.value += 1
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -911,6 +954,40 @@ class LauncherController(
             }
         }
     }
+
+    private fun startMicrosoftProfileSkinUpload(accountId: String) {
+        synchronized(profileSkinUploadJobs) {
+            profileSkinUploadJobs.remove(accountId)?.cancel()
+        }
+        val job = scope.launch {
+            delay(200)
+            try {
+                val account = accounts.value.firstOrNull { it.id == accountId } ?: return@launch
+                if (account.kind != DesktopAccountKind.MICROSOFT || account.autoSkin) return@launch
+                val file = store.skinFile(accountId)
+                if (!file.isFile) return@launch
+                notify("正在将 ${account.nick} 的皮肤同步到 Minecraft 账号…")
+                val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                val session = microsoftSession(account)
+                skinService.upload(
+                    accessToken = session.accessToken,
+                    png = bytes,
+                    slim = account.skinVariant == SkinVariant.ALEX,
+                )
+                notify("已将 ${account.nick} 的皮肤同步到 Minecraft 账号")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                notify("同步 Minecraft 账号皮肤失败：${error.message ?: "未知错误"}")
+            }
+        }
+        synchronized(profileSkinUploadJobs) {
+            profileSkinUploadJobs[accountId] = job
+        }
+    }
+
+    private fun skinVariantFor(slim: Boolean): SkinVariant =
+        if (slim) SkinVariant.ALEX else SkinVariant.STEVE
 
     suspend fun listVersions(): List<VersionManifest.ManifestEntry> {
         val layout = GameLayout(store.root).also { it.ensure() }
@@ -963,7 +1040,7 @@ class LauncherController(
             loader = loader,
             loaderVersion = loaderVersion.trim(),
         )
-        store.ensureInstanceDir(instance)
+        store.ensureGameDataDir(instance, settings.value)
         val next = instances.value + instance
         instances.value = next
         store.saveInstances(next)
@@ -1050,9 +1127,7 @@ class LauncherController(
         if (settings.value.selectedInstanceId == id) {
             updateSettings { it.copy(selectedInstanceId = next.firstOrNull()?.id.orEmpty()) }
         }
-        if (store.ownsInstanceDir(target)) {
-            runCatching { store.instanceDir(target).deleteRecursively() }
-        }
+        runCatching { store.isolatedDataDir(target).deleteRecursively() }
         notify("已删除实例：${target.name}")
     }
 
@@ -1071,8 +1146,8 @@ class LauncherController(
         launchJob = scope.launch {
             try {
                 val session = sessionFor(player)
-                if (player.kind == DesktopAccountKind.MICROSOFT && player.autoSkin && !store.skinFile(player.id).isFile) {
-                    startMicrosoftSkinSync(player, session.accessToken, replaceExisting = false)
+                if (player.kind == DesktopAccountKind.MICROSOFT && player.autoSkin) {
+                    startMicrosoftSkinSync(player, session.accessToken)
                 }
                 val result = gameLauncher.launch(instance, session, settings.value) { stage, fraction ->
                     operation.value = operation.value?.copy(stage = stage, progress = fraction)

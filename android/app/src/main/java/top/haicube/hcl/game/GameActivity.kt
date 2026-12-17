@@ -244,6 +244,7 @@ class GameActivity : ComponentActivity() {
         setContentView(root)
 
         val instanceDir = intent.getStringExtra(EXTRA_INSTANCE_DIR).orEmpty()
+        val gameDir = intent.getStringExtra(EXTRA_GAME_DIR).orEmpty().ifBlank { instanceDir }
         val versionId = intent.getStringExtra(EXTRA_VERSION_ID).orEmpty()
         val instanceName = intent.getStringExtra(EXTRA_INSTANCE_NAME).orEmpty()
         val nick = intent.getStringExtra(EXTRA_NICK).orEmpty()
@@ -263,6 +264,7 @@ class GameActivity : ComponentActivity() {
         scope.launch {
             launchGame(
                 instanceDir = File(instanceDir),
+                gameDir = File(gameDir),
                 versionId = versionId,
                 nick = nick,
                 uuid = uuid,
@@ -277,6 +279,7 @@ class GameActivity : ComponentActivity() {
 
     private suspend fun launchGame(
         instanceDir: File,
+        gameDir: File,
         versionId: String,
         nick: String,
         uuid: String,
@@ -370,7 +373,7 @@ class GameActivity : ComponentActivity() {
                                 gameVersion = versionId,
                                 releaseTime = base.releaseTime,
                                 sdl = base.sdlWindow,
-                                instanceDir = instanceDir,
+                                instanceDir = gameDir,
                             ),
                             javaMaximum = baseRequirement.maximum,
                         ) { transfer -> reportTransfer("下载运行时组件", transfer) }
@@ -426,7 +429,7 @@ class GameActivity : ComponentActivity() {
                 gameVersion = versionId,
                 releaseTime = resolved.releaseTime,
                 sdl = resolved.sdlWindow,
-                instanceDir = instanceDir,
+                instanceDir = gameDir,
             )
             val gameRuntime = runtime?.takeIf { it.javaMajor >= requirement.minimum } ?: run {
                 postStatus("准备运行时组件（Java ${requirement.minimum}）…")
@@ -471,7 +474,7 @@ class GameActivity : ComponentActivity() {
             val launchRequest = LaunchRequest(
                 version = resolved,
                 session = session,
-                gameDir = instanceDir,
+                gameDir = gameDir,
                 memoryMb = heapMb,
                 windowWidth = windowWidth,
                 windowHeight = windowHeight,
@@ -497,7 +500,7 @@ class GameActivity : ComponentActivity() {
             val pack = PackRuntime(applicationContext, gameRuntime, logFile, sdl)
             packRuntime = pack
             postStatus("准备窗口层…")
-            pack.prepare(instanceDir, windowWidth, windowHeight)
+            pack.prepare(gameDir, windowWidth, windowHeight)
             packPrepared = true
             pack.attachSurface(surface, windowWidth, windowHeight)
             surfaceView.sink.screenSize(windowWidth, windowHeight)
@@ -863,6 +866,7 @@ class GameActivity : ComponentActivity() {
             8_000L, 12_000L, 15_000L, 20_000L, 30_000L, 40_000L,
         )
         const val EXTRA_INSTANCE_DIR = "hcl.instance.dir"
+        const val EXTRA_GAME_DIR = "hcl.game.dir"
         const val EXTRA_VERSION_ID = "hcl.version.id"
         const val EXTRA_INSTANCE_NAME = "hcl.instance.name"
         const val EXTRA_NICK = "hcl.account.nick"

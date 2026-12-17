@@ -43,10 +43,12 @@ import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
+import top.haicube.hcl.desktop.data.GameWindowMode
 import top.haicube.hcl.desktop.game.AutoMemory
 import top.haicube.hcl.desktop.game.MinecraftInstallationScanner
 import top.haicube.hcl.desktop.ui.HCL_ACCENTS
 import top.haicube.hcl.desktop.ui.Badge
+import top.haicube.hcl.desktop.ui.ChoiceChip
 import top.haicube.hcl.desktop.ui.HclCard
 import top.haicube.hcl.desktop.ui.PageHeader
 import top.haicube.hcl.desktop.ui.UpdateSettingsCard
@@ -210,6 +212,50 @@ fun SettingsScreen(controller: LauncherController) {
             Spacer(Modifier.height(6.dp))
             Text(
                 "镜像覆盖 Mojang 版本清单、客户端、依赖库、资源和 Fabric 元数据，失败时会自动回退官方源。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        SettingsCard("全局设置") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("版本隔离（默认）", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (settings.versionIsolationDefault) {
+                            "版本默认使用独立的游戏数据目录；可在版本设置中单独覆盖。"
+                        } else {
+                            "未单独设置的版本共用游戏数据目录：${controller.sharedGameDir().absolutePath}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.versionIsolationDefault,
+                    onCheckedChange = { checked ->
+                        controller.updateSettings { it.copy(versionIsolationDefault = checked) }
+                    },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("游戏窗口启动状态（默认）", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameWindowMode.entries.forEach { mode ->
+                    ChoiceChip(
+                        label = mode.label,
+                        selected = settings.gameWindowMode == mode,
+                        onClick = {
+                            controller.updateSettings { it.copy(gameWindowMode = mode) }
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "版本设置可继承全局或单独覆盖；关闭隔离时，未隔离版本共用实例安装路径中的游戏数据目录。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

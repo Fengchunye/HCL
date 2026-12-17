@@ -419,6 +419,16 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.setPureBlack(value) }
     }
 
+    fun setVersionIsolationDefault(value: Boolean) {
+        viewModelScope.launch {
+            repository.setVersionIsolationDefault(value)
+            contentRevision.update { it + 1 }
+        }
+    }
+
+    fun isVersionIsolated(instance: GameInstance): Boolean =
+        instance.isolated ?: settings.value.versionIsolationDefault
+
     /* ---------- account ---------- */
 
     fun addOfflineAccount(name: String): Boolean {
@@ -916,7 +926,9 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         store.saveInstances(next)
         selectedInstanceId.value = instance.id
         store.saveSelectedInstanceId(instance.id)
-        runCatching { InstancePaths.ensure(app, instance) }
+        val isolated = isVersionIsolated(instance)
+        runCatching { InstancePaths.ensureCoreDirectory(app, instance) }
+        runCatching { InstancePaths.ensureGameDirectory(app, instance, isolated) }
         return instance
     }
 
@@ -971,18 +983,29 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         store.saveSelectedInstanceId(id)
     }
 
+    fun setInstanceIsolation(instanceId: String, isolated: Boolean?) {
+        val current = instances.value.firstOrNull { it.id == instanceId } ?: return
+        if (current.isolated == isolated) return
+        val next = instances.value.map {
+            if (it.id == instanceId) it.copy(isolated = isolated) else it
+        }
+        instances.value = next
+        store.saveInstances(next)
+        contentRevision.update { it + 1 }
+    }
+
     suspend fun listInstanceContent(
         instance: GameInstance,
         kind: InstanceContentKind,
     ): List<InstanceContentItem> = withContext(Dispatchers.IO) {
-        contentManager.list(instance, kind)
+        contentManager.list(instance, kind, isVersionIsolated(instance))
     }
 
     fun importInstanceContent(instance: GameInstance, kind: InstanceContentKind, uri: Uri) {
         viewModelScope.launch {
             try {
                 val name = withContext(Dispatchers.IO) {
-                    contentManager.import(instance, kind, uri)
+                    contentManager.import(instance, kind, uri, isVersionIsolated(instance))
                 }
                 notifyUser("已添加到${kind.label}：$name")
                 contentRevision.update { it + 1 }
@@ -1003,7 +1026,13 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    contentManager.setEnabled(instance, kind, name, enabled)
+                    contentManager.setEnabled(
+                        instance,
+                        kind,
+                        name,
+                        enabled,
+                        isVersionIsolated(instance),
+                    )
                 }
                 contentRevision.update { it + 1 }
             } catch (error: CancellationException) {
@@ -1022,7 +1051,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    contentManager.delete(instance, kind, name)
+                    contentManager.delete(instance, kind, name, isVersionIsolated(instance))
                 }
                 notifyUser("已删除：${name.removeSuffix(InstanceContentManager.DISABLED_SUFFIX)}")
                 contentRevision.update { it + 1 }
@@ -1090,7 +1119,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                 loaderVersion = pack.loaderVersion,
                 preferredName = pack.name,
             )
-            val root = InstancePaths.ensure(app, instance)
+            val root = InstancePaths.ensureGameDirectory(app, instance, isVersionIsolated(instance))
             ModpackInstaller(api, packageFile).install(pack, root) { stage, current, total ->
                 modpackImport.value = modpackImport.value?.copy(
                     stage = stage,
@@ -1168,9 +1197,15 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun openGame(instance: GameInstance, session: GameSession) {
-        val directory = InstancePaths.ensure(app, instance)
+        val coreDirectory = InstancePaths.ensureCoreDirectory(app, instance)
+        val gameDirectory = InstancePaths.ensureGameDirectory(
+            app,
+            instance,
+            isVersionIsolated(instance),
+        )
         val intent = Intent(app, GameActivity::class.java).apply {
-            putExtra(GameActivity.EXTRA_INSTANCE_DIR, directory.absolutePath)
+            putExtra(GameActivity.EXTRA_INSTANCE_DIR, coreDirectory.absolutePath)
+            putExtra(GameActivity.EXTRA_GAME_DIR, gameDirectory.absolutePath)
             putExtra(GameActivity.EXTRA_VERSION_ID, instance.minecraftVersion)
             putExtra(GameActivity.EXTRA_INSTANCE_NAME, instance.name)
             putExtra(GameActivity.EXTRA_NICK, session.nick)
@@ -1551,6 +1586,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                         app,
                         targetInstance,
                         project.projectType,
+                        isVersionIsolated(targetInstance),
                     ) ?: throw IllegalStateException("该资源类型不支持安装到实例")
                     installDir.mkdirs()
                     tempFile.copyTo(File(installDir, filename), overwrite = true)

@@ -43,7 +43,7 @@ class MinecraftCoreInstaller(
         instance: GameInstance,
         onProgress: (CoreInstallProgress) -> Unit,
     ): CoreInstallResult = withContext(Dispatchers.IO) {
-        val root = InstancePaths.ensure(context, instance)
+        val root = InstancePaths.ensureCoreDirectory(context, instance)
         when (instance.loader) {
             "Vanilla" -> installVanilla(instance, root, onProgress)
             "Fabric" -> {

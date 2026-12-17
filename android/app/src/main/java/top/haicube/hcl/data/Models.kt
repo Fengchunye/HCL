@@ -88,6 +88,8 @@ data class GameInstance(
     val loaderVersion: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val gameInstalled: Boolean = false,
+    /** Per-instance override; null inherits AppSettings.versionIsolationDefault. */
+    val isolated: Boolean? = null,
 )
 
 data class MinecraftVersion(

@@ -12,6 +12,7 @@ import net.millida.launcher.core.http.Downloader
 import net.millida.launcher.core.http.TransferProgress
 import net.millida.launcher.core.install.GameInstaller
 import net.millida.launcher.core.install.InstallStage
+import net.millida.launcher.core.game.VideoSettings
 import net.millida.launcher.core.launch.LaunchRequest
 import net.millida.launcher.core.launch.LaunchSpecBuilder
 import net.millida.launcher.core.loader.ForgeFamilyInstaller
@@ -28,9 +29,11 @@ import net.millida.launcher.core.runtime.JavaRequirement
 import top.haicube.hcl.desktop.data.DesktopInstance
 import top.haicube.hcl.desktop.data.DesktopSettings
 import top.haicube.hcl.desktop.data.DesktopStore
+import top.haicube.hcl.desktop.data.GameWindowMode
 import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
+import top.haicube.hcl.desktop.data.effectiveWindowMode
 
 data class GameLaunchResult(
     val process: Process,
@@ -66,6 +69,7 @@ class GameLauncher(
         if (instance.gameDir.isNotBlank() && !instanceDir.isDirectory) {
             throw IOException("实例文件夹不存在：${instanceDir.absolutePath}")
         }
+        val gameDataDir = store.ensureGameDataDir(instance, settings)
         val layout = GameLayout(instanceDir).also { it.ensure() }
         val downloader = Downloader(source = DownloadSource.fromId(settings.downloadSource))
         val resolver = VersionResolver(layout, downloader, HostProfile.WINDOWS_X64)
@@ -153,7 +157,7 @@ class GameLauncher(
         val launchRequest = LaunchRequest(
             version = resolved,
             session = session,
-            gameDir = instanceDir,
+            gameDir = gameDataDir,
             memoryMb = if (settings.memoryMode == MEMORY_MODE_MANUAL) {
                 settings.memoryMb.coerceIn(MEMORY_MIN_MB, MEMORY_MAX_MB)
             } else {
@@ -184,15 +188,26 @@ class GameLauncher(
         command += spec.gameArgs
         val log = File(layout.logs, "hcl-game.log")
         log.parentFile?.mkdirs()
+        val windowMode = instance.effectiveWindowMode(settings)
+        when (windowMode) {
+            GameWindowMode.FULLSCREEN ->
+                VideoSettings.setOptions(gameDataDir, mapOf("fullscreen" to "true"))
+            GameWindowMode.WINDOWED, GameWindowMode.MAXIMIZED ->
+                VideoSettings.setOptions(gameDataDir, mapOf("fullscreen" to "false"))
+            GameWindowMode.DEFAULT -> Unit
+        }
         onProgress("启动 Minecraft…", null)
         val process = try {
             ProcessBuilder(command)
-                .directory(instanceDir)
+                .directory(gameDataDir)
                 .redirectErrorStream(true)
                 .redirectOutput(log)
                 .start()
         } catch (error: IOException) {
             throw IOException("无法启动 Minecraft：${error.message}。日志：${log.absolutePath}", error)
+        }
+        if (windowMode == GameWindowMode.MAXIMIZED) {
+            GameWindowMaximizer.maximizeWhenReady(process)
         }
         GameLaunchResult(process, log, actualVersionId)
     }
