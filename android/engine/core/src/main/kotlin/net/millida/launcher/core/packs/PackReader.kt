@@ -29,16 +29,67 @@ class PackReader(
     @Throws(IOException::class)
     suspend fun read(unpacked: File, nameHint: String = ""): PackContent {
         val root = PackArchive.root(unpacked)
-        return when {
-            File(root, MRPACK_INDEX).isFile -> readMrpack(root, nameHint)
-            File(root, CF_MANIFEST).isFile -> readCurseForge(root, nameHint)
-            File(root, MILLIDA_MANIFEST).isFile -> readMillida(root, nameHint)
-            File(root, MULTIMC_PACK).isFile -> readMultiMc(root, nameHint)
-            else -> throw IOException(
+        return when (format(unpacked)) {
+            PackFormat.MODRINTH -> readMrpack(root, nameHint)
+            PackFormat.CURSEFORGE -> readCurseForge(root, nameHint)
+            PackFormat.MILLIDA -> readMillida(root, nameHint)
+            PackFormat.MULTIMC -> readMultiMc(root, nameHint)
+            PackFormat.GENERIC -> throw IOException(
                 tr("в архиве нет ни modrinth.index.json, ни manifest.json — это не файл сборки, выбери .mrpack или zip со сборкой"),
             )
         }
     }
+
+    /** Classifies an unpacked archive without downloading or writing anything. */
+    fun format(unpacked: File): PackFormat {
+        val root = PackArchive.root(unpacked)
+        return when {
+            File(root, MRPACK_INDEX).isFile -> PackFormat.MODRINTH
+            looksLikeCurseForge(root) -> PackFormat.CURSEFORGE
+            File(root, MILLIDA_MANIFEST).isFile -> PackFormat.MILLIDA
+            looksLikeMultiMc(root) -> PackFormat.MULTIMC
+            else -> PackFormat.GENERIC
+        }
+    }
+
+    /**
+     * A zip with mods/config/saves and no manifest. It has no version or loader
+     * of its own, so the caller decides the target instead of guessing one.
+     */
+    @Throws(IOException::class)
+    fun readGeneric(unpacked: File, nameHint: String = ""): PackContent = packJson(BROKEN_FILE_LIST) {
+        val content = PackArchive.contentRoot(unpacked)
+        if (!PackArchive.hasGameContent(content)) {
+            throw IOException(
+                tr("в архиве нет ни manifest.json, ни modrinth.index.json, ни mmc-pack.json и нет папок сборки"),
+            )
+        }
+        PackContent(
+            plan = PackPlan(
+                name = nameHint.trim().takeIf { it.isNotEmpty() } ?: tr("Сборка"),
+                gameVersion = "",
+                loader = LoaderKind.VANILLA,
+                source = PackSource.FILE,
+            ),
+            trees = listOf(content),
+        )
+    }
+
+    private fun looksLikeCurseForge(root: File): Boolean {
+        if (!File(root, CF_MANIFEST).isFile) return false
+        val manifest = readJson(File(root, CF_MANIFEST)) ?: return false
+        return manifest["minecraft"] is JsonObject &&
+            (manifest["files"] is JsonArray ||
+                manifest.text("manifestType") == "minecraftModpack")
+    }
+
+    private fun looksLikeMultiMc(root: File): Boolean {
+        if (!File(root, MULTIMC_PACK).isFile) return false
+        return readJson(File(root, MULTIMC_PACK))?.get("components") is JsonArray
+    }
+
+    private fun readJson(file: File): JsonObject? =
+        runCatching { MojangJson.parseToJsonElement(file.readText()).jsonObject }.getOrNull()
 
     @Throws(IOException::class)
     fun readMrpack(root: File, nameHint: String = ""): PackContent = packJson(BROKEN_FILE_LIST) {

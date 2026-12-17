@@ -2,7 +2,9 @@ package top.haicube.hcl.desktop.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -46,7 +48,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.zIndex
+import java.io.File
+import java.net.URI
 import top.haicube.hcl.desktop.DesktopOperationState
 import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.DesktopAccount
@@ -72,6 +81,7 @@ private enum class DesktopPage(val label: String, val icon: ImageVector) {
     SETTINGS("设置", Icons.Filled.Settings),
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun FrameWindowScope.HclDesktopApp(
     controller: LauncherController,
@@ -85,12 +95,57 @@ fun FrameWindowScope.HclDesktopApp(
     val skinRevision by controller.skinRevision.collectAsState()
     val operation by controller.operation.collectAsState()
     val updateSuccess by controller.updateSuccessVisible.collectAsState()
+    val modpackPrompt by controller.modpackPrompt.collectAsState()
+    val modpackProgress by controller.modpackProgress.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val activeAccount = accounts.firstOrNull { it.id == settings.activeAccountId }
     LaunchedEffect(controller) {
         controller.events.collect { message -> snackbarHostState.showSnackbar(message) }
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    var dragOver by remember { mutableStateOf(false) }
+    val modpackDropTarget = remember(controller) {
+        object : DragAndDropTarget {
+            override fun onEntered(event: DragAndDropEvent) {
+                dragOver = true
+            }
+
+            override fun onMoved(event: DragAndDropEvent) {
+                dragOver = true
+            }
+
+            override fun onExited(event: DragAndDropEvent) {
+                dragOver = false
+            }
+
+            override fun onEnded(event: DragAndDropEvent) {
+                dragOver = false
+            }
+
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                dragOver = false
+                val files = (event.dragData() as? DragData.FilesList)?.readFiles().orEmpty()
+                val dropped = files.asSequence()
+                    .mapNotNull { value ->
+                        runCatching { File(URI(value)) }.getOrNull()
+                            ?: runCatching { File(value) }.getOrNull()
+                    }
+                    .firstOrNull { file ->
+                        file.isFile && file.extension.lowercase() in setOf("zip", "mrpack")
+                    } ?: return false
+                controller.requestModpackImport(dropped)
+                return true
+            }
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { event -> event.dragData() is DragData.FilesList },
+                target = modpackDropTarget,
+            ),
+    ) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -145,6 +200,31 @@ fun FrameWindowScope.HclDesktopApp(
         }
         if (!updateSuccess) UpdateDialog(controller)
         UpdateSuccessDialog(controller)
+        modpackPrompt?.let { prompt ->
+            ModpackPromptDialog(controller, prompt, instances)
+        }
+        modpackProgress?.let { progress ->
+            ModpackProgressDialog(progress) { controller.cancelModpackOperation() }
+        }
+        if (dragOver) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shadowElevation = 8.dp,
+                ) {
+                    Text(
+                        text = "松开以导入 .zip / .mrpack 整合包",
+                        modifier = Modifier.padding(horizontal = 28.dp, vertical = 20.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
     }
 }
 
