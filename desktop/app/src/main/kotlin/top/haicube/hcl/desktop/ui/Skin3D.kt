@@ -19,8 +19,10 @@ import top.haicube.hcl.desktop.data.SkinVariant
  * cheap enough to update continuously.
  */
 object Skin3DRenderer {
-    /** The body's back is at z = -2; the cape hangs a little behind it. */
-    private const val CAPE_Z = 2.6f
+    /** skinview3d's CapeObject default: the bottom swings away from the back. */
+    private const val CAPE_TILT_DEGREES = 10.8f
+    private const val CAPE_PIVOT_Y = 12f
+    private const val CAPE_PIVOT_Z = -2f
 
     internal data class Vec3(val x: Float, val y: Float, val z: Float)
 
@@ -161,18 +163,39 @@ object Skin3DRenderer {
         }
 
         if (cape != null) {
-            val face = SkinImages.capeFace(cape)
-            if (face != null) {
-                // Corners are ordered so the 10x16 pane reads correctly from behind (the camera at -z).
-                faces += Skin3DFace(
-                    image = face,
-                    corners = arrayOf(
-                        Vec3(5f, -4f, -CAPE_Z),
-                        Vec3(-5f, -4f, -CAPE_Z),
-                        Vec3(-5f, 12f, -CAPE_Z),
-                        Vec3(5f, 12f, -CAPE_Z),
-                    ),
-                )
+            if (cape.width > 0 && cape.width % 64 == 0) {
+                val capeScale = cape.width / 64
+                if (capeScale in 1..4 && cape.height == 32 * capeScale) {
+                    // The vanilla cape is a 10x16x1 box whose sheet is 64x32. Its
+                    // texture is laid out in the box's unrotated frame, so build that
+                    // box first and apply skinview3d's CapeObject rotation afterwards:
+                    // 180 degrees around Y, then the default 10.8-degree outward tilt.
+                    val tilt = (CAPE_TILT_DEGREES * Math.PI / 180.0).toFloat()
+                    val tiltSin = sin(tilt)
+                    val tiltCos = cos(tilt)
+                    val capeBox = Cuboid(-5f, -16f, 0f, 5f, 0f, 1f)
+                    for (patch in cuboidFaces(capeBox, capeUv(), mirrorU = false)) {
+                        val image = faceImage(
+                            skin = cape,
+                            uv = patch.uv,
+                            textureScale = capeScale.toFloat(),
+                            mirrorU = patch.mirrorU,
+                            rotateUv180 = patch.rotateUv180,
+                        ) ?: continue
+                        val corners = patch.corners.map { corner ->
+                            val flippedX = -corner.x
+                            val flippedZ = -corner.z
+                            val tiltedY = corner.y * tiltCos - flippedZ * tiltSin
+                            val tiltedZ = corner.y * tiltSin + flippedZ * tiltCos
+                            Vec3(
+                                x = flippedX,
+                                y = CAPE_PIVOT_Y + tiltedY,
+                                z = CAPE_PIVOT_Z + tiltedZ,
+                            )
+                        }.toTypedArray()
+                        faces += Skin3DFace(image = image, corners = corners)
+                    }
+                }
             }
         }
 
@@ -472,6 +495,22 @@ object Skin3DRenderer {
             bottom = uv(28f, y, 8f, 4f),
         )
     }
+
+    /**
+     * UV layout from skinview3d's setCapeUVs(box, 0, 0, 10, 16, 1) on a 64x32
+     * sheet. The box is still in its unrotated frame: its +z face is the cape's
+     * outward side (1,1), and the -z face (12,1) is the inner side that touches
+     * the player's back. The 180-degree Y rotation in buildModel swaps them into
+     * the -z/+z sides of the player.
+     */
+    private fun capeUv(): BoxUv = BoxUv(
+        front = uv(1f, 1f, 10f, 16f),
+        back = uv(12f, 1f, 10f, 16f),
+        left = uv(11f, 1f, 1f, 16f),
+        right = uv(0f, 1f, 1f, 16f),
+        top = uv(1f, 0f, 10f, 1f),
+        bottom = uv(11f, 0f, 10f, 1f),
+    )
 
     private fun rightArmUv(layer: Boolean, armWidth: Float): BoxUv {
         val y = if (layer) 32f else 16f
