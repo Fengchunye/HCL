@@ -1,6 +1,7 @@
 package top.haicube.hcl.desktop.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,18 +53,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.skia.Image as SkiaImage
 import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.DesktopInstance
 import top.haicube.hcl.desktop.data.DesktopInstanceContentItem
@@ -815,12 +824,7 @@ private fun InstanceContentRow(
                 )
                 Spacer(Modifier.width(10.dp))
             }
-            Icon(
-                imageVector = contentIcon(kind),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp),
-            )
+            ContentIcon(item = item, kind = kind)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -889,12 +893,69 @@ private fun chooseInstanceContentFile(
     }
 }
 
+private val contentIconCache = ConcurrentHashMap<String, ImageBitmap>()
+
+@Composable
+private fun rememberContentIcon(iconFile: File?): ImageBitmap? {
+    val path = iconFile?.absolutePath
+    val state = produceState<ImageBitmap?>(
+        initialValue = path?.let(contentIconCache::get),
+        key1 = path,
+    ) {
+        if (iconFile == null || path == null) return@produceState
+        contentIconCache[path]?.let { cached ->
+            value = cached
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bytes = iconFile.readBytes()
+                SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap()
+            }.getOrNull()?.also { bitmap ->
+                if (contentIconCache.size >= MAX_CACHED_CONTENT_ICONS) contentIconCache.clear()
+                contentIconCache[path] = bitmap
+            }
+        }
+    }
+    return state.value
+}
+
+@Composable
+private fun ContentIcon(
+    item: DesktopInstanceContentItem,
+    kind: DesktopInstanceContentKind,
+) {
+    val icon = rememberContentIcon(item.iconFile)
+    Box(
+        modifier = Modifier.size(32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon != null) {
+            Image(
+                bitmap = icon,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+            )
+        } else {
+            Icon(
+                imageVector = contentIcon(kind),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+}
+
 private fun contentIcon(kind: DesktopInstanceContentKind): ImageVector = when (kind) {
     DesktopInstanceContentKind.MOD -> Icons.Filled.Extension
     DesktopInstanceContentKind.SHADER -> Icons.Filled.Brush
     DesktopInstanceContentKind.RESOURCEPACK -> Icons.Filled.Palette
     DesktopInstanceContentKind.SAVE -> Icons.Filled.Folder
 }
+
+private const val MAX_CACHED_CONTENT_ICONS = 512
 
 private fun instanceSummary(instance: DesktopInstance): String {
     val loader = if (instance.loaderVersion.isBlank()) {

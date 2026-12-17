@@ -277,7 +277,11 @@ class LauncherController(
     ): List<DesktopInstanceContentItem> = withContext(Dispatchers.IO) {
         val instance = instances.value.firstOrNull { it.id == instanceId } ?: return@withContext emptyList()
         runCatching {
-            DesktopInstanceContentManager.list(store.ensureGameDataDir(instance, settings.value), kind)
+            DesktopInstanceContentManager.list(
+                store.ensureGameDataDir(instance, settings.value),
+                kind,
+                store.cacheDir,
+            )
         }.getOrDefault(emptyList())
     }
 
