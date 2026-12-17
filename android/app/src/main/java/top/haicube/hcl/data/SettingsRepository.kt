@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
@@ -28,6 +29,8 @@ data class AppSettings(
     val statusTwoColumns: Boolean = false,
     val pureBlack: Boolean = false,
     val versionIsolationDefault: Boolean = true,
+    val autoDownloadUpdates: Boolean = false,
+    val lastLaunchedVersionCode: Int = 0,
 )
 
 val HCL_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
@@ -79,6 +82,8 @@ class SettingsRepository(private val context: Context) {
         val statusTwoColumns = booleanPreferencesKey("status_two_columns")
         val pureBlack = booleanPreferencesKey("pure_black")
         val versionIsolationDefault = booleanPreferencesKey("version_isolation_default")
+        val autoDownloadUpdates = booleanPreferencesKey("auto_download_updates")
+        val lastLaunchedVersionCode = intPreferencesKey("last_launched_version_code")
     }
 
     val settings: Flow<AppSettings> = context.hclDataStore.data
@@ -126,6 +131,14 @@ class SettingsRepository(private val context: Context) {
     suspend fun setVersionIsolationDefault(value: Boolean) {
         context.hclDataStore.edit { it[Keys.versionIsolationDefault] = value }
     }
+
+    suspend fun setAutoDownloadUpdates(value: Boolean) {
+        context.hclDataStore.edit { it[Keys.autoDownloadUpdates] = value }
+    }
+
+    suspend fun setLastLaunchedVersionCode(value: Int) {
+        context.hclDataStore.edit { it[Keys.lastLaunchedVersionCode] = value }
+    }
 }
 
 internal fun mapSettings(prefs: Preferences): AppSettings {
@@ -148,5 +161,7 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         statusTwoColumns = prefs[keys.statusTwoColumns] ?: false,
         pureBlack = prefs[keys.pureBlack] ?: false,
         versionIsolationDefault = prefs[keys.versionIsolationDefault] ?: true,
+        autoDownloadUpdates = prefs[keys.autoDownloadUpdates] ?: false,
+        lastLaunchedVersionCode = prefs[keys.lastLaunchedVersionCode] ?: 0,
     )
 }

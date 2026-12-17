@@ -87,6 +87,7 @@ data class GameInstance(
     val loader: String = "Vanilla",
     val loaderVersion: String = "",
     val createdAt: Long = System.currentTimeMillis(),
+    val launchCount: Int = 0,
     val gameInstalled: Boolean = false,
     /** Per-instance override; null inherits AppSettings.versionIsolationDefault. */
     val isolated: Boolean? = null,

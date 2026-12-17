@@ -78,7 +78,6 @@ fun InstancesScreen(
     onImportModpack: () -> Unit,
 ) {
     var showAccountManager by rememberSaveable { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<GameInstance?>(null) }
     var detailInstanceId by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedInstanceId by viewModel.selectedInstanceId.collectAsStateWithLifecycle()
     val detailInstance = detailInstanceId?.let { id -> instances.firstOrNull { it.id == id } }
@@ -218,7 +217,6 @@ fun InstancesScreen(
                     instance = instance,
                     installState = install?.takeIf { it.instanceId == instance.id },
                     onOpen = { detailInstanceId = instance.id },
-                    onDelete = { pendingDelete = instance },
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
@@ -240,28 +238,6 @@ fun InstancesScreen(
         }
     }
 
-    pendingDelete?.let { instance ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("删除实例") },
-            text = { Text("确定删除“${instance.name}”吗？实例的本地数据不会被上传。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteInstance(instance.id)
-                        pendingDelete = null
-                    },
-                ) {
-                    Text("删除")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text("取消")
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -316,7 +292,6 @@ private fun InstanceRow(
     instance: GameInstance,
     installState: GameInstallState?,
     onOpen: () -> Unit,
-    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val loaderLabel = if (instance.loaderVersion.isBlank()) {
@@ -353,13 +328,6 @@ private fun InstanceRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = "删除实例",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

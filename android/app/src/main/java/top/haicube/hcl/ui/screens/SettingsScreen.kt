@@ -538,6 +538,28 @@ private fun UpdatesCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "自动下载更新包",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "检测到新版本后自动下载 APK；安装仍需你确认。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.autoDownloadUpdates,
+                onCheckedChange = viewModel::setAutoDownloadUpdates,
+            )
+        }
         Spacer(Modifier.height(4.dp))
         Text(
             text = "安装更新需要允许 HCL 安装未知应用；更新包会校验 SHA-256。",

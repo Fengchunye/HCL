@@ -178,9 +178,10 @@ class LauncherStore(context: Context) {
                         minecraftVersion = version,
                         versionType = item.optString("versionType", "release").ifBlank { "release" },
                         loader = item.optString("loader", "Vanilla").ifBlank { "Vanilla" },
-                        loaderVersion = item.optString("loaderVersion", ""),
-                        createdAt = item.optLong("createdAt", System.currentTimeMillis()),
-                        gameInstalled = item.optBoolean("gameInstalled", false),
+                            loaderVersion = item.optString("loaderVersion", ""),
+                            createdAt = item.optLong("createdAt", System.currentTimeMillis()),
+                            launchCount = item.optInt("launchCount", 0),
+                            gameInstalled = item.optBoolean("gameInstalled", false),
                         isolated = if (item.has("isolated") && !item.isNull("isolated")) {
                             item.optBoolean("isolated")
                         } else {
@@ -202,9 +203,10 @@ class LauncherStore(context: Context) {
                     .put("minecraftVersion", instance.minecraftVersion)
                     .put("versionType", instance.versionType)
                     .put("loader", instance.loader)
-                    .put("loaderVersion", instance.loaderVersion)
-                    .put("createdAt", instance.createdAt)
-                    .put("gameInstalled", instance.gameInstalled)
+                        .put("loaderVersion", instance.loaderVersion)
+                        .put("createdAt", instance.createdAt)
+                        .put("launchCount", instance.launchCount)
+                        .put("gameInstalled", instance.gameInstalled)
             if (instance.isolated != null) entry.put("isolated", instance.isolated)
             array.put(entry)
         }

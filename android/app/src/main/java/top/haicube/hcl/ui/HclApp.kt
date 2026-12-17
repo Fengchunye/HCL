@@ -94,6 +94,7 @@ private fun HclAppContent(viewModel: HclViewModel) {
     val instances by viewModel.instances.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
+    val updateSuccess by viewModel.updateSuccessVisible.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val bootstrap by viewModel.bootstrap.collectAsStateWithLifecycle()
     val install by viewModel.install.collectAsStateWithLifecycle()
@@ -218,8 +219,27 @@ private fun HclAppContent(viewModel: HclViewModel) {
             }
         }
 
-        if (update.dialogVisible && settings.bootstrapCompleted) {
+        if (update.dialogVisible && !updateSuccess && settings.bootstrapCompleted) {
             UpdateDialog(viewModel, update)
+        }
+        if (updateSuccess && settings.bootstrapCompleted) {
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissUpdateSuccess() },
+                title = {
+                    Text(
+                        text = "更新成功",
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                },
+                text = {
+                    Text("已更新到 HaiCubeLauncher ${BuildConfig.VERSION_NAME}。")
+                },
+                confirmButton = {
+                    Button(onClick = { viewModel.dismissUpdateSuccess() }) {
+                        Text("知道了")
+                    }
+                },
+            )
         }
         modpackImport?.let { state ->
             ModpackImportDialog(state)

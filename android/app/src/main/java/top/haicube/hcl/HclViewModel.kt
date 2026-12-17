@@ -118,6 +118,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     )
     val downloads = MutableStateFlow(DownloadsUiState())
     val update = MutableStateFlow(UpdateUiState())
+    val updateSuccessVisible = MutableStateFlow(false)
     val status = MutableStateFlow(StatusUiState())
     val bootstrap = MutableStateFlow(initialBootstrapUiState())
     val install = MutableStateFlow<GameInstallState?>(null)
@@ -131,6 +132,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     private var updateScheduleApplied: String? = null
     private var serverGeneration = 0
     private var initialUpdateCheckStarted = false
+    private var updateLaunchRecorded = false
     private var modrinthSearchGeneration = 0
     private var modrinthDetailGeneration = 0
     private var modrinthCategoriesGeneration = 0
@@ -159,6 +161,20 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settings.collect { value ->
                 if (!value.loaded) return@collect
+                if (!updateLaunchRecorded) {
+                    updateLaunchRecorded = true
+                    val previousVersion = value.lastLaunchedVersionCode
+                    val hadExistingData = accounts.value.isNotEmpty() || instances.value.isNotEmpty()
+                    if (
+                        (previousVersion > 0 && previousVersion < BuildConfig.VERSION_CODE) ||
+                        (previousVersion == 0 && hadExistingData && BuildConfig.VERSION_CODE > 1)
+                    ) {
+                        updateSuccessVisible.value = true
+                    }
+                    if (previousVersion != BuildConfig.VERSION_CODE) {
+                        repository.setLastLaunchedVersionCode(BuildConfig.VERSION_CODE)
+                    }
+                }
                 api.downloadSource = DownloadSource.fromId(value.downloadSource)
                 if (updateScheduleApplied != value.updateCheckInterval) {
                     updateScheduleApplied = value.updateCheckInterval
@@ -405,6 +421,16 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setUpdateCheckInterval(value: String) {
         viewModelScope.launch { repository.setUpdateCheckInterval(value) }
+    }
+
+    fun setAutoDownloadUpdates(enabled: Boolean) {
+        viewModelScope.launch { repository.setAutoDownloadUpdates(enabled) }
+        if (enabled) {
+            val state = update.value
+            if (state.latest != null && state.downloadedFile == null && !state.downloading) {
+                downloadUpdate()
+            }
+        }
     }
 
     fun setDownloadSource(value: String) {
@@ -948,7 +974,35 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteInstance(id: String) {
-        val target = instances.value.firstOrNull { it.id == id } ?: return
+        val target = removeInstanceRecord(id) ?: return
+        notifyUser("已从列表移除实例：${target.name}")
+    }
+
+    fun instanceFolderPath(instance: GameInstance): String =
+        InstancePaths.directory(app, instance).absolutePath
+
+    fun deleteInstanceFolderAndRecord(instanceId: String) {
+        val target = instances.value.firstOrNull { it.id == instanceId } ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val directory = InstancePaths.directory(app, target)
+                    if (directory.exists() && !directory.deleteRecursively()) {
+                        throw IOException("无法删除实例文件夹：${directory.absolutePath}")
+                    }
+                }
+                removeInstanceRecord(instanceId)
+                notifyUser("已删除实例文件夹：${target.name}")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                notifyUser("删除实例文件夹失败：${error.message ?: "未知错误"}")
+            }
+        }
+    }
+
+    private fun removeInstanceRecord(id: String): GameInstance? {
+        val target = instances.value.firstOrNull { it.id == id } ?: return null
         installQueue.removeAll { it.id == id }
         val next = instances.value.filterNot { it.id == id }
         instances.value = next
@@ -958,8 +1012,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             selectedInstanceId.value = nextId
             store.saveSelectedInstanceId(nextId)
         }
-        runCatching { InstancePaths.directory(app, target).deleteRecursively() }
-        notifyUser("已删除实例：${target.name}")
+        return target
     }
 
     private fun discardInstance(instance: GameInstance) {
@@ -1060,6 +1113,83 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 notifyUser("删除失败：${error.message ?: "未知错误"}")
             }
+        }
+    }
+
+    fun setInstanceContentEnabledBatch(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+        names: Set<String>,
+        enabled: Boolean,
+    ) {
+        if (names.isEmpty()) return
+        if (!kind.canToggle) {
+            notifyUser("${kind.label}不支持启用或禁用")
+            return
+        }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var changed = 0
+                var failed = 0
+                names.forEach { name ->
+                    if (runCatching {
+                            contentManager.setEnabled(
+                                instance,
+                                kind,
+                                name,
+                                enabled,
+                                isVersionIsolated(instance),
+                            )
+                        }.isSuccess
+                    ) {
+                        changed += 1
+                    } else {
+                        failed += 1
+                    }
+                }
+                changed to failed
+            }
+            if (result.first > 0) contentRevision.update { it + 1 }
+            val action = if (enabled) "启用" else "禁用"
+            notifyUser(
+                "已${action} ${result.first} 项" +
+                    if (result.second > 0) "，${result.second} 项失败" else "",
+            )
+        }
+    }
+
+    fun deleteInstanceContentBatch(
+        instance: GameInstance,
+        kind: InstanceContentKind,
+        names: Set<String>,
+    ) {
+        if (names.isEmpty()) return
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var deleted = 0
+                var failed = 0
+                names.forEach { name ->
+                    if (runCatching {
+                            contentManager.delete(
+                                instance,
+                                kind,
+                                name,
+                                isVersionIsolated(instance),
+                            )
+                        }.isSuccess
+                    ) {
+                        deleted += 1
+                    } else {
+                        failed += 1
+                    }
+                }
+                deleted to failed
+            }
+            if (result.first > 0) contentRevision.update { it + 1 }
+            notifyUser(
+                "已删除 ${result.first} 项" +
+                    if (result.second > 0) "，${result.second} 项失败" else "",
+            )
         }
     }
 
@@ -1217,8 +1347,17 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             putExtra(GameActivity.EXTRA_DOWNLOAD_SOURCE, settings.value.downloadSource)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { app.startActivity(intent) }
-            .onFailure { notifyUser("无法打开游戏界面：${it.message ?: "未知错误"}") }
+        val launch = runCatching { app.startActivity(intent) }
+        launch.onFailure { notifyUser("无法打开游戏界面：${it.message ?: "未知错误"}") }
+        if (launch.isSuccess) {
+            val next = instances.value.map {
+                if (it.id == instance.id) it.copy(launchCount = it.launchCount + 1) else it
+            }
+            if (next != instances.value) {
+                instances.value = next
+                store.saveInstances(next)
+            }
+        }
     }
 
     fun installGameCore(instance: GameInstance) {
@@ -1768,6 +1907,14 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                     error = null,
                 )
                 if (!available && manual) notifyUser("当前已是最新版本")
+                if (
+                    available &&
+                    settings.value.autoDownloadUpdates &&
+                    update.value.downloadedFile == null &&
+                    !update.value.downloading
+                ) {
+                    downloadUpdate()
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1788,6 +1935,10 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissUpdateDialog() {
         update.value = update.value.copy(dialogVisible = false)
+    }
+
+    fun dismissUpdateSuccess() {
+        updateSuccessVisible.value = false
     }
 
     fun showUpdateDialog() {

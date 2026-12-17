@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +73,18 @@ import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.TagChip
 import top.haicube.hcl.ui.components.loaderIconRes
 
+private enum class DetailSection(
+    val label: String,
+    val contentKind: InstanceContentKind? = null,
+) {
+    GAME_SETTINGS("游戏设置"),
+    MOD("模组", InstanceContentKind.MOD),
+    SHADER("光影", InstanceContentKind.SHADER),
+    RESOURCEPACK("资源包", InstanceContentKind.RESOURCEPACK),
+    SAVE("存档", InstanceContentKind.SAVE),
+    MANAGE("管理"),
+}
+
 @Composable
 internal fun InstanceDetailScreen(
     viewModel: HclViewModel,
@@ -80,14 +93,25 @@ internal fun InstanceDetailScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    var kind by remember(instance.id) { mutableStateOf(InstanceContentKind.MOD) }
-    var files by remember { mutableStateOf<List<InstanceContentItem>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var pendingImportKind by remember { mutableStateOf<InstanceContentKind?>(null) }
-    var pendingDelete by remember { mutableStateOf<InstanceContentItem?>(null) }
+    var section by remember(instance.id) { mutableStateOf(DetailSection.GAME_SETTINGS) }
+    var files by remember(instance.id, section) { mutableStateOf<List<InstanceContentItem>>(emptyList()) }
+    var loading by remember(instance.id, section) {
+        mutableStateOf(section.contentKind != null)
+    }
+    var selectionMode by remember(instance.id, section) { mutableStateOf(false) }
+    var selected by remember(instance.id, section) { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingImportKind by remember(instance.id, section) {
+        mutableStateOf<InstanceContentKind?>(null)
+    }
+    var pendingDelete by remember(instance.id) { mutableStateOf<InstanceContentItem?>(null) }
+    var pendingDeleteKind by remember(instance.id) { mutableStateOf<InstanceContentKind?>(null) }
+    var pendingBatchDelete by remember(instance.id, section) { mutableStateOf(false) }
+    var pendingRemoveFromList by remember(instance.id) { mutableStateOf(false) }
+    var pendingDeleteFolder by remember(instance.id) { mutableStateOf(false) }
     val contentRevision by viewModel.contentRevision.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val installState = install?.takeIf { it.instanceId == instance.id }
+    val folderPath = remember(instance.id) { viewModel.instanceFolderPath(instance) }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
     val panelAlpha by animateFloatAsState(
@@ -111,9 +135,18 @@ internal fun InstanceDetailScreen(
         }
     }
 
-    LaunchedEffect(instance.id, kind, contentRevision) {
+    LaunchedEffect(instance.id, section, contentRevision) {
+        val activeKind = section.contentKind
+        if (activeKind == null) {
+            loading = false
+            files = emptyList()
+            selected = emptySet()
+            return@LaunchedEffect
+        }
         loading = true
-        files = viewModel.listInstanceContent(instance, kind)
+        val loaded = viewModel.listInstanceContent(instance, activeKind)
+        files = loaded
+        selected = selected.intersect(loaded.mapTo(HashSet()) { it.name })
         loading = false
     }
 
@@ -155,14 +188,6 @@ internal fun InstanceDetailScreen(
         }
 
         item {
-            VersionIsolationCard(
-                instance = instance,
-                globalDefault = settings.versionIsolationDefault,
-                onSelect = { isolated -> viewModel.setInstanceIsolation(instance.id, isolated) },
-            )
-        }
-
-        item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -170,94 +195,332 @@ internal fun InstanceDetailScreen(
                     .padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                InstanceContentKind.entries.forEach { entry ->
+                DetailSection.entries.forEach { entry ->
                     ContentKindChip(
                         label = entry.label,
-                        selected = entry == kind,
-                        onClick = { kind = entry },
+                        selected = entry == section,
+                        onClick = { section = entry },
                     )
                 }
             }
         }
 
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${kind.label} · ${files.size} 项",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = kindHint(kind),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        when (section) {
+            DetailSection.GAME_SETTINGS -> {
+                item {
+                    VersionIsolationCard(
+                        instance = instance,
+                        globalDefault = settings.versionIsolationDefault,
+                        onSelect = { isolated -> viewModel.setInstanceIsolation(instance.id, isolated) },
                     )
                 }
-                if (kind.canImport) {
-                    TextButton(
-                        onClick = {
-                            pendingImportKind = kind
-                            picker.launch(arrayOf("*/*"))
-                        },
+            }
+            DetailSection.MANAGE -> {
+                item {
+                    InstanceManageCard(
+                        folderPath = folderPath,
+                        onRemoveFromList = { pendingRemoveFromList = true },
+                        onDeleteFolder = { pendingDeleteFolder = true },
+                    )
+                }
+            }
+            else -> {
+                val kind = section.contentKind ?: InstanceContentKind.MOD
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("添加")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${kind.label} · ${files.size} 项",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = kindHint(kind),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!selectionMode) {
+                            TextButton(
+                                onClick = {
+                                    selectionMode = true
+                                    selected = emptySet()
+                                },
+                                enabled = files.isNotEmpty(),
+                            ) {
+                                Text("多选")
+                            }
+                            if (kind.canImport) {
+                                TextButton(
+                                    onClick = {
+                                        pendingImportKind = kind
+                                        picker.launch(arrayOf("*/*"))
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("添加")
+                                }
+                            }
+                        }
                     }
                 }
-            }
-        }
-
-        if (loading) {
-            item {
-                DetailCardMessage("正在读取${kind.label}列表…", loading = true)
-            }
-        } else if (files.isEmpty()) {
-            item {
-                DetailCardMessage("还没有${kind.label}。")
-            }
-        } else {
-            items(files, key = { it.name }) { item ->
-                InstanceContentRow(
-                    item = item,
-                    kind = kind,
-                    canToggle = kind.canToggle,
-                    onToggle = { enabled ->
-                        viewModel.setInstanceContentEnabled(instance, kind, item.name, enabled)
-                    },
-                    onDelete = { pendingDelete = item },
-                )
+                if (!selectionMode && kind.canToggle && files.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    viewModel.setInstanceContentEnabledBatch(
+                                        instance,
+                                        kind,
+                                        files.mapTo(HashSet()) { it.name },
+                                        true,
+                                    )
+                                },
+                            ) {
+                                Text("全部启用")
+                            }
+                            TextButton(
+                                onClick = {
+                                    viewModel.setInstanceContentEnabledBatch(
+                                        instance,
+                                        kind,
+                                        files.mapTo(HashSet()) { it.name },
+                                        false,
+                                    )
+                                },
+                            ) {
+                                Text("全部禁用")
+                            }
+                        }
+                    }
+                }
+                if (selectionMode) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "已选 ${selected.size} 项",
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = { selected = files.mapTo(HashSet()) { it.name } }) {
+                                Text("全选")
+                            }
+                            TextButton(onClick = { selected = emptySet() }) {
+                                Text("清空")
+                            }
+                            if (kind.canToggle) {
+                                TextButton(
+                                    onClick = {
+                                        viewModel.setInstanceContentEnabledBatch(
+                                            instance,
+                                            kind,
+                                            selected,
+                                            true,
+                                        )
+                                        selectionMode = false
+                                        selected = emptySet()
+                                    },
+                                    enabled = selected.isNotEmpty(),
+                                ) {
+                                    Text("启用")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        viewModel.setInstanceContentEnabledBatch(
+                                            instance,
+                                            kind,
+                                            selected,
+                                            false,
+                                        )
+                                        selectionMode = false
+                                        selected = emptySet()
+                                    },
+                                    enabled = selected.isNotEmpty(),
+                                ) {
+                                    Text("禁用")
+                                }
+                            }
+                            TextButton(
+                                onClick = { pendingBatchDelete = true },
+                                enabled = selected.isNotEmpty(),
+                            ) {
+                                Text("删除所选")
+                            }
+                            TextButton(
+                                onClick = {
+                                    selectionMode = false
+                                    selected = emptySet()
+                                },
+                            ) {
+                                Text("结束多选")
+                            }
+                        }
+                    }
+                }
+                if (loading) {
+                    item {
+                        DetailCardMessage("正在读取${kind.label}列表…", loading = true)
+                    }
+                } else if (files.isEmpty()) {
+                    item {
+                        DetailCardMessage("还没有${kind.label}。")
+                    }
+                } else {
+                    items(files, key = { it.name }) { item ->
+                        InstanceContentRow(
+                            item = item,
+                            kind = kind,
+                            canToggle = kind.canToggle,
+                            selectionMode = selectionMode,
+                            selected = item.name in selected,
+                            onSelect = {
+                                selected = if (item.name in selected) {
+                                    selected - item.name
+                                } else {
+                                    selected + item.name
+                                }
+                            },
+                            onToggle = { enabled ->
+                                viewModel.setInstanceContentEnabled(instance, kind, item.name, enabled)
+                            },
+                            onDelete = {
+                                pendingDeleteKind = kind
+                                pendingDelete = item
+                            },
+                        )
+                    }
+                }
             }
         }
     }
 
     pendingDelete?.let { item ->
+        val deleteKind = pendingDeleteKind ?: return@let
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("删除${kind.label}") },
+            onDismissRequest = {
+                pendingDelete = null
+                pendingDeleteKind = null
+            },
+            title = { Text("删除${deleteKind.label}") },
             text = { Text("确定删除“${item.displayName}”吗？") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteInstanceContent(instance, kind, item.name)
+                        viewModel.deleteInstanceContent(instance, deleteKind, item.name)
                         pendingDelete = null
+                        pendingDeleteKind = null
                     },
                 ) {
                     Text("删除")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
+                TextButton(
+                    onClick = {
+                        pendingDelete = null
+                        pendingDeleteKind = null
+                    },
+                ) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+    val batchKind = section.contentKind
+    if (pendingBatchDelete && batchKind != null) {
+        AlertDialog(
+            onDismissRequest = { pendingBatchDelete = false },
+            title = { Text("删除所选${batchKind.label}") },
+            text = { Text("确定删除已选的 ${selected.size} 项${batchKind.label}吗？此操作无法恢复。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val names = selected.toSet()
+                        selectionMode = false
+                        selected = emptySet()
+                        pendingBatchDelete = false
+                        viewModel.deleteInstanceContentBatch(instance, batchKind, names)
+                    },
+                ) {
+                    Text("删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingBatchDelete = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+    if (pendingRemoveFromList) {
+        AlertDialog(
+            onDismissRequest = { pendingRemoveFromList = false },
+            title = { Text("警告：从列表中删除") },
+            text = { Text("确定从 HCL 实例列表删除“${instance.name}”吗？游戏文件会被保留。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRemoveFromList = false
+                        viewModel.deleteInstance(instance.id)
+                    },
+                ) {
+                    Text("删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoveFromList = false }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+    if (pendingDeleteFolder) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteFolder = false },
+            title = { Text("警告：删除实例文件夹") },
+            text = {
+                Text(
+                    "以下文件夹及其中的全部内容将被永久删除，无法恢复：\n" +
+                        folderPath +
+                        "\n\n共享的游戏数据目录不会删除。",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteFolder = false
+                        viewModel.deleteInstanceFolderAndRecord(instance.id)
+                    },
+                ) {
+                    Text("永久删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteFolder = false }) {
                     Text("取消")
                 }
             },
@@ -350,8 +613,16 @@ private fun InstanceSummary(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     TagChip(if (instance.gameInstalled) "游戏核心已就绪" else "游戏核心未完成")
+                    Text(
+                        text = "已启动 ${instance.launchCount} 次",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -411,6 +682,67 @@ private fun InstanceSummary(
 }
 
 @Composable
+private fun InstanceManageCard(
+    folderPath: String,
+    onRemoveFromList: () -> Unit,
+    onDeleteFolder: () -> Unit,
+) {
+    HclCard(modifier = Modifier.padding(horizontal = 20.dp)) {
+        Text(
+            text = "管理",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "从列表中删除只移除 HCL 的记录；删除实例文件夹会同时删除该实例的版本核心与隔离游戏数据。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = "实例文件夹",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = folderPath,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onRemoveFromList,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Text("从列表中删除")
+        }
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = onDeleteFolder,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Delete,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text("删除实例文件夹")
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "共享数据目录不会被删除；删除实例文件夹无法恢复。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun ContentKindChip(
     label: String,
     selected: Boolean,
@@ -444,17 +776,37 @@ private fun InstanceContentRow(
     item: InstanceContentItem,
     kind: InstanceContentKind,
     canToggle: Boolean,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val cardModifier = Modifier
+        .padding(horizontal = 20.dp)
+        .then(
+            if (selectionMode) {
+                Modifier.clickable(onClick = onSelect)
+            } else {
+                Modifier
+            },
+        )
     HclCard(
-        modifier = Modifier.padding(horizontal = 20.dp),
+        modifier = cardModifier,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selectionMode) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    modifier = Modifier.size(30.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             ContentIcon(item = item, kind = kind)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -479,18 +831,20 @@ private fun InstanceContentRow(
                     }
                 }
             }
-            if (canToggle) {
-                Switch(
-                    checked = item.enabled,
-                    onCheckedChange = onToggle,
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = "删除${item.displayName}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (!selectionMode) {
+                if (canToggle) {
+                    Switch(
+                        checked = item.enabled,
+                        onCheckedChange = onToggle,
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "删除${item.displayName}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
