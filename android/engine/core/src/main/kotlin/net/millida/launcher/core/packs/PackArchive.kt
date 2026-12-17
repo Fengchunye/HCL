@@ -56,12 +56,19 @@ object PackArchive {
     fun contentRoot(unpacked: File): File {
         var current = unpacked
         repeat(2) {
-            val entries = current.listFiles().orEmpty().filterNot { it.name in ARCHIVER_LITTER || it.name.startsWith(".") }
+            val all = current.listFiles().orEmpty().filterNot { it.name in ARCHIVER_LITTER }
+            val visible = all.filterNot { it.name.startsWith(".") }
+            val entries = visible.ifEmpty { all }
             val only = entries.singleOrNull() ?: return current
             if (!only.isDirectory || only.name.lowercase() in GAME_FOLDERS) return current
             current = only
         }
         return current
+    }
+
+    /** Whether a folder carries at least one of the folders a game directory uses. */
+    fun hasGameContent(dir: File): Boolean = dir.listFiles().orEmpty().any { entry ->
+        entry.isDirectory && entry.name.lowercase() in GAME_FOLDERS
     }
 
     @Throws(IOException::class)

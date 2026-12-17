@@ -68,7 +68,7 @@ cd desktop
 - Java 8 旧版本（一般为 1.16.5 及更早）使用旧窗口兼容层，部分早期的原版/Forge 版本仍可能无法启动；区分短按实体需要游戏写入准星目标数据，旧版本通常需要相应的目标模组。游戏运行时与启动路径仍需 arm64 真机验收。
 - Android 游戏固定在全屏 Surface 中运行，没有桌面式窗口最大化/窗口化选项；游戏窗口启动状态设置仅 Windows 提供。
 - Minecraft 26.3+ 的 SDL3 路径仍属实验功能；26.4 的 MobileGlues 渲染器选择仍需真机复测。
-- 整合包导入目前仅支持 Modrinth `.mrpack`；CurseForge 与 Quilt 尚未支持。
+- 整合包导入支持 Modrinth `.mrpack`、CurseForge 清单、MultiMC/Prism 与通用 ZIP（无版本/加载器信息时需选择目标实例或手动选择版本与加载器）；Quilt 尚未支持。
 - 当前 APK 使用 debug 签名侧载测试，正式签名发布前需要固定 release keystore。
 
 ## 构建 Android

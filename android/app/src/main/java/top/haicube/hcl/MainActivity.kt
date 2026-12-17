@@ -1,6 +1,8 @@
 package top.haicube.hcl
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +30,7 @@ class MainActivity : ComponentActivity() {
             if (intent?.getBooleanExtra(EXTRA_RETURN_HOME, false) == true) {
                 AppNavigation.requestHome()
             }
+            handleSharedModpack(intent)
         }
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -60,6 +63,23 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_RETURN_HOME, false)) {
             AppNavigation.requestHome()
         }
+        handleSharedModpack(intent)
+    }
+
+    /** Opens a .mrpack/.zip shared or opened with HCL as a modpack import. */
+    private fun handleSharedModpack(intent: Intent?) {
+        if (intent == null) return
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            }
+            else -> null
+        } ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        if (uri != null) viewModel.importModpack(uri)
     }
 
     companion object {

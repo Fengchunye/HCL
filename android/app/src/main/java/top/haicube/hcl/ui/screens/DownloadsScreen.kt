@@ -577,7 +577,7 @@ private fun ImportModpackCard(onImport: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "从设备选择 Modrinth .mrpack 文件；导入后会创建新实例并下载模组。",
+                    text = "从设备选择 .mrpack 或 ZIP 整合包（Modrinth、CurseForge、MultiMC/Prism、通用 ZIP）；确认后创建新实例或安装到现有实例。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

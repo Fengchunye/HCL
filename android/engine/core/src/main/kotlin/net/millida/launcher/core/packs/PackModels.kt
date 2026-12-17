@@ -22,6 +22,15 @@ enum class PackSource(val id: String) {
     FTB("ftb"),
 }
 
+/** What a picked archive turned out to be. Generic archives carry no pack metadata. */
+enum class PackFormat {
+    MODRINTH,
+    CURSEFORGE,
+    MULTIMC,
+    MILLIDA,
+    GENERIC,
+}
+
 /**
  * One file of a build, in the shape both catalogues are reduced to. A mrpack
  * entry, a CurseForge manifest line and a shared manifest line all become this,

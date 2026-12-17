@@ -99,6 +99,7 @@ private fun HclAppContent(viewModel: HclViewModel) {
     val bootstrap by viewModel.bootstrap.collectAsStateWithLifecycle()
     val install by viewModel.install.collectAsStateWithLifecycle()
     val modpackImport by viewModel.modpackImport.collectAsStateWithLifecycle()
+    val modpackPrompt by viewModel.modpackPrompt.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(
@@ -244,6 +245,26 @@ private fun HclAppContent(viewModel: HclViewModel) {
         modpackImport?.let { state ->
             ModpackImportDialog(state)
         }
+        modpackPrompt?.let { prompt ->
+            ModpackPromptDialog(
+                prompt = prompt,
+                instances = instances,
+                versions = downloads.versions,
+                loadingVersions = downloads.loadingVersions,
+                onLoadVersions = { viewModel.loadMinecraftVersions() },
+                onLoadLoaderVersions = viewModel::loadModpackLoaderVersions,
+                onConfirm = { name, targetId, gameVersion, loader, loaderVersion ->
+                    viewModel.confirmModpackPrompt(
+                        name = name,
+                        targetInstanceId = targetId,
+                        gameVersion = gameVersion,
+                        loader = loader,
+                        loaderVersion = loaderVersion,
+                    )
+                },
+                onDismiss = viewModel::cancelModpackPrompt,
+            )
+        }
     }
 }
 
@@ -296,7 +317,7 @@ private fun ModpackImportDialog(state: ModpackImportState) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "支持 Modrinth .mrpack；完成后会创建新实例并下载游戏核心。",
+                    text = "支持 Modrinth .mrpack、CurseForge 清单、MultiMC/Prism 与通用 ZIP；新实例完成后会下载游戏核心。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

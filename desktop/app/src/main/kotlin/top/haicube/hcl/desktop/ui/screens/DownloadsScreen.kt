@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -79,7 +78,6 @@ import top.haicube.hcl.desktop.ui.NewInstanceDialog
 import top.haicube.hcl.desktop.ui.PageHeader
 import top.haicube.hcl.desktop.ui.PickerDialog
 import top.haicube.hcl.desktop.ui.PickerEntry
-import top.haicube.hcl.desktop.ui.TaskCloseButton
 
 private enum class DownloadCategory(
     val label: String,
@@ -148,11 +146,7 @@ fun DownloadsScreen(
     var downloadingVersionId by remember { mutableStateOf<String?>(null) }
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var pendingInstall by remember { mutableStateOf<PendingContentInstall?>(null) }
-    var localImporting by remember { mutableStateOf(false) }
-    var localImportStage by remember { mutableStateOf("") }
-    var localImportProgress by remember { mutableStateOf<Float?>(null) }
     var contentDownloadJob by remember { mutableStateOf<Job?>(null) }
-    var localImportJob by remember { mutableStateOf<Job?>(null) }
 
     fun sourceFor(projectType: String): ProjectSource =
         if (projectType == "mod") modSource else ProjectSource.MODRINTH
@@ -309,9 +303,7 @@ fun DownloadsScreen(
         targetInstanceId: String?,
     ) {
         if (downloadingVersionId != null ||
-            localImporting ||
-            contentDownloadJob?.isActive == true ||
-            localImportJob?.isActive == true
+            contentDownloadJob?.isActive == true
         ) {
             controller.notifyUser("已有资源正在下载，请稍后再试")
             return
@@ -373,52 +365,6 @@ fun DownloadsScreen(
         }
     }
 
-    fun startModpackInstall(project: DesktopModrinthProject, version: DesktopModrinthVersion) {
-        if (downloadingVersionId != null ||
-            localImporting ||
-            contentDownloadJob?.isActive == true ||
-            localImportJob?.isActive == true
-        ) {
-            controller.notifyUser("已有资源正在下载，请稍后再试")
-            return
-        }
-        val file = version.file
-        if (file == null) {
-            controller.notifyUser("该版本没有可下载的整合包文件")
-            return
-        }
-        val versionId = version.id
-        downloadingVersionId = versionId
-        downloadProgress = null
-        contentDownloadJob = scope.launch {
-            try {
-                controller.installModrinthModpack(file) { _, current, total ->
-                    scope.launch {
-                        if (downloadingVersionId == versionId) {
-                            downloadProgress = if (total > 0) {
-                                (current.toFloat() / total).coerceIn(0f, 1f)
-                            } else {
-                                null
-                            }
-                        }
-                    }
-                }
-                closeProject()
-                onOpenHome()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                controller.notifyUser("导入整合包失败：${error.message ?: "未知错误"}")
-            } finally {
-                if (downloadingVersionId == versionId) {
-                    downloadingVersionId = null
-                    downloadProgress = null
-                }
-                if (contentDownloadJob === coroutineContext[Job]) contentDownloadJob = null
-            }
-        }
-    }
-
     fun cancelContentDownload() {
         val job = contentDownloadJob ?: return
         if (!job.isActive) return
@@ -430,57 +376,26 @@ fun DownloadsScreen(
 
     fun requestContentDownload(project: DesktopModrinthProject, version: DesktopModrinthVersion) {
         if (project.projectType == "modpack") {
-            startModpackInstall(project, version)
+            if (downloadingVersionId != null || contentDownloadJob?.isActive == true) {
+                controller.notifyUser("已有资源正在下载，请稍后再试")
+                return
+            }
+            val file = version.file
+            if (file == null) {
+                controller.notifyUser("该版本没有可下载的整合包文件")
+                return
+            }
+            val displayName = file.filename.ifBlank {
+                "${project.title}-${version.versionNumber}.mrpack"
+            }.removeSuffix(".part")
+            controller.requestModrinthModpackInstall(
+                file = file,
+                displayName = displayName,
+                defaultName = project.title,
+            )
         } else {
             pendingInstall = PendingContentInstall(project, version)
         }
-    }
-
-    fun startLocalModpackImport(file: File) {
-        if (downloadingVersionId != null ||
-            localImporting ||
-            contentDownloadJob?.isActive == true ||
-            localImportJob?.isActive == true
-        ) {
-            controller.notifyUser("已有资源正在下载，请稍后再试")
-            return
-        }
-        localImporting = true
-        localImportStage = "读取整合包…"
-        localImportProgress = null
-        localImportJob = scope.launch {
-            try {
-                controller.installModpackArchive(file) { stage, current, total ->
-                    scope.launch {
-                        localImportStage = stage
-                        localImportProgress = if (total > 0) {
-                            (current.toFloat() / total).coerceIn(0f, 1f)
-                        } else {
-                            null
-                        }
-                    }
-                }
-                localImporting = false
-                onOpenHome()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                controller.notifyUser("导入整合包失败：${error.message ?: "未知错误"}")
-            } finally {
-                localImporting = false
-                localImportProgress = null
-                if (localImportJob === coroutineContext[Job]) localImportJob = null
-            }
-        }
-    }
-
-    fun cancelLocalModpackImport() {
-        val job = localImportJob ?: return
-        if (!job.isActive) return
-        job.cancel()
-        localImporting = false
-        localImportProgress = null
-        controller.notifyUser("已取消导入整合包")
     }
 
     LaunchedEffect(category) {
@@ -767,7 +682,7 @@ fun DownloadsScreen(
                         if (category == DownloadCategory.MODPACK) {
                             item {
                                 ImportModpackCard {
-                                    chooseModpackArchive()?.let { file -> startLocalModpackImport(file) }
+                                    chooseModpackArchive()?.let { file -> controller.requestModpackImport(file) }
                                 }
                             }
                         }
@@ -911,48 +826,6 @@ fun DownloadsScreen(
         )
     }
 
-    if (localImporting) {
-        AlertDialog(
-            onDismissRequest = {},
-            title = {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "导入整合包",
-                        modifier = Modifier.weight(1f),
-                        fontWeight = FontWeight.ExtraBold,
-                    )
-                    TaskCloseButton(
-                        onClick = { cancelLocalModpackImport() },
-                        contentDescription = "取消导入整合包",
-                    )
-                }
-            },
-            text = {
-                Column(Modifier.width(380.dp)) {
-                    Text(
-                        text = localImportStage.ifBlank { "正在导入整合包…" },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    if (localImportProgress != null) {
-                        LinearProgressIndicator(
-                            progress = { localImportProgress!!.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { cancelLocalModpackImport() }) { Text("取消导入") }
-            },
-        )
-    }
 }
 
 @Composable
@@ -1096,7 +969,7 @@ private fun ImportModpackCard(onImport: () -> Unit) {
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = "从本机选择 Modrinth .mrpack 文件；导入后会创建新实例并下载模组和覆盖文件。",
+                text = "从本机选择 .mrpack 或 ZIP 整合包（Modrinth、CurseForge、MultiMC/Prism、通用 ZIP），也可以直接拖入窗口。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1110,7 +983,7 @@ private fun chooseModpackArchive(): File? {
     val initial = File(System.getProperty("user.home"), "Downloads").takeIf { it.isDirectory }
         ?: File(System.getProperty("user.home"))
     val chooser = JFileChooser(initial).apply {
-        dialogTitle = "选择 Modrinth 整合包"
+        dialogTitle = "选择整合包"
         fileFilter = FileNameExtensionFilter("整合包 (*.mrpack, *.zip)", "mrpack", "zip")
         isAcceptAllFileFilterUsed = false
     }

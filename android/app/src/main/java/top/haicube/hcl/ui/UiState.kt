@@ -65,6 +65,19 @@ data class ModpackImportState(
     val progress: Float? = null,
 )
 
+data class ModpackPromptState(
+    val id: Long,
+    val title: String,
+    val fileName: String,
+    val defaultName: String,
+    val formatLabel: String,
+    val isGeneric: Boolean,
+    val loaderVersions: List<LoaderVersion> = emptyList(),
+    val loadingLoaderVersions: Boolean = false,
+    val loaderVersionsError: String? = null,
+    val loaderVersionsKey: String = "",
+)
+
 data class GameInstallState(
     val instanceId: String,
     val instanceName: String,

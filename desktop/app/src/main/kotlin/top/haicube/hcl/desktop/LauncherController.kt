@@ -40,6 +40,9 @@ import net.millida.launcher.core.loader.NeoForgeVersions
 import net.millida.launcher.core.mojang.HostProfile
 import net.millida.launcher.core.mojang.VersionManifest
 import net.millida.launcher.core.mojang.VersionResolver
+import net.millida.launcher.core.packs.PackArchive
+import net.millida.launcher.core.packs.PackContent
+import net.millida.launcher.core.packs.PackFormat
 import net.millida.launcher.core.skins.MsCape
 import net.millida.launcher.core.skins.TexturePng
 import net.millida.launcher.core.servers.ServerPing
@@ -51,8 +54,10 @@ import top.haicube.hcl.desktop.data.DesktopInstanceContentItem
 import top.haicube.hcl.desktop.data.DesktopInstanceContentKind
 import top.haicube.hcl.desktop.data.DesktopInstanceContentManager
 import top.haicube.hcl.desktop.data.DesktopModrinthFile
-import top.haicube.hcl.desktop.data.DesktopModpackInstaller
-import top.haicube.hcl.desktop.data.DesktopModpackReader
+import top.haicube.hcl.desktop.data.DesktopModpackArchiveReader
+import top.haicube.hcl.desktop.data.DesktopModpackContentInstaller
+import top.haicube.hcl.desktop.data.ParsedDesktopModpack
+import top.haicube.hcl.desktop.data.desktopPackFormatLabel
 import top.haicube.hcl.desktop.data.DesktopSettings
 import top.haicube.hcl.desktop.data.DesktopStore
 import top.haicube.hcl.desktop.data.DesktopVault
@@ -92,6 +97,41 @@ data class DesktopOperationState(
     val running: Boolean = true,
     val error: String? = null,
 )
+
+data class DesktopModpackPrompt(
+    val id: Long,
+    val title: String,
+    val fileName: String,
+    val defaultName: String,
+    val formatLabel: String,
+    val isGeneric: Boolean,
+)
+
+data class DesktopModpackProgress(
+    val fileName: String,
+    val stage: String,
+    val progress: Float? = null,
+    val current: Int = 0,
+    val total: Int = 0,
+)
+
+private sealed interface PendingDesktopModpack {
+    val fileName: String
+
+    data class Archive(
+        override val fileName: String,
+        val workDir: File,
+        val parsed: ParsedDesktopModpack,
+    ) : PendingDesktopModpack
+
+    data class Download(
+        override val fileName: String,
+        val displayName: String,
+        val file: DesktopModrinthFile,
+    ) : PendingDesktopModpack
+}
+
+private val APP_LOADERS = setOf("Vanilla", "Fabric", "Forge", "NeoForge")
 
 data class DesktopUpdateState(
     val checking: Boolean = false,
@@ -155,12 +195,18 @@ class LauncherController(
     private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
     private var updateCheckSuppressedUntil = 0L
+    private val modpackReader = DesktopModpackArchiveReader()
+    private var modpackJob: Job? = null
+    private var pendingModpack: PendingDesktopModpack? = null
+    private var modpackPromptId = 0L
 
     val settings = MutableStateFlow(store.loadSettings())
     val accounts = MutableStateFlow(store.loadAccounts())
     val instances = MutableStateFlow(store.loadInstances())
     val login = MutableStateFlow<DesktopMicrosoftLoginState?>(null)
     val operation = MutableStateFlow<DesktopOperationState?>(null)
+    val modpackPrompt = MutableStateFlow<DesktopModpackPrompt?>(null)
+    val modpackProgress = MutableStateFlow<DesktopModpackProgress?>(null)
     val update = MutableStateFlow(DesktopUpdateState())
     val skinRevision = MutableStateFlow(0L)
     val capeStates = MutableStateFlow<Map<String, DesktopCapeState>>(emptyMap())
@@ -458,66 +504,335 @@ class LauncherController(
         }
     }
 
-    suspend fun installModpackArchive(
-        packageFile: File,
-        onProgress: (stage: String, current: Int, total: Int) -> Unit,
-    ): DesktopInstance {
-        val pack = withContext(Dispatchers.IO) { DesktopModpackReader.read(packageFile) }
-        val baseName = pack.name.trim().take(48).ifEmpty { "整合包" }
-        val existingNames = instances.value.map { it.name }.toSet()
-        var name = baseName
-        var suffix = 2
-        while (name in existingNames) name = "$baseName (${suffix++})"
-        if (!createInstance(
-                rawName = name,
-                minecraftVersion = pack.minecraftVersion,
-                versionType = "release",
-                loader = pack.loader,
-                loaderVersion = pack.loaderVersion,
-            )
-        ) {
-            throw IOException("无法创建整合包实例")
+    fun requestModpackImport(file: File) {
+        if (modpackBusy()) {
+            notify("已有整合包任务正在进行，请稍候")
+            return
         }
-        val instance = instances.value.firstOrNull { it.name == name }
-            ?: throw IOException("无法创建整合包实例")
-        try {
-            DesktopModpackInstaller().install(
-                packageFile,
-                pack,
-                store.ensureGameDataDir(instance, settings.value),
-                onProgress,
-            )
-            notify("已导入整合包：${instance.name}")
-            return instance
-        } catch (cancelled: CancellationException) {
-            deleteInstance(instance.id)
-            throw cancelled
-        } catch (error: Exception) {
-            deleteInstance(instance.id)
-            throw error
+        if (!file.isFile) {
+            notify("整合包文件不存在：${file.name}")
+            return
+        }
+        val fileName = file.name
+        modpackProgress.value = DesktopModpackProgress(fileName, "读取整合包…")
+        modpackJob = scope.launch {
+            var workDir: File? = null
+            try {
+                val cache = File(store.cacheDir, "modpacks").also { it.mkdirs() }
+                workDir = File(cache, "work-${UUID.randomUUID()}")
+                val hint = modpackNameHint(fileName)
+                val unpacked = workDir
+                val parsed = withContext(Dispatchers.IO) {
+                    PackArchive.unpack(file, unpacked)
+                    modpackReader.read(unpacked, hint)
+                }
+                if (parsed.format != PackFormat.GENERIC) validateStructuredPack(parsed.content)
+                pendingModpack = PendingDesktopModpack.Archive(fileName, unpacked, parsed)
+                modpackPromptId += 1
+                modpackPrompt.value = DesktopModpackPrompt(
+                    id = modpackPromptId,
+                    title = "导入整合包",
+                    fileName = fileName,
+                    defaultName = parsed.content.plan.name.trim().take(48).ifBlank { hint },
+                    formatLabel = desktopPackFormatLabel(parsed.format),
+                    isGeneric = parsed.format == PackFormat.GENERIC,
+                )
+                modpackProgress.value = null
+                workDir = null
+            } catch (cancelled: CancellationException) {
+                workDir?.deleteRecursively()
+                modpackProgress.value = null
+                throw cancelled
+            } catch (error: Exception) {
+                workDir?.deleteRecursively()
+                modpackProgress.value = null
+                notify("读取整合包失败：${modpackErrorMessage(error)}")
+            }
         }
     }
 
-    suspend fun installModrinthModpack(
+    fun requestModrinthModpackInstall(
         file: DesktopModrinthFile,
-        onProgress: (stage: String, current: Int, total: Int) -> Unit,
-    ): DesktopInstance {
-        if (file.url.isBlank()) throw IOException("该版本没有可下载的整合包文件")
-        val directory = File(store.cacheDir, "modpacks").also { it.mkdirs() }
-        val packageFile = File(directory, "modpack-${UUID.randomUUID()}.mrpack")
+        displayName: String,
+        defaultName: String,
+    ) {
+        if (modpackBusy()) {
+            notify("已有整合包任务正在进行，请稍候")
+            return
+        }
+        if (file.url.isBlank()) {
+            notify("该版本没有可下载的整合包文件")
+            return
+        }
+        pendingModpack = PendingDesktopModpack.Download(displayName, displayName, file)
+        modpackPromptId += 1
+        modpackPrompt.value = DesktopModpackPrompt(
+            id = modpackPromptId,
+            title = "下载整合包",
+            fileName = displayName,
+            defaultName = defaultName.trim().take(48).ifBlank { modpackNameHint(displayName) },
+            formatLabel = "Modrinth 整合包",
+            isGeneric = false,
+        )
+    }
+
+    fun confirmModpackPrompt(
+        name: String = "",
+        targetInstanceId: String? = null,
+        gameVersion: String? = null,
+        loader: String? = null,
+        loaderVersion: String? = null,
+    ) {
+        val pending = pendingModpack ?: return
+        val cleanName = name.trim().take(48)
+        val generic = pending is PendingDesktopModpack.Archive && pending.parsed.format == PackFormat.GENERIC
+        if (generic) {
+            if (targetInstanceId != null) {
+                if (instances.value.none { it.id == targetInstanceId }) {
+                    notify("目标实例不存在")
+                    return
+                }
+            } else {
+                if (cleanName.isEmpty()) {
+                    notify("请输入实例名称")
+                    return
+                }
+                if (gameVersion.isNullOrBlank()) {
+                    notify("请选择 Minecraft 版本")
+                    return
+                }
+                val chosenLoader = loader?.trim().orEmpty()
+                if (chosenLoader !in APP_LOADERS) {
+                    notify("请选择加载器")
+                    return
+                }
+                if (chosenLoader != "Vanilla" && loaderVersion.isNullOrBlank()) {
+                    notify("请选择加载器版本")
+                    return
+                }
+            }
+        } else if (cleanName.isEmpty()) {
+            notify("请输入实例名称")
+            return
+        }
+        pendingModpack = null
+        modpackPromptId += 1
+        modpackPrompt.value = null
+        modpackProgress.value = DesktopModpackProgress(pending.fileName, "准备安装整合包…")
+        modpackJob = scope.launch {
+            try {
+                when (pending) {
+                    is PendingDesktopModpack.Download -> installDownloadedModpack(pending, cleanName)
+                    is PendingDesktopModpack.Archive -> installParsedModpack(
+                        pending = pending,
+                        chosenName = cleanName,
+                        targetInstanceId = targetInstanceId,
+                        gameVersion = gameVersion,
+                        loader = loader?.trim().orEmpty(),
+                        loaderVersion = loaderVersion?.trim().orEmpty(),
+                    )
+                }
+                modpackProgress.value = null
+            } catch (cancelled: CancellationException) {
+                modpackProgress.value = null
+                throw cancelled
+            } catch (error: Exception) {
+                modpackProgress.value = null
+                notify("导入整合包失败：${modpackErrorMessage(error)}")
+            }
+        }
+    }
+
+    fun cancelModpackPrompt() {
+        val pending = pendingModpack
+        pendingModpack = null
+        modpackPromptId += 1
+        modpackPrompt.value = null
+        modpackProgress.value = null
+        if (pending is PendingDesktopModpack.Archive) pending.workDir.deleteRecursively()
+    }
+
+    fun cancelModpackOperation() {
+        val job = modpackJob ?: return
+        if (!job.isActive) return
+        val pending = pendingModpack
+        pendingModpack = null
+        modpackPromptId += 1
+        modpackPrompt.value = null
+        modpackProgress.value = null
+        if (pending is PendingDesktopModpack.Archive) pending.workDir.deleteRecursively()
+        job.cancel()
+        notify("已取消整合包操作")
+    }
+
+    private fun modpackBusy(): Boolean =
+        modpackJob?.isActive == true ||
+            pendingModpack != null ||
+            modpackPrompt.value != null ||
+            modpackProgress.value != null
+
+    private suspend fun installParsedModpack(
+        pending: PendingDesktopModpack.Archive,
+        chosenName: String,
+        targetInstanceId: String?,
+        gameVersion: String?,
+        loader: String,
+        loaderVersion: String,
+    ) {
         try {
-            onProgress("下载整合包", 0, 0)
+            val content = pending.parsed.content
+            if (pending.parsed.format == PackFormat.GENERIC) {
+                if (!targetInstanceId.isNullOrBlank()) {
+                    val target = instances.value.firstOrNull { it.id == targetInstanceId }
+                        ?: throw IOException("目标实例不存在")
+                    val root = store.ensureGameDataDir(target, settings.value)
+                    installModpackContent(content, root, pending.fileName)
+                    notify("已安装整合包内容到 ${target.name}")
+                    return
+                }
+                if (loader != "Vanilla" && loaderVersion.isBlank()) throw IOException("请选择加载器版本")
+                val instance = createInstanceRecord(
+                    rawName = chosenName,
+                    minecraftVersion = gameVersion.orEmpty(),
+                    versionType = "release",
+                    loader = loader,
+                    loaderVersion = loaderVersion,
+                ) ?: throw IOException("无法创建整合包实例")
+                try {
+                    val root = store.ensureGameDataDir(instance, settings.value)
+                    installModpackContent(content, root, pending.fileName)
+                } catch (error: Exception) {
+                    deleteInstance(instance.id)
+                    throw error
+                }
+                notify("已导入整合包：${instance.name}")
+                return
+            }
+            validateStructuredPack(content)
+            val plan = content.plan
+            val instance = createInstanceRecord(
+                rawName = chosenName,
+                minecraftVersion = plan.gameVersion,
+                versionType = "release",
+                loader = packAppLoader(plan.loader.id),
+                loaderVersion = plan.loaderVersion,
+            ) ?: throw IOException("无法创建整合包实例")
+            try {
+                val root = store.ensureGameDataDir(instance, settings.value)
+                installModpackContent(content, root, pending.fileName)
+            } catch (error: Exception) {
+                deleteInstance(instance.id)
+                throw error
+            }
+            notify("已导入整合包：${instance.name}")
+        } finally {
+            pending.workDir.deleteRecursively()
+        }
+    }
+
+    private suspend fun installDownloadedModpack(
+        pending: PendingDesktopModpack.Download,
+        chosenName: String,
+    ) {
+        val cache = File(store.cacheDir, "modpacks").also { it.mkdirs() }
+        val packageFile = File(cache, "modpack-${UUID.randomUUID()}.mrpack")
+        var workDir: File? = null
+        try {
+            modpackProgress.value = DesktopModpackProgress(pending.fileName, "下载整合包", 0f)
+            var received = 0L
             Downloader().fetch(
                 RemoteFile(
-                    url = file.url,
+                    url = pending.file.url,
                     target = packageFile,
-                    sha1 = file.sha1,
-                    size = file.size,
+                    sha1 = pending.file.sha1,
+                    size = pending.file.size,
                 ),
-            )
-            return installModpackArchive(packageFile, onProgress)
+            ) { chunk ->
+                received = if (chunk < 0) 0L else received + chunk
+                modpackProgress.value = DesktopModpackProgress(
+                    fileName = pending.fileName,
+                    stage = "下载整合包",
+                    progress = if (pending.file.size > 0) {
+                        (received.toFloat() / pending.file.size).coerceIn(0f, 1f)
+                    } else {
+                        null
+                    },
+                )
+            }
+            val unpacked = File(cache, "work-${UUID.randomUUID()}")
+            workDir = unpacked
+            modpackProgress.value = DesktopModpackProgress(pending.fileName, "读取整合包…")
+            val parsed = withContext(Dispatchers.IO) {
+                PackArchive.unpack(packageFile, unpacked)
+                modpackReader.read(unpacked, modpackNameHint(pending.displayName))
+            }
+            if (parsed.format == PackFormat.GENERIC) throw IOException("下载的文件不是受支持的整合包格式")
+            validateStructuredPack(parsed.content)
+            val plan = parsed.content.plan
+            val instance = createInstanceRecord(
+                rawName = chosenName,
+                minecraftVersion = plan.gameVersion,
+                versionType = "release",
+                loader = packAppLoader(plan.loader.id),
+                loaderVersion = plan.loaderVersion,
+            ) ?: throw IOException("无法创建整合包实例")
+            try {
+                val root = store.ensureGameDataDir(instance, settings.value)
+                installModpackContent(parsed.content, root, pending.fileName)
+            } catch (error: Exception) {
+                deleteInstance(instance.id)
+                throw error
+            }
+            notify("已导入整合包：${instance.name}")
         } finally {
             packageFile.delete()
+            workDir?.deleteRecursively()
+        }
+    }
+
+    private suspend fun installModpackContent(content: PackContent, root: File, fileName: String) {
+        modpackProgress.value = DesktopModpackProgress(fileName, "下载整合包文件", current = 0, total = 0)
+        DesktopModpackContentInstaller().install(content, root) { stage, current, total ->
+            modpackProgress.value = DesktopModpackProgress(
+                fileName = fileName,
+                stage = stage,
+                progress = if (total > 0) current.toFloat() / total else null,
+                current = current,
+                total = total,
+            )
+        }
+    }
+
+    private fun validateStructuredPack(content: PackContent) {
+        val plan = content.plan
+        if (plan.gameVersion.isBlank()) throw IOException("整合包没有声明 Minecraft 版本")
+        packAppLoader(plan.loader.id)
+        if (plan.loader.id != "vanilla" && plan.loaderVersion.isBlank()) {
+            throw IOException("整合包没有声明加载器版本")
+        }
+    }
+
+    private fun packAppLoader(id: String): String = when (id) {
+        "vanilla" -> "Vanilla"
+        "fabric" -> "Fabric"
+        "forge" -> "Forge"
+        "neoforge" -> "NeoForge"
+        else -> throw IOException("暂不支持该整合包的加载器：$id")
+    }
+
+    private fun modpackNameHint(fileName: String): String =
+        fileName.substringBeforeLast('.').substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[\\u0000-\\u001f<>:\"/\\\\|?*]"), "")
+            .trim()
+            .take(48)
+            .ifBlank { "整合包" }
+
+    private fun modpackErrorMessage(error: Exception): String {
+        val message = error.message.orEmpty()
+        return if (message.isBlank() || message.any { it in '\u0400'..'\u04FF' }) {
+            "无法读取整合包内容，请检查文件后重试"
+        } else {
+            message
         }
     }
 
@@ -1341,32 +1656,46 @@ class LauncherController(
         versionType: String,
         loader: String,
         loaderVersion: String,
-    ): Boolean {
+    ): Boolean = createInstanceRecord(
+        rawName = rawName,
+        minecraftVersion = minecraftVersion,
+        versionType = versionType,
+        loader = loader,
+        loaderVersion = loaderVersion,
+    ) != null
+
+    private fun createInstanceRecord(
+        rawName: String,
+        minecraftVersion: String,
+        versionType: String,
+        loader: String,
+        loaderVersion: String,
+    ): DesktopInstance? {
         val name = rawName.trim().take(48)
         if (name.isEmpty()) {
             notify("请输入实例名称")
-            return false
+            return null
         }
         if (minecraftVersion.isBlank()) {
             notify("请选择 Minecraft 版本")
-            return false
+            return null
         }
         if (loader !in setOf("Vanilla", "Fabric", "Forge", "NeoForge")) {
             notify("暂不支持加载器：$loader")
-            return false
+            return null
         }
         if (loader != "Vanilla" && loaderVersion.isBlank()) {
             notify("请选择 ${loader} 版本")
-            return false
+            return null
         }
         val root = store.installationRoot(settings.value)
         if (root == null) {
             notify("请先在设置中填写有效的实例安装路径")
-            return false
+            return null
         }
         if (!runCatching { root.mkdirs() || root.isDirectory }.getOrDefault(false)) {
             notify("无法创建实例安装路径：${root.absolutePath}")
-            return false
+            return null
         }
         val dataFolder = allocateDataFolder(root, name)
         val instance = DesktopInstance(
@@ -1382,14 +1711,14 @@ class LauncherController(
         runCatching { store.ensureGameDataDir(instance, settings.value) }
             .onFailure { error ->
                 notify("无法准备实例游戏目录：${error.message ?: "未知错误"}")
-                return false
+                return null
             }
         val next = instances.value + instance
         instances.value = next
         store.saveInstances(next)
         updateSettings { it.copy(selectedInstanceId = instance.id) }
         notify("已创建实例：$name")
-        return true
+        return instance
     }
 
     private fun allocateDataFolder(root: File, name: String): String {

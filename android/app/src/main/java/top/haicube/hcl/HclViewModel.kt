@@ -51,6 +51,9 @@ import net.millida.launcher.core.http.DownloadSource
 import net.millida.launcher.core.http.Downloader
 import net.millida.launcher.core.http.TransferProgress
 import net.millida.launcher.core.loader.LoaderKind
+import net.millida.launcher.core.packs.PackArchive
+import net.millida.launcher.core.packs.PackContent
+import net.millida.launcher.core.packs.PackFormat
 import net.millida.launcher.core.packs.ForgeCdn
 import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
@@ -71,8 +74,10 @@ import top.haicube.hcl.data.LauncherStore
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.MinecraftCoreInstaller
 import top.haicube.hcl.data.MicrosoftSkins
-import top.haicube.hcl.data.ModpackInstaller
-import top.haicube.hcl.data.ModpackReader
+import top.haicube.hcl.data.ModpackArchiveReader
+import top.haicube.hcl.data.ModpackContentInstaller
+import top.haicube.hcl.data.ParsedModpack
+import top.haicube.hcl.data.packFormatLabel
 import top.haicube.hcl.data.ModrinthInstallRules
 import top.haicube.hcl.data.ModrinthFile
 import top.haicube.hcl.data.ModrinthProject
@@ -93,6 +98,7 @@ import top.haicube.hcl.ui.BootstrapUiState
 import top.haicube.hcl.ui.GameInstallState
 import top.haicube.hcl.ui.MicrosoftLoginUiState
 import top.haicube.hcl.ui.ModpackImportState
+import top.haicube.hcl.ui.ModpackPromptState
 import top.haicube.hcl.ui.StatusUiState
 import top.haicube.hcl.ui.UpdateUiState
 import top.haicube.hcl.ui.initialBootstrapUiState
@@ -101,6 +107,27 @@ import top.haicube.hcl.util.InstallOutcome
 import top.haicube.hcl.util.sha1Of
 import top.haicube.hcl.util.sha256Of
 import top.haicube.hcl.work.UpdateScheduler
+
+private sealed interface PendingModpack {
+    val fileName: String
+
+    data class Archive(
+        override val fileName: String,
+        val packageFile: File,
+        val workDir: File,
+        val parsed: ParsedModpack,
+    ) : PendingModpack
+
+    data class Download(
+        override val fileName: String,
+        val displayName: String,
+        val project: ModrinthProject,
+        val version: ModrinthVersion,
+        val file: ModrinthFile,
+    ) : PendingModpack
+}
+
+private val APP_LOADERS = setOf("Vanilla", "Fabric", "Forge", "NeoForge")
 
 class HclViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
@@ -137,12 +164,16 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     val bootstrap = MutableStateFlow(initialBootstrapUiState())
     val install = MutableStateFlow<GameInstallState?>(null)
     val modpackImport = MutableStateFlow<ModpackImportState?>(null)
+    val modpackPrompt = MutableStateFlow<ModpackPromptState?>(null)
     val contentRevision = MutableStateFlow(0)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 16)
     val microsoftLogin = MutableStateFlow<MicrosoftLoginUiState?>(null)
 
     private val api = HclApi()
     private val curseForge = CurseForgeCatalog(Downloader())
+    private val modpackReader = ModpackArchiveReader()
+    private var pendingModpack: PendingModpack? = null
+    private var modpackPromptGeneration = 0L
     private val contentManager = InstanceContentManager(app)
     private var updateScheduleApplied: String? = null
     private var serverGeneration = 0
@@ -976,6 +1007,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         loader: String,
         loaderVersion: String,
         preferredName: String? = null,
+        exactName: Boolean = false,
     ): GameInstance {
         val existingNames = instances.value.map { it.name }.toSet()
         val defaultName = if (loader == "Vanilla") {
@@ -985,9 +1017,11 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         }
         val baseName = preferredName?.trim()?.takeIf { it.isNotEmpty() } ?: defaultName
         var name = baseName
-        var suffix = 2
-        while (name in existingNames) {
-            name = "$baseName (${suffix++})"
+        if (!exactName) {
+            var suffix = 2
+            while (name in existingNames) {
+                name = "$baseName (${suffix++})"
+            }
         }
         val instance = GameInstance(
             id = UUID.randomUUID().toString(),
@@ -1244,69 +1278,246 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importModpack(uri: Uri) {
-        if (modpackImport.value != null) {
-            notifyUser("已有整合包正在导入，请稍候")
+        if (modpackImport.value != null || modpackPrompt.value != null || pendingModpack != null) {
+            notifyUser("已有整合包正在处理，请稍候")
             return
         }
         val fileName = displayName(uri)
-        modpackImport.value = ModpackImportState(
-            fileName = fileName,
-            stage = "读取整合包…",
-        )
         viewModelScope.launch {
-            var file: File? = null
+            var packageFile: File? = null
+            var workDir: File? = null
             try {
-                val packageFile = File(app.cacheDir, "modpack-${UUID.randomUUID()}.mrpack")
-                file = packageFile
+                modpackImport.value = ModpackImportState(
+                    fileName = fileName,
+                    stage = "读取整合包…",
+                )
+                val extension = if (fileName.endsWith(".mrpack", ignoreCase = true)) "mrpack" else "zip"
+                val downloaded = File(app.cacheDir, "modpack-${UUID.randomUUID()}.$extension")
+                packageFile = downloaded
                 withContext(Dispatchers.IO) {
                     val input = app.contentResolver.openInputStream(uri)
                         ?: throw IOException("无法读取所选文件")
                     input.use { source ->
-                        packageFile.outputStream().use { destination -> source.copyTo(destination) }
+                        downloaded.outputStream().use { destination -> source.copyTo(destination) }
                     }
                 }
-                performModpackImport(packageFile, fileName)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                notifyUser("导入整合包失败：${error.message ?: "未知错误"}")
-            } finally {
-                file?.delete()
+                val unpacked = File(app.cacheDir, "modpack-work-${UUID.randomUUID()}")
+                workDir = unpacked
+                val parsed = withContext(Dispatchers.IO) {
+                    PackArchive.unpack(downloaded, unpacked)
+                    modpackReader.read(unpacked, nameHint(fileName))
+                }
+                if (parsed.format != PackFormat.GENERIC) validateStructuredPack(parsed.content)
+                val defaultName = parsed.content.plan.name.trim().take(80).ifBlank { nameHint(fileName) }
+                pendingModpack = PendingModpack.Archive(fileName, packageFile, unpacked, parsed)
+                modpackPromptGeneration += 1
+                modpackPrompt.value = ModpackPromptState(
+                    id = modpackPromptGeneration,
+                    title = "导入整合包",
+                    fileName = fileName,
+                    defaultName = defaultName,
+                    formatLabel = packFormatLabel(parsed.format),
+                    isGeneric = parsed.format == PackFormat.GENERIC,
+                )
                 modpackImport.value = null
+                packageFile = null
+                workDir = null
+            } catch (cancelled: CancellationException) {
+                packageFile?.delete()
+                workDir?.deleteRecursively()
+                modpackImport.value = null
+                throw cancelled
+            } catch (error: Exception) {
+                packageFile?.delete()
+                workDir?.deleteRecursively()
+                modpackImport.value = null
+                notifyUser("导入整合包失败：${modpackErrorMessage(error)}")
             }
         }
     }
 
-    private suspend fun performModpackImport(packageFile: File, displayName: String) {
-        var instance: GameInstance? = null
-        try {
-            modpackImport.value = ModpackImportState(
-                fileName = displayName,
-                stage = "读取整合包…",
-            )
-            val pack = withContext(Dispatchers.IO) { ModpackReader.read(packageFile) }
-            modpackImport.value = modpackImport.value?.copy(stage = "准备导入 ${pack.name}…")
+    fun cancelModpackPrompt() {
+        val pending = pendingModpack
+        pendingModpack = null
+        modpackPromptGeneration += 1
+        modpackPrompt.value = null
+        when (pending) {
+            is PendingModpack.Archive -> {
+                pending.packageFile.delete()
+                pending.workDir.deleteRecursively()
+            }
+            is PendingModpack.Download -> Unit
+            null -> Unit
+        }
+    }
 
-            val version = MinecraftVersion(
-                id = pack.minecraftVersion,
-                type = "release",
-                releaseTime = "",
-                url = "",
-            )
-            instance = addInstance(
-                version = version,
-                loader = pack.loader,
-                loaderVersion = pack.loaderVersion,
-                preferredName = pack.name,
-            )
-            val root = InstancePaths.ensureGameDirectory(app, instance, isVersionIsolated(instance))
-            ModpackInstaller(api, packageFile).install(pack, root) { stage, current, total ->
-                modpackImport.value = modpackImport.value?.copy(
-                    stage = stage,
-                    current = current,
-                    total = total,
+    fun confirmModpackPrompt(
+        name: String = "",
+        targetInstanceId: String? = null,
+        gameVersion: String? = null,
+        loader: String? = null,
+        loaderVersion: String? = null,
+    ) {
+        val pending = pendingModpack ?: return
+        val cleanName = name.trim().take(80)
+        val generic = pending is PendingModpack.Archive && pending.parsed.format == PackFormat.GENERIC
+        if (generic) {
+            if (targetInstanceId != null) {
+                if (instances.value.none { it.id == targetInstanceId }) {
+                    notifyUser("目标实例不存在")
+                    return
+                }
+            } else {
+                if (cleanName.isEmpty()) {
+                    notifyUser("请输入实例名称")
+                    return
+                }
+                if (gameVersion.isNullOrBlank()) {
+                    notifyUser("请选择 Minecraft 版本")
+                    return
+                }
+                val chosenLoader = loader?.trim().orEmpty()
+                if (chosenLoader !in APP_LOADERS) {
+                    notifyUser("请选择加载器")
+                    return
+                }
+                if (chosenLoader != "Vanilla" && loaderVersion.isNullOrBlank()) {
+                    notifyUser("请选择加载器版本")
+                    return
+                }
+            }
+        } else if (cleanName.isEmpty()) {
+            notifyUser("请输入实例名称")
+            return
+        }
+        pendingModpack = null
+        modpackPromptGeneration += 1
+        modpackPrompt.value = null
+        modpackImport.value = ModpackImportState(fileName = pending.fileName, stage = "准备安装整合包…")
+        viewModelScope.launch {
+            try {
+                when (pending) {
+                    is PendingModpack.Download -> performDownloadedModpackInstall(pending, cleanName)
+                    is PendingModpack.Archive -> performArchiveModpackInstall(
+                        pending = pending,
+                        chosenName = cleanName,
+                        targetInstanceId = targetInstanceId,
+                        gameVersion = gameVersion,
+                        loader = loader?.trim().orEmpty(),
+                        loaderVersion = loaderVersion?.trim().orEmpty(),
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                modpackImport.value = null
+                throw cancelled
+            } catch (error: Exception) {
+                modpackImport.value = null
+                notifyUser("导入整合包失败：${modpackErrorMessage(error)}")
+            }
+        }
+    }
+
+    fun loadModpackLoaderVersions(gameVersion: String, loader: String) {
+        val prompt = modpackPrompt.value ?: return
+        if (!prompt.isGeneric) return
+        val key = "$gameVersion|$loader"
+        if (loader == "Vanilla" || gameVersion.isBlank()) {
+            modpackPrompt.update {
+                it?.copy(
+                    loaderVersions = emptyList(),
+                    loadingLoaderVersions = false,
+                    loaderVersionsError = null,
+                    loaderVersionsKey = key,
                 )
             }
+            return
+        }
+        modpackPrompt.update {
+            if (it?.id == prompt.id) {
+                it.copy(
+                    loaderVersions = emptyList(),
+                    loadingLoaderVersions = true,
+                    loaderVersionsError = null,
+                    loaderVersionsKey = key,
+                )
+            } else {
+                it
+            }
+        }
+        viewModelScope.launch {
+            try {
+                val versions = api.getLoaderVersions(loader, gameVersion)
+                modpackPrompt.update { current ->
+                    if (current?.id == prompt.id && current.loaderVersionsKey == key) {
+                        current.copy(
+                            loaderVersions = versions,
+                            loadingLoaderVersions = false,
+                            loaderVersionsError = null,
+                        )
+                    } else {
+                        current
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                modpackPrompt.update { current ->
+                    if (current?.id == prompt.id && current.loaderVersionsKey == key) {
+                        current.copy(
+                            loadingLoaderVersions = false,
+                            loaderVersionsError = error.message ?: "加载器版本加载失败",
+                        )
+                    } else {
+                        current
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun performArchiveModpackInstall(
+        pending: PendingModpack.Archive,
+        chosenName: String,
+        targetInstanceId: String?,
+        gameVersion: String?,
+        loader: String,
+        loaderVersion: String,
+    ) {
+        var instance: GameInstance? = null
+        try {
+            if (pending.parsed.format == PackFormat.GENERIC) {
+                if (!targetInstanceId.isNullOrBlank()) {
+                    val target = instances.value.firstOrNull { it.id == targetInstanceId }
+                        ?: throw IOException("目标实例不存在")
+                    val root = InstancePaths.ensureGameDirectory(app, target, isVersionIsolated(target))
+                    installModpackContent(pending.parsed.content, root)
+                    notifyUser("已安装整合包内容到：${target.name}")
+                    return
+                }
+                if (loader != "Vanilla" && loaderVersion.isBlank()) throw IOException("请选择加载器版本")
+                instance = addInstance(
+                    version = MinecraftVersion(id = gameVersion.orEmpty(), type = "release", releaseTime = "", url = ""),
+                    loader = loader,
+                    loaderVersion = loaderVersion,
+                    preferredName = chosenName,
+                    exactName = true,
+                )
+                val root = InstancePaths.ensureGameDirectory(app, instance, isVersionIsolated(instance))
+                installModpackContent(pending.parsed.content, root)
+                enqueueInstall(instance, announce = false)
+                notifyUser("已导入整合包：${instance.name}，正在下载游戏核心")
+                return
+            }
+            val plan = pending.parsed.content.plan
+            instance = addInstance(
+                version = MinecraftVersion(id = plan.gameVersion, type = "release", releaseTime = "", url = ""),
+                loader = packAppLoader(plan.loader.id),
+                loaderVersion = plan.loaderVersion,
+                preferredName = chosenName,
+                exactName = true,
+            )
+            val root = InstancePaths.ensureGameDirectory(app, instance, isVersionIsolated(instance))
+            installModpackContent(pending.parsed.content, root)
             enqueueInstall(instance, announce = false)
             notifyUser("已导入整合包：${instance.name}，正在下载游戏核心")
         } catch (error: CancellationException) {
@@ -1314,7 +1525,139 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             throw error
         } catch (error: Exception) {
             instance?.let { discardInstance(it) }
-            notifyUser("导入整合包失败：${error.message ?: "未知错误"}")
+            throw error
+        } finally {
+            pending.packageFile.delete()
+            pending.workDir.deleteRecursively()
+            modpackImport.value = null
+        }
+    }
+
+    private suspend fun performDownloadedModpackInstall(pending: PendingModpack.Download, chosenName: String) {
+        val version = pending.version
+        val fileInfo = pending.file
+        var instance: GameInstance? = null
+        var packageFile: File? = null
+        var workDir: File? = null
+        try {
+            modpackImport.value = ModpackImportState(
+                fileName = pending.fileName,
+                stage = "下载整合包…",
+                progress = 0f,
+            )
+            downloads.update { it.copy(downloadingVersionId = version.id, downloadProgress = 0f) }
+            val tempDir = File(app.cacheDir, "resource-downloads").also { it.mkdirs() }
+            val archiveFile = File(tempDir, "modpack-${version.source.id}-${version.id}.part")
+            packageFile = archiveFile
+            archiveFile.delete()
+            var lastPercent = -1
+            api.downloadFile(fileInfo.url, archiveFile) { downloaded, total ->
+                val percent = if (total != null && total > 0) {
+                    ((downloaded * 100) / total).toInt()
+                } else {
+                    -1
+                }
+                if (percent != lastPercent) {
+                    lastPercent = percent
+                    val progress = if (total != null && total > 0) {
+                        (downloaded.toFloat() / total).coerceIn(0f, 1f)
+                    } else {
+                        null
+                    }
+                    downloads.update { it.copy(downloadProgress = progress) }
+                    modpackImport.value = modpackImport.value?.copy(
+                        stage = if (progress != null) "下载整合包… ${(progress * 100).toInt()}%" else "下载整合包…",
+                        progress = progress,
+                    )
+                }
+            }
+            downloads.update { it.copy(downloadingVersionId = null, downloadProgress = null) }
+            modpackImport.value = modpackImport.value?.copy(
+                stage = "读取整合包…",
+                progress = null,
+                current = 0,
+                total = 0,
+            )
+            val unpacked = File(app.cacheDir, "modpack-work-${UUID.randomUUID()}")
+            workDir = unpacked
+            val parsed = withContext(Dispatchers.IO) {
+                PackArchive.unpack(archiveFile, unpacked)
+                modpackReader.read(unpacked, nameHint(pending.displayName))
+            }
+            if (parsed.format == PackFormat.GENERIC) throw IOException("下载的文件不是受支持的整合包格式")
+            validateStructuredPack(parsed.content)
+            val plan = parsed.content.plan
+            instance = addInstance(
+                version = MinecraftVersion(id = plan.gameVersion, type = "release", releaseTime = "", url = ""),
+                loader = packAppLoader(plan.loader.id),
+                loaderVersion = plan.loaderVersion,
+                preferredName = chosenName,
+                exactName = true,
+            )
+            val root = InstancePaths.ensureGameDirectory(app, instance, isVersionIsolated(instance))
+            installModpackContent(parsed.content, root)
+            enqueueInstall(instance, announce = false)
+            notifyUser("已导入整合包：${instance.name}，正在下载游戏核心")
+        } catch (error: CancellationException) {
+            instance?.let { discardInstance(it) }
+            throw error
+        } catch (error: Exception) {
+            instance?.let { discardInstance(it) }
+            throw error
+        } finally {
+            packageFile?.delete()
+            workDir?.deleteRecursively()
+            downloads.update { state ->
+                if (state.downloadingVersionId == version.id) {
+                    state.copy(downloadingVersionId = null, downloadProgress = null)
+                } else {
+                    state
+                }
+            }
+            modpackImport.value = null
+        }
+    }
+
+    private suspend fun installModpackContent(content: PackContent, root: File) {
+        ModpackContentInstaller().install(content, root) { stage, current, total ->
+            modpackImport.value = modpackImport.value?.copy(
+                stage = stage,
+                current = current,
+                total = total,
+            )
+        }
+    }
+
+    private fun validateStructuredPack(content: PackContent) {
+        val plan = content.plan
+        if (plan.gameVersion.isBlank()) throw IOException("整合包没有声明 Minecraft 版本")
+        packAppLoader(plan.loader.id)
+        if (plan.loader.id != "vanilla" && plan.loaderVersion.isBlank()) {
+            throw IOException("整合包没有声明加载器版本")
+        }
+    }
+
+    private fun packAppLoader(id: String): String = when (id) {
+        "vanilla" -> "Vanilla"
+        "fabric" -> "Fabric"
+        "forge" -> "Forge"
+        "neoforge" -> "NeoForge"
+        else -> throw IOException("暂不支持该整合包的加载器：$id")
+    }
+
+    private fun nameHint(fileName: String): String =
+        fileName.substringBeforeLast('.').substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[\\u0000-\\u001f<>:\"/\\\\|?*]"), "")
+            .trim()
+            .take(80)
+            .ifBlank { "整合包" }
+
+    private fun modpackErrorMessage(error: Exception): String {
+        val message = error.message.orEmpty()
+        return if (message.isBlank() || message.any { it in '\u0400'..'\u04FF' }) {
+            "无法读取整合包内容，请检查文件后重试"
+        } else {
+            message
         }
     }
 
@@ -1987,8 +2330,8 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             notifyUser("该版本没有可下载的整合包文件")
             return
         }
-        if (modpackImport.value != null) {
-            notifyUser("已有整合包正在导入，请稍候")
+        if (modpackImport.value != null || modpackPrompt.value != null || pendingModpack != null) {
+            notifyUser("已有整合包正在处理，请稍候")
             return
         }
         if (downloads.value.downloadingVersionId != null) {
@@ -1998,66 +2341,16 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         val displayName = fileInfo.filename.ifBlank {
             "${project.title}-${version.versionNumber}.mrpack"
         }.removeSuffix(".part")
-        modpackImport.value = ModpackImportState(
+        pendingModpack = PendingModpack.Download(displayName, displayName, project, version, fileInfo)
+        modpackPromptGeneration += 1
+        modpackPrompt.value = ModpackPromptState(
+            id = modpackPromptGeneration,
+            title = "下载整合包",
             fileName = displayName,
-            stage = "下载整合包…",
-            progress = 0f,
+            defaultName = project.title.trim().take(80).ifBlank { nameHint(displayName) },
+            formatLabel = "Modrinth 整合包",
+            isGeneric = false,
         )
-        downloads.update {
-            it.copy(downloadingVersionId = version.id, downloadProgress = 0f)
-        }
-        viewModelScope.launch {
-            var temp: File? = null
-            try {
-                val tempDir = File(app.cacheDir, "resource-downloads").also { it.mkdirs() }
-                val packageFile = File(tempDir, "modpack-${version.id}.part")
-                temp = packageFile
-                packageFile.delete()
-                var lastPercent = -1
-                api.downloadFile(fileInfo.url, packageFile) { downloaded, total ->
-                    val percent = if (total != null && total > 0) {
-                        ((downloaded * 100) / total).toInt()
-                    } else {
-                        -1
-                    }
-                    if (percent != lastPercent) {
-                        lastPercent = percent
-                        val progress = if (total != null && total > 0) {
-                            (downloaded.toFloat() / total).coerceIn(0f, 1f)
-                        } else {
-                            null
-                        }
-                        downloads.update { it.copy(downloadProgress = progress) }
-                        modpackImport.value = modpackImport.value?.copy(
-                            stage = if (progress != null) {
-                                "下载整合包… ${(progress * 100).toInt()}%"
-                            } else {
-                                "下载整合包…"
-                            },
-                            progress = progress,
-                        )
-                    }
-                }
-                downloads.update {
-                    it.copy(downloadingVersionId = null, downloadProgress = null)
-                }
-                performModpackImport(packageFile, displayName)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                notifyUser("下载整合包失败：${error.message ?: "未知错误"}")
-            } finally {
-                temp?.delete()
-                downloads.update {
-                    if (it.downloadingVersionId == version.id) {
-                        it.copy(downloadingVersionId = null, downloadProgress = null)
-                    } else {
-                        it
-                    }
-                }
-                modpackImport.value = null
-            }
-        }
     }
 
     private fun publishDownload(temp: File, filename: String) {
