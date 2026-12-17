@@ -605,21 +605,23 @@ fun DownloadsScreen(
                             ) {
                                 OutlinedTextField(
                                     value = query,
-                                    onValueChange = { query = it.take(80) },
-                                    singleLine = true,
-                                    placeholder = { Text("搜索版本号…") },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                FilterChip(
-                                    selected = !allTypes,
-                                    onClick = { allTypes = false },
-                                    label = { Text("正式版") },
-                                )
-                                FilterChip(
-                                    selected = allTypes,
-                                    onClick = { allTypes = true },
-                                    label = { Text("全部版本") },
-                                )
+                                        onValueChange = { query = it.take(80) },
+                                        singleLine = true,
+                                        placeholder = { Text("搜索版本号…") },
+                                        modifier = Modifier.weight(1f).height(56.dp),
+                                    )
+                                    FilterChip(
+                                        selected = !allTypes,
+                                        onClick = { allTypes = false },
+                                        label = { Text("正式版") },
+                                        modifier = Modifier.height(56.dp),
+                                    )
+                                    FilterChip(
+                                        selected = allTypes,
+                                        onClick = { allTypes = true },
+                                        label = { Text("全部版本") },
+                                        modifier = Modifier.height(56.dp),
+                                    )
                             }
                         }
                         when {
@@ -779,14 +781,15 @@ fun DownloadsScreen(
                                     value = query,
                                     onValueChange = { query = it.take(80) },
                                     singleLine = true,
-                                    label = { Text("搜索${category.label}") },
-                                    placeholder = { Text("例如 Sodium、Iris、Faithful") },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                OutlinedButton(
-                                    onClick = { showFilters = true },
-                                    shape = RoundedCornerShape(14.dp),
-                                ) {
+                                        label = { Text("搜索${category.label}") },
+                                        placeholder = { Text("例如 Sodium、Iris、Faithful") },
+                                        modifier = Modifier.weight(1f).height(56.dp),
+                                    )
+                                    OutlinedButton(
+                                        onClick = { showFilters = true },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.height(56.dp),
+                                    ) {
                                     Icon(Icons.Filled.Tune, contentDescription = null)
                                     Spacer(Modifier.width(4.dp))
                                     Text(if (activeFilterCount > 0) "筛选 ($activeFilterCount)" else "筛选")
@@ -797,9 +800,10 @@ fun DownloadsScreen(
                                             searchModrinthNow(type, query, filters)
                                         }
                                     },
-                                    enabled = !searching,
-                                    shape = RoundedCornerShape(14.dp),
-                                ) {
+                                        enabled = !searching,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.height(56.dp),
+                                    ) {
                                     Text("搜索")
                                 }
                             }

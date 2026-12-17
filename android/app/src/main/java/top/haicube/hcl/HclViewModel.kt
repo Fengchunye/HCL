@@ -58,6 +58,7 @@ import top.haicube.hcl.data.AccountKind
 import top.haicube.hcl.data.AccountSkins
 import top.haicube.hcl.data.AppSettings
 import top.haicube.hcl.data.AvatarExportResult
+import top.haicube.hcl.data.CustomServer
 import top.haicube.hcl.data.EncryptedVault
 import top.haicube.hcl.data.GameAccount
 import top.haicube.hcl.data.GameInstance
@@ -83,6 +84,7 @@ import top.haicube.hcl.data.SkinVariant
 import top.haicube.hcl.data.UPDATE_CHECK_LAUNCH
 import top.haicube.hcl.data.isValidServerUrl
 import top.haicube.hcl.data.normalizeServerUrl
+import top.haicube.hcl.data.validateCustomServerAddress
 import top.haicube.hcl.game.GameActivity
 import top.haicube.hcl.ui.DownloadsUiState
 import top.haicube.hcl.ui.BootstrapTaskState
@@ -443,6 +445,41 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             if (state.latest != null && state.downloadedFile == null && !state.downloading) {
                 downloadUpdate()
             }
+        }
+    }
+
+    fun addCustomServer(address: String, displayName: String, note: String): Boolean {
+        val cleanedAddress = address.trim()
+        val problem = validateCustomServerAddress(
+            cleanedAddress,
+            settings.value.customServers,
+        )
+        if (problem != null) {
+            notifyUser(problem)
+            return false
+        }
+        val entry = CustomServer(
+            id = UUID.randomUUID().toString(),
+            address = cleanedAddress,
+            name = displayName.trim(),
+            note = note.trim(),
+        )
+        viewModelScope.launch {
+            val current = settings.value.customServers
+            if (current.any { it.address.equals(cleanedAddress, ignoreCase = true) }) {
+                notifyUser("这个服务器地址已经添加过了")
+                return@launch
+            }
+            repository.setCustomServers(current + entry)
+        }
+        return true
+    }
+
+    fun deleteCustomServer(id: String) {
+        viewModelScope.launch {
+            repository.setCustomServers(
+                settings.value.customServers.filterNot { it.id == id },
+            )
         }
     }
 

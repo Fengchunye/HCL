@@ -11,9 +11,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.IOException
 import java.net.URI
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import net.millida.launcher.core.servers.ServerPing
 import top.haicube.hcl.BuildConfig
 
 internal val Context.hclDataStore: DataStore<Preferences> by preferencesDataStore(name = "hcl_settings")
@@ -31,7 +34,17 @@ data class AppSettings(
     val versionIsolationDefault: Boolean = true,
     val autoDownloadUpdates: Boolean = false,
     val lastLaunchedVersionCode: Int = 0,
+    val customServers: List<CustomServer> = emptyList(),
 )
+
+data class CustomServer(
+    val id: String,
+    val address: String,
+    val name: String = "",
+    val note: String = "",
+) {
+    val displayName: String get() = name.ifBlank { address }
+}
 
 val HCL_ACCENT_IDS = listOf("sea", "grass", "diamond", "amethyst", "lava", "sakura")
 val HCL_THEME_IDS = listOf("light", "dark", "system")
@@ -84,6 +97,7 @@ class SettingsRepository(private val context: Context) {
         val versionIsolationDefault = booleanPreferencesKey("version_isolation_default")
         val autoDownloadUpdates = booleanPreferencesKey("auto_download_updates")
         val lastLaunchedVersionCode = intPreferencesKey("last_launched_version_code")
+        val customServers = stringPreferencesKey("custom_servers")
     }
 
     val settings: Flow<AppSettings> = context.hclDataStore.data
@@ -139,6 +153,20 @@ class SettingsRepository(private val context: Context) {
     suspend fun setLastLaunchedVersionCode(value: Int) {
         context.hclDataStore.edit { it[Keys.lastLaunchedVersionCode] = value }
     }
+
+    suspend fun setCustomServers(servers: List<CustomServer>) {
+        val array = JSONArray()
+        servers.forEach { server ->
+            array.put(
+                JSONObject()
+                    .put("id", server.id)
+                    .put("address", server.address)
+                    .put("name", server.name)
+                    .put("note", server.note),
+            )
+        }
+        context.hclDataStore.edit { it[Keys.customServers] = array.toString() }
+    }
 }
 
 internal fun mapSettings(prefs: Preferences): AppSettings {
@@ -163,5 +191,55 @@ internal fun mapSettings(prefs: Preferences): AppSettings {
         versionIsolationDefault = prefs[keys.versionIsolationDefault] ?: true,
         autoDownloadUpdates = prefs[keys.autoDownloadUpdates] ?: false,
         lastLaunchedVersionCode = prefs[keys.lastLaunchedVersionCode] ?: 0,
+        customServers = parseCustomServers(prefs[keys.customServers]),
     )
+}
+
+internal fun parseCustomServers(raw: String?): List<CustomServer> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val array = JSONArray(raw)
+        val result = ArrayList<CustomServer>(array.length())
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val id = item.optString("id")
+            val address = item.optString("address")
+            if (id.isBlank() || address.isBlank()) continue
+            result.add(
+                CustomServer(
+                    id = id,
+                    address = address,
+                    name = item.optString("name"),
+                    note = item.optString("note"),
+                ),
+            )
+        }
+        result
+    }.getOrDefault(emptyList())
+}
+
+fun validateCustomServerAddress(
+    raw: String,
+    existing: List<CustomServer>,
+): String? {
+    if (raw.isBlank()) return "请输入服务器地址"
+    if (raw.any { it.isWhitespace() } || "://" in raw) {
+        return "请输入 host 或 host:port 形式的地址"
+    }
+    val host = runCatching { ServerPing.splitHostPort(raw).first }.getOrNull().orEmpty()
+    if (host.isBlank()) return "服务器地址无效"
+    if (!raw.startsWith("[")) {
+        val colon = raw.lastIndexOf(':')
+        if (colon > 0 && raw.indexOf(':') == colon) {
+            val portText = raw.substring(colon + 1)
+            if (portText.isNotEmpty()) {
+                val port = portText.toIntOrNull()
+                if (port == null || port !in 1..65535) return "端口应在 1–65535 之间"
+            }
+        }
+    }
+    if (existing.any { it.address.equals(raw, ignoreCase = true) }) {
+        return "这个服务器地址已经添加过了"
+    }
+    return null
 }

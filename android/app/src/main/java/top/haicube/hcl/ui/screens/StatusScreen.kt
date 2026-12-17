@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInNew
@@ -32,15 +35,20 @@ import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,9 +63,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
+import net.millida.launcher.core.servers.ServerPing
+import net.millida.launcher.core.servers.ServerStatus
 import top.haicube.hcl.HclViewModel
+import top.haicube.hcl.data.CustomServer
 import top.haicube.hcl.data.ServerInfo
 import top.haicube.hcl.data.StatusSnapshot
+import top.haicube.hcl.data.validateCustomServerAddress
 import top.haicube.hcl.ui.StatusUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.HclLogo
@@ -79,7 +93,11 @@ fun StatusScreen(
     onTwoColumnsChange: (Boolean) -> Unit,
 ) {
     val snapshot = state.snapshot
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var customReload by remember { mutableIntStateOf(0) }
+    var showAddCustomServer by rememberSaveable { mutableStateOf(false) }
+    var pendingCustomDelete by remember { mutableStateOf<CustomServer?>(null) }
     val onCopy: (String) -> Unit = { address ->
         val copied = copyToClipboard(
             context,
@@ -108,7 +126,10 @@ fun StatusScreen(
                 title = "服务器状态",
                 trailing = {
                     IconButton(
-                        onClick = { viewModel.refreshStatusNow() },
+                        onClick = {
+                            viewModel.refreshStatusNow()
+                            customReload += 1
+                        },
                         enabled = !state.refreshing,
                         modifier = Modifier
                             .size(44.dp)
@@ -131,6 +152,64 @@ fun StatusScreen(
                         }
                     }
                 },
+            )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "自定义服务器",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "添加服务器地址，并设置显示名称和备注。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { showAddCustomServer = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("添加")
+                }
+            }
+        }
+        if (settings.customServers.isEmpty()) {
+            item {
+                Text(
+                    text = "还没有添加自定义服务器。",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            items(settings.customServers, key = { it.id }) { server ->
+                CustomServerCard(
+                    server = server,
+                    reload = customReload,
+                    onDelete = { pendingCustomDelete = server },
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+        }
+        item {
+            Text(
+                text = "海立方服务器",
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
             )
         }
 
@@ -210,6 +289,272 @@ fun StatusScreen(
             }
         }
     }
+
+    if (showAddCustomServer) {
+        AddCustomServerDialog(
+            existing = settings.customServers,
+            onDismiss = { showAddCustomServer = false },
+            onAdd = { address, name, note ->
+                viewModel.addCustomServer(address, name, note)
+            },
+        )
+    }
+    pendingCustomDelete?.let { server ->
+        AlertDialog(
+            onDismissRequest = { pendingCustomDelete = null },
+            title = { Text("删除自定义服务器") },
+            text = { Text("确定删除“${server.displayName}”吗？不会影响游戏内的服务器列表。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteCustomServer(server.id)
+                        pendingCustomDelete = null
+                    },
+                ) {
+                    Text("删除")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCustomDelete = null }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+}
+
+private sealed interface CustomServerPing {
+    data object Loading : CustomServerPing
+    data class Online(val status: ServerStatus) : CustomServerPing
+    data object Offline : CustomServerPing
+}
+
+@Composable
+private fun CustomServerCard(
+    server: CustomServer,
+    reload: Int,
+    onDelete: () -> Unit,
+) {
+    val extra = hclExtraColors()
+    val ping by produceState<CustomServerPing>(
+        initialValue = CustomServerPing.Loading,
+        key1 = server.address,
+        key2 = reload,
+    ) {
+        value = try {
+            CustomServerPing.Online(ServerPing.ping(server.address))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            CustomServerPing.Offline
+        }
+    }
+    val status = (ping as? CustomServerPing.Online)?.status
+    val icon = remember(status?.iconBase64) {
+        decodeServerIcon(status?.iconBase64?.let { "data:image/png;base64,$it" })
+    }
+    HclCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                if (icon != null) {
+                    Image(
+                        bitmap = icon,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.ViewInAr,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = server.displayName,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    when (ping) {
+                        CustomServerPing.Loading -> StatusPill(
+                            text = "查询中",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            background = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        )
+                        is CustomServerPing.Online -> StatusPill(
+                            text = "在线",
+                            color = extra.success,
+                            background = extra.successContainer.copy(alpha = 0.85f),
+                        )
+                        CustomServerPing.Offline -> StatusPill(
+                            text = "离线",
+                            color = MaterialTheme.colorScheme.error,
+                            background = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.80f),
+                        )
+                    }
+                }
+                if (server.name.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = server.address,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (server.note.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = server.note,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                when {
+                    status != null -> {
+                        Spacer(Modifier.height(6.dp))
+                        val details = buildString {
+                            append("${status.online}/${status.max} 名玩家")
+                            if (status.version.isNotBlank()) append(" · ${status.version}")
+                            append(" · ${status.latencyMs} ms")
+                        }
+                        Text(
+                            text = details,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (status.motd.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.65f),
+                            ) {
+                                Text(
+                                    text = status.motd.replace(Regex("§."), ""),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    ping == CustomServerPing.Offline -> {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "无法连接，服务器可能离线或地址有误。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "删除${server.displayName}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddCustomServerDialog(
+    existing: List<CustomServer>,
+    onDismiss: () -> Unit,
+    onAdd: (address: String, name: String, note: String) -> Boolean,
+) {
+    var address by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("添加自定义服务器") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = {
+                        address = it
+                        error = null
+                    },
+                    label = { Text("服务器地址") },
+                    placeholder = { Text("例如 play.example.com 或 host:25565") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = { Text("显示名称（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("备注（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error != null) {
+                    Text(
+                        text = error.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val cleanedAddress = address.trim()
+                    val problem = validateCustomServerAddress(cleanedAddress, existing)
+                    if (problem != null) {
+                        error = problem
+                    } else if (onAdd(cleanedAddress, displayName, note)) {
+                        onDismiss()
+                    } else {
+                        error = "无法添加这个服务器，请检查地址或是否已存在。"
+                    }
+                },
+            ) {
+                Text("添加")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
 }
 
 @Composable
