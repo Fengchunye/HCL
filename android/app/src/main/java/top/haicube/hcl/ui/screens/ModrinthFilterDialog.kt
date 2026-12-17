@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.haicube.hcl.data.ModrinthSearchFilters
+import top.haicube.hcl.data.ProjectSource
 
 private val sortOptions = listOf(
     "relevance" to "相关度",
@@ -64,6 +65,7 @@ internal fun ModrinthFilterDialog(
     categoryLabel: String,
     filters: ModrinthSearchFilters,
     categories: List<String>,
+    source: ProjectSource = ProjectSource.MODRINTH,
     onDismiss: () -> Unit,
     onApply: (ModrinthSearchFilters) -> Unit,
 ) {
@@ -90,21 +92,23 @@ internal fun ModrinthFilterDialog(
         },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                FilterSectionTitle("排序")
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    sortOptions.forEach { (value, label) ->
-                        FilterChip(
-                            selected = sort == value,
-                            onClick = { sort = value },
-                            label = { Text(label) },
-                        )
+                if (source == ProjectSource.MODRINTH) {
+                    FilterSectionTitle("排序")
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        sortOptions.forEach { (value, label) ->
+                            FilterChip(
+                                selected = sort == value,
+                                onClick = { sort = value },
+                                label = { Text(label) },
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(10.dp))
                 }
 
-                Spacer(Modifier.height(10.dp))
                 FilterSectionTitle("游戏版本")
                 OutlinedTextField(
                     value = gameVersion,
@@ -139,58 +143,66 @@ internal fun ModrinthFilterDialog(
                 }
 
                 Spacer(Modifier.height(10.dp))
-                FilterSectionTitle("分类")
-                Box {
-                    OutlinedButton(
-                        onClick = { categoryMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
-                    ) {
-                        Text(
-                            text = category.ifBlank { "全部" },
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(
-                            imageVector = Icons.Filled.ArrowDropDown,
-                            contentDescription = "选择分类",
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = categoryMenuExpanded,
-                        onDismissRequest = { categoryMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("全部") },
-                            onClick = {
-                                category = ""
-                                categoryMenuExpanded = false
-                            },
-                        )
-                        if (categories.isEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text("分类标签加载中…") },
-                                onClick = {},
-                                enabled = false,
+                if (source == ProjectSource.MODRINTH) {
+                    FilterSectionTitle("分类")
+                    Box {
+                        OutlinedButton(
+                            onClick = { categoryMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                        ) {
+                            Text(
+                                text = category.ifBlank { "全部" },
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        } else {
-                            categories.forEach { option ->
+                            Icon(
+                                imageVector = Icons.Filled.ArrowDropDown,
+                                contentDescription = "选择分类",
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = categoryMenuExpanded,
+                            onDismissRequest = { categoryMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("全部") },
+                                onClick = {
+                                    category = ""
+                                    categoryMenuExpanded = false
+                                },
+                            )
+                            if (categories.isEmpty()) {
                                 DropdownMenuItem(
-                                    text = { Text(option) },
-                                    onClick = {
-                                        category = option
-                                        categoryMenuExpanded = false
-                                    },
+                                    text = { Text("分类标签加载中…") },
+                                    onClick = {},
+                                    enabled = false,
                                 )
+                            } else {
+                                categories.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option) },
+                                        onClick = {
+                                            category = option
+                                            categoryMenuExpanded = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                if (categories.isEmpty()) {
+                    if (categories.isEmpty()) {
+                        Text(
+                            text = "可选分类正在加载，其他筛选条件仍可使用。",
+                            modifier = Modifier.padding(top = 4.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
                     Text(
-                        text = "可选分类正在加载，其他筛选条件仍可使用。",
-                        modifier = Modifier.padding(top = 4.dp),
+                        text = "CurseForge 支持按游戏版本和加载器筛选。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -204,8 +216,8 @@ internal fun ModrinthFilterDialog(
                         filters.copy(
                             gameVersion = gameVersion.trim(),
                             loader = loader,
-                            category = category,
-                            sort = sort,
+                            category = if (source == ProjectSource.MODRINTH) category else "",
+                            sort = if (source == ProjectSource.MODRINTH) sort else "relevance",
                         ),
                     )
                 },

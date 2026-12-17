@@ -66,6 +66,7 @@ import top.haicube.hcl.desktop.data.DesktopInstance
 import top.haicube.hcl.desktop.data.DesktopModrinthFilters
 import top.haicube.hcl.desktop.data.DesktopModrinthProject
 import top.haicube.hcl.desktop.data.DesktopModrinthVersion
+import top.haicube.hcl.desktop.data.ProjectSource
 import top.haicube.hcl.desktop.data.modrinthLoaders
 import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.HclCard
@@ -180,6 +181,7 @@ internal fun ModrinthProjectDetailPage(
     onRetry: () -> Unit,
     onDownload: (DesktopModrinthVersion) -> Unit,
     onCancelDownload: () -> Unit,
+    description: String = "",
 ) {
     val groups = remember(versions) { groupModrinthVersions(versions) }
     var expanded by remember(project.id) { mutableStateOf(emptySet<String>()) }
@@ -209,6 +211,9 @@ internal fun ModrinthProjectDetailPage(
             }
         }
         item { ModrinthProjectHeader(project) }
+        if (description.isNotBlank()) {
+            item { ModrinthDescriptionCard(description) }
+        }
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -276,7 +281,7 @@ internal fun ModrinthProjectDetailPage(
                         )
                     }
                     if (group.gameVersion in expanded) {
-                        items(group.versions, key = { "version:${it.id}" }) { version ->
+                        items(group.versions, key = { "version:${it.source.id}:${it.id}" }) { version ->
                             ModrinthVersionCard(
                                 version = version,
                                 busy = downloadingVersionId == version.id,
@@ -324,6 +329,10 @@ private fun ModrinthProjectHeader(project: DesktopModrinthProject) {
                     )
                     Spacer(Modifier.width(8.dp))
                     Badge(modrinthProjectTypeLabel(project.projectType))
+                    if (project.source == ProjectSource.CURSEFORGE) {
+                        Spacer(Modifier.width(6.dp))
+                        Badge("CurseForge")
+                    }
                 }
                 if (project.description.isNotBlank()) {
                     Text(
@@ -336,6 +345,28 @@ private fun ModrinthProjectHeader(project: DesktopModrinthProject) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ModrinthDescriptionCard(description: String) {
+    HclCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Column {
+            Text(
+                text = "项目介绍",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -512,6 +543,7 @@ internal fun ModrinthFilterDialog(
     categoryLabel: String,
     filters: DesktopModrinthFilters,
     categories: List<String>,
+    source: ProjectSource = ProjectSource.MODRINTH,
     onDismiss: () -> Unit,
     onApply: (DesktopModrinthFilters) -> Unit,
 ) {
@@ -543,25 +575,27 @@ internal fun ModrinthFilterDialog(
                     .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                FilterSectionTitle("排序")
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(
-                        "relevance" to "相关度",
-                        "downloads" to "下载量",
-                        "updated" to "最近更新",
-                        "newest" to "最新发布",
-                    ).forEach { (value, label) ->
-                        FilterChip(
-                            selected = sort == value,
-                            onClick = { sort = value },
-                            label = { Text(label) },
-                        )
+                if (source == ProjectSource.MODRINTH) {
+                    FilterSectionTitle("排序")
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(
+                            "relevance" to "相关度",
+                            "downloads" to "下载量",
+                            "updated" to "最近更新",
+                            "newest" to "最新发布",
+                        ).forEach { (value, label) ->
+                            FilterChip(
+                                selected = sort == value,
+                                onClick = { sort = value },
+                                label = { Text(label) },
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(10.dp))
                 }
-                Spacer(Modifier.height(10.dp))
                 FilterSectionTitle("游戏版本")
                 OutlinedTextField(
                     value = gameVersion,
@@ -594,50 +628,58 @@ internal fun ModrinthFilterDialog(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                FilterSectionTitle("分类")
-                Box {
-                    OutlinedButton(
-                        onClick = { categoryMenuExpanded = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                    ) {
-                        Text(
-                            text = category.ifBlank { "全部" },
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "选择分类")
-                    }
-                    DropdownMenu(
-                        expanded = categoryMenuExpanded,
-                        onDismissRequest = { categoryMenuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("全部") },
-                            onClick = {
-                                category = ""
-                                categoryMenuExpanded = false
-                            },
-                        )
-                        if (categories.isEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text("分类标签加载中…") },
-                                onClick = {},
-                                enabled = false,
+                if (source == ProjectSource.MODRINTH) {
+                    FilterSectionTitle("分类")
+                    Box {
+                        OutlinedButton(
+                            onClick = { categoryMenuExpanded = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text(
+                                text = category.ifBlank { "全部" },
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        } else {
-                            categories.forEach { option ->
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "选择分类")
+                        }
+                        DropdownMenu(
+                            expanded = categoryMenuExpanded,
+                            onDismissRequest = { categoryMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("全部") },
+                                onClick = {
+                                    category = ""
+                                    categoryMenuExpanded = false
+                                },
+                            )
+                            if (categories.isEmpty()) {
                                 DropdownMenuItem(
-                                    text = { Text(option) },
-                                    onClick = {
-                                        category = option
-                                        categoryMenuExpanded = false
-                                    },
+                                    text = { Text("分类标签加载中…") },
+                                    onClick = {},
+                                    enabled = false,
                                 )
+                            } else {
+                                categories.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option) },
+                                        onClick = {
+                                            category = option
+                                            categoryMenuExpanded = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
+                } else {
+                    Text(
+                        text = "CurseForge 支持按游戏版本和加载器筛选。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         },
@@ -648,8 +690,8 @@ internal fun ModrinthFilterDialog(
                         filters.copy(
                             gameVersion = gameVersion.trim(),
                             loader = loader,
-                            category = category,
-                            sort = sort,
+                            category = if (source == ProjectSource.MODRINTH) category else "",
+                            sort = if (source == ProjectSource.MODRINTH) sort else "relevance",
                         ),
                     )
                 },

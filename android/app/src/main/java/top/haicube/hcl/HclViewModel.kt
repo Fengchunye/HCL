@@ -10,10 +10,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.OpenableColumns
 import android.provider.MediaStore
+import android.text.Html
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.io.IOException
+import java.net.URLEncoder
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,12 +39,19 @@ import net.millida.launcher.core.account.DeviceCodePrompt
 import net.millida.launcher.core.account.GameSession
 import net.millida.launcher.core.account.MicrosoftAuth
 import net.millida.launcher.core.account.MicrosoftSignInRequired
+import net.millida.launcher.core.account.MILLIDA_API
 import net.millida.launcher.core.account.OfflineAuth
 import net.millida.launcher.core.account.SecretVault
+import net.millida.launcher.core.catalog.CatalogItem
+import net.millida.launcher.core.catalog.CatalogVersion
+import net.millida.launcher.core.catalog.ContentKind
+import net.millida.launcher.core.catalog.CurseForgeCatalog
 import net.millida.launcher.core.GameLayout
 import net.millida.launcher.core.http.DownloadSource
 import net.millida.launcher.core.http.Downloader
 import net.millida.launcher.core.http.TransferProgress
+import net.millida.launcher.core.loader.LoaderKind
+import net.millida.launcher.core.packs.ForgeCdn
 import net.millida.launcher.core.runtime.RuntimeInstaller
 import net.millida.launcher.core.runtime.runtimeManifestUrl
 import top.haicube.hcl.data.AccountKind
@@ -64,9 +73,11 @@ import top.haicube.hcl.data.MicrosoftSkins
 import top.haicube.hcl.data.ModpackInstaller
 import top.haicube.hcl.data.ModpackReader
 import top.haicube.hcl.data.ModrinthInstallRules
+import top.haicube.hcl.data.ModrinthFile
 import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.data.ModrinthSearchFilters
 import top.haicube.hcl.data.ModrinthVersion
+import top.haicube.hcl.data.ProjectSource
 import top.haicube.hcl.data.SettingsRepository
 import top.haicube.hcl.data.SkinVariant
 import top.haicube.hcl.data.UPDATE_CHECK_LAUNCH
@@ -85,6 +96,7 @@ import top.haicube.hcl.ui.UpdateUiState
 import top.haicube.hcl.ui.initialBootstrapUiState
 import top.haicube.hcl.util.ApkInstaller
 import top.haicube.hcl.util.InstallOutcome
+import top.haicube.hcl.util.sha1Of
 import top.haicube.hcl.util.sha256Of
 import top.haicube.hcl.work.UpdateScheduler
 
@@ -127,6 +139,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
     val microsoftLogin = MutableStateFlow<MicrosoftLoginUiState?>(null)
 
     private val api = HclApi()
+    private val curseForge = CurseForgeCatalog(Downloader())
     private val contentManager = InstanceContentManager(app)
     private var updateScheduleApplied: String? = null
     private var serverGeneration = 0
@@ -1395,6 +1408,18 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectCatalogSource(source: ProjectSource, projectType: String, query: String) {
+        if (projectType != "mod" || downloads.value.catalogSource == source) return
+        downloads.update {
+            it.copy(
+                catalogSource = source,
+                searchCategories = if (source == ProjectSource.MODRINTH) it.searchCategories else emptyList(),
+            )
+        }
+        if (source == ProjectSource.MODRINTH) loadModrinthCategories(projectType)
+        searchModrinth(projectType, query)
+    }
+
     fun searchModrinth(
         projectType: String,
         query: String,
@@ -1414,17 +1439,24 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             projectType,
             sourceFilters,
         )
-        downloads.value = downloads.value.copy(
+        val source = if (projectType == "mod") downloads.value.catalogSource else ProjectSource.MODRINTH
+        val current = downloads.value
+        downloads.value = current.copy(
             searching = true,
             searchError = null,
             searchedType = projectType,
             searchedQuery = query,
             searchFilters = selectedFilters,
             searchResults = emptyList(),
+            catalogSource = if (projectType == "mod") source else current.catalogSource,
         )
         viewModelScope.launch {
             try {
-                val results = api.searchModrinth(projectType, query, selectedFilters)
+                val results = if (source == ProjectSource.CURSEFORGE) {
+                    searchCurseForgeMods(query, selectedFilters)
+                } else {
+                    api.searchModrinth(projectType, query, selectedFilters)
+                }
                 if (generation != modrinthSearchGeneration) return@launch
                 downloads.value = downloads.value.copy(
                     searching = false,
@@ -1437,13 +1469,77 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                 if (generation != modrinthSearchGeneration) return@launch
                 downloads.value = downloads.value.copy(
                     searching = false,
-                    searchError = error.message ?: "Modrinth 搜索失败",
+                    searchError = if (source == ProjectSource.CURSEFORGE) {
+                        "CurseForge 搜索失败，请检查网络后重试"
+                    } else {
+                        error.message ?: "Modrinth 搜索失败"
+                    },
                 )
             }
         }
     }
 
+    private suspend fun searchCurseForgeMods(
+        query: String,
+        filters: ModrinthSearchFilters,
+    ): List<ModrinthProject> {
+        val loader = LoaderKind.entries.firstOrNull { it.id == filters.loader } ?: LoaderKind.VANILLA
+        return try {
+            curseForge.search(
+                query = query.trim(),
+                kind = ContentKind.MOD,
+                gameVersion = filters.gameVersion.trim().takeIf { it.isNotEmpty() },
+                loader = loader,
+            ).map { it.toModrinthProject() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw IOException("CurseForge 搜索失败，请检查网络后重试", error)
+        }
+    }
+
+    private fun CatalogItem.toModrinthProject(): ModrinthProject = ModrinthProject(
+        id = projectId,
+        slug = slug,
+        title = title,
+        description = description,
+        projectType = "mod",
+        author = author,
+        downloads = downloads,
+        iconUrl = iconUrl,
+        source = ProjectSource.CURSEFORGE,
+    )
+
+    private fun CatalogVersion.toModrinthVersion(): ModrinthVersion {
+        val primary = primaryFile()
+        return ModrinthVersion(
+            id = id,
+            projectId = projectId,
+            name = name.ifBlank { versionNumber },
+            versionNumber = versionNumber.ifBlank { name },
+            versionType = versionType.ifBlank { "release" },
+            gameVersions = gameVersions,
+            loaders = loaders,
+            datePublished = datePublished,
+            downloads = downloads,
+            file = primary?.let { file ->
+                ModrinthFile(
+                    filename = file.filename,
+                    url = file.url,
+                    size = file.size,
+                    sha1 = file.hashes["sha1"],
+                )
+            },
+            source = ProjectSource.CURSEFORGE,
+        )
+    }
+
+    private fun plainDescription(html: String): String = runCatching {
+        Html.fromHtml(html, Html.FROM_HTML_MODE_LEGACY).toString().trim().take(4000)
+    }.getOrDefault("")
+
     fun loadModrinthCategories(projectType: String) {
+        if (projectType == "mod" && downloads.value.catalogSource == ProjectSource.CURSEFORGE) return
         val generation = ++modrinthCategoriesGeneration
         downloads.update { it.copy(searchCategories = emptyList()) }
         viewModelScope.launch {
@@ -1483,13 +1579,26 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 detailProject = project,
                 detailVersions = emptyList(),
+                detailDescription = "",
                 detailLoading = true,
                 detailError = null,
             )
         }
         viewModelScope.launch {
             try {
-                val versions = api.getModrinthVersions(project.id)
+                val versions = if (project.source == ProjectSource.CURSEFORGE) {
+                    try {
+                        curseForge.versions(project.id, "", LoaderKind.VANILLA)
+                            .map { it.toModrinthVersion() }
+                            .sortedByDescending { it.datePublished }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        throw IOException("CurseForge 版本列表加载失败，请检查网络后重试", error)
+                    }
+                } else {
+                    api.getModrinthVersions(project.id)
+                }
                 if (generation != modrinthDetailGeneration) return@launch
                 downloads.update {
                     it.copy(
@@ -1498,6 +1607,19 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                         detailError = null,
                     )
                 }
+                if (project.source == ProjectSource.CURSEFORGE) {
+                    val description = try {
+                        curseForge.project(project.id).body
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    if (generation != modrinthDetailGeneration) return@launch
+                    if (description.isNotBlank()) {
+                        downloads.update { it.copy(detailDescription = plainDescription(description)) }
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -1505,7 +1627,11 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
                 downloads.update {
                     it.copy(
                         detailLoading = false,
-                        detailError = error.message ?: "加载版本列表失败",
+                        detailError = if (project.source == ProjectSource.CURSEFORGE) {
+                            "CurseForge 版本列表加载失败，请检查网络后重试"
+                        } else {
+                            error.message ?: "加载版本列表失败"
+                        },
                     )
                 }
             }
@@ -1522,6 +1648,7 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 detailProject = null,
                 detailVersions = emptyList(),
+                detailDescription = "",
                 detailLoading = false,
                 detailError = null,
             )
@@ -1556,29 +1683,54 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             var temp: File? = null
             try {
                 val tempDir = File(app.cacheDir, "resource-downloads").also { it.mkdirs() }
-                val tempFile = File(tempDir, "version-${version.id}-$filename.part")
+                val tempFile = File(tempDir, "version-${version.source.id}-${version.id}-$filename.part")
                 temp = tempFile
-                tempFile.delete()
-                var lastPercent = -1
-                api.downloadFile(fileInfo.url, tempFile) { downloaded, total ->
-                    val percent = if (total != null && total > 0) {
-                        ((downloaded * 100) / total).toInt()
-                    } else {
-                        -1
-                    }
-                    if (percent != lastPercent) {
-                        lastPercent = percent
-                        downloads.update {
-                            it.copy(
-                                downloadProgress = if (total != null && total > 0) {
-                                    (downloaded.toFloat() / total).coerceIn(0f, 1f)
-                                } else {
-                                    null
-                                },
-                            )
+                val urls = if (version.source == ProjectSource.CURSEFORGE) {
+                    curseForgeDownloadUrls(project.id, version, fileInfo)
+                } else {
+                    listOf(fileInfo.url)
+                }
+                if (urls.isEmpty()) throw IOException("该文件没有可用的下载地址")
+                var lastError: Exception? = null
+                var done = false
+                for (url in urls) {
+                    tempFile.delete()
+                    var lastPercent = -1
+                    try {
+                        api.downloadFile(url, tempFile) { downloaded, total ->
+                            val percent = if (total != null && total > 0) {
+                                ((downloaded * 100) / total).toInt()
+                            } else {
+                                -1
+                            }
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                downloads.update {
+                                    it.copy(
+                                        downloadProgress = if (total != null && total > 0) {
+                                            (downloaded.toFloat() / total).coerceIn(0f, 1f)
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
                         }
+                        if (version.source == ProjectSource.CURSEFORGE &&
+                            !fileInfo.sha1.isNullOrBlank() &&
+                            !sha1Of(tempFile).equals(fileInfo.sha1, ignoreCase = true)
+                        ) {
+                            throw IOException("文件校验失败")
+                        }
+                        done = true
+                        break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        lastError = error
                     }
                 }
+                if (!done) throw lastError ?: IOException("下载失败，请稍后重试")
                 if (targetInstance == null) {
                     publishDownload(tempFile, filename)
                 } else {
@@ -1612,6 +1764,46 @@ class HclViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    /**
+     * CurseForge hides direct links when an author blocks third-party downloads.
+     * The file is then reached by id through the proxy's download-url answer and
+     * the public ForgeCDN path, which is only trusted when a sha1 proves the bytes.
+     */
+    private suspend fun curseForgeDownloadUrls(
+        projectId: String,
+        version: ModrinthVersion,
+        file: ModrinthFile,
+    ): List<String> {
+        val urls = LinkedHashMap<String, String>()
+        if (file.url.isNotBlank()) urls[file.url] = file.url
+        if (!file.sha1.isNullOrBlank()) {
+            val fileId = version.id.toLongOrNull() ?: 0L
+            ForgeCdn.urls(fileId, file.filename).forEach { urls[it] = it }
+        }
+        if (file.url.isBlank()) {
+            val direct = try {
+                curseForge.downloadUrl(projectId, version.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (!direct.isNullOrBlank() && direct != "null") urls[direct] = direct
+        }
+        urls.values.toList().forEach { url ->
+            val mirrored = mirrorUrl(url)
+            if (mirrored != url) urls[mirrored] = mirrored
+        }
+        return urls.values.toList()
+    }
+
+    private fun mirrorUrl(url: String): String =
+        if (url.startsWith("$MILLIDA_API/launcher/dl")) {
+            url
+        } else {
+            "$MILLIDA_API/launcher/dl?url=" + URLEncoder.encode(url, "UTF-8")
+        }
 
     fun downloadModpackVersion(project: ModrinthProject, version: ModrinthVersion) {
         val fileInfo = version.file

@@ -184,6 +184,10 @@ class CurseForgeCatalog(
                 ),
                 projectId = projectId,
                 source = CatalogSource.CURSEFORGE,
+                datePublished = file.text("fileDate"),
+                downloads = file["downloadCount"]?.jsonPrimitive?.let {
+                    runCatching { it.long }.getOrDefault(0L)
+                } ?: 0L,
             )
         }
     }

@@ -115,6 +115,8 @@ data class CatalogVersion(
     val dependencies: List<Dependency> = emptyList(),
     @SerialName("project_id") val projectId: String = "",
     val source: CatalogSource = CatalogSource.MODRINTH,
+    @SerialName("date_published") val datePublished: String = "",
+    val downloads: Long = 0,
 ) {
     @Serializable
     data class Dependency(

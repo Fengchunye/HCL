@@ -100,6 +100,11 @@ data class MinecraftVersion(
     val latest: Boolean = false,
 )
 
+enum class ProjectSource(val id: String, val label: String) {
+    MODRINTH("modrinth", "Modrinth"),
+    CURSEFORGE("curseforge", "CurseForge"),
+}
+
 data class ModrinthProject(
     val id: String,
     val slug: String,
@@ -109,12 +114,14 @@ data class ModrinthProject(
     val author: String,
     val downloads: Long,
     val iconUrl: String?,
+    val source: ProjectSource = ProjectSource.MODRINTH,
 )
 
 data class ModrinthFile(
     val filename: String,
     val url: String,
     val size: Long,
+    val sha1: String? = null,
 )
 
 data class ModrinthVersion(
@@ -128,6 +135,7 @@ data class ModrinthVersion(
     val datePublished: String,
     val downloads: Long,
     val file: ModrinthFile?,
+    val source: ProjectSource = ProjectSource.MODRINTH,
 )
 
 data class ModrinthSearchFilters(

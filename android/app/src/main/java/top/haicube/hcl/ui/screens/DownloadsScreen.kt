@@ -71,6 +71,7 @@ import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.LoaderVersion
 import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.ModrinthProject
+import top.haicube.hcl.data.ProjectSource
 import top.haicube.hcl.ui.DownloadsUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
@@ -117,7 +118,9 @@ fun DownloadsScreen(
                 viewModel.loadMinecraftVersions()
             }
             modrinthType != null -> {
-                viewModel.loadModrinthCategories(modrinthType)
+                if (modrinthType != "mod" || downloads.catalogSource == ProjectSource.MODRINTH) {
+                    viewModel.loadModrinthCategories(modrinthType)
+                }
                 viewModel.searchModrinth(modrinthType, query)
             }
         }
@@ -149,6 +152,7 @@ fun DownloadsScreen(
             categoryLabel = category.label,
             filters = downloads.searchFilters,
             categories = downloads.searchCategories,
+            source = if (modrinthType == "mod") downloads.catalogSource else ProjectSource.MODRINTH,
             onDismiss = { showFilters = false },
             onApply = { filters ->
                 showFilters = false
@@ -195,6 +199,33 @@ fun DownloadsScreen(
                         selected = item == category,
                         onClick = { category = item },
                     )
+                }
+            }
+        }
+
+        if (category == DownloadCategory.MOD) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "来源",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ProjectSource.entries.forEach { source ->
+                        CategoryChip(
+                            label = source.label,
+                            selected = downloads.catalogSource == source,
+                            onClick = {
+                                viewModel.selectCatalogSource(source, "mod", query)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -255,11 +286,13 @@ fun DownloadsScreen(
                     }
                 }
                 item {
+                    val isCurseForge = category == DownloadCategory.MOD &&
+                        downloads.catalogSource == ProjectSource.CURSEFORGE
                     val activeFilterCount = listOf(
                         downloads.searchFilters.gameVersion.isNotBlank(),
                         downloads.searchFilters.loader.isNotBlank(),
-                        downloads.searchFilters.category.isNotBlank(),
-                        downloads.searchFilters.sort != "relevance",
+                        !isCurseForge && downloads.searchFilters.category.isNotBlank(),
+                        !isCurseForge && downloads.searchFilters.sort != "relevance",
                     ).count { it }
                     Row(
                         modifier = Modifier
@@ -317,7 +350,17 @@ fun DownloadsScreen(
                 }
                 when {
                     downloads.searching -> {
-                        item { LoadingCard("正在搜索 Modrinth…") }
+                        item {
+                            val label = if (
+                                category == DownloadCategory.MOD &&
+                                downloads.catalogSource == ProjectSource.CURSEFORGE
+                            ) {
+                                "CurseForge"
+                            } else {
+                                "Modrinth"
+                            }
+                            LoadingCard("正在搜索 $label…")
+                        }
                     }
                     downloads.searchError != null -> {
                         item {
@@ -333,7 +376,10 @@ fun DownloadsScreen(
                         }
                     }
                     else -> {
-                        items(downloads.searchResults, key = { it.id }) { project ->
+                        items(
+                            downloads.searchResults,
+                            key = { "${it.source.id}:${it.id}" },
+                        ) { project ->
                             ModrinthProjectCard(
                                 project = project,
                                 onOpen = { viewModel.openModrinthProject(project) },
@@ -800,7 +846,8 @@ private fun ModrinthProjectCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${project.author.ifBlank { "未知作者" }} · ${formatCount(project.downloads)} 次下载",
+                    text = "${project.author.ifBlank { "未知作者" }} · ${formatCount(project.downloads)} 次下载" +
+                        if (project.source == ProjectSource.CURSEFORGE) " · CurseForge" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

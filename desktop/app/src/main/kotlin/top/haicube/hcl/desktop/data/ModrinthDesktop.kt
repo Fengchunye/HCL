@@ -4,10 +4,16 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import net.millida.launcher.core.http.Downloader
+
+enum class ProjectSource(val id: String, val label: String) {
+    MODRINTH("modrinth", "Modrinth"),
+    CURSEFORGE("curseforge", "CurseForge"),
+}
 
 @Serializable
 data class DesktopModrinthProject(
@@ -19,6 +25,7 @@ data class DesktopModrinthProject(
     val author: String = "",
     val downloads: Long = 0,
     @SerialName("icon_url") val iconUrl: String? = null,
+    @Transient val source: ProjectSource = ProjectSource.MODRINTH,
 )
 
 @Serializable
@@ -40,6 +47,7 @@ data class DesktopModrinthVersion(
     val datePublished: String,
     val downloads: Long,
     val file: DesktopModrinthFile?,
+    val source: ProjectSource = ProjectSource.MODRINTH,
 )
 
 data class DesktopModrinthFilters(

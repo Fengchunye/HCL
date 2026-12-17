@@ -6,6 +6,7 @@ import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.data.ModrinthSearchFilters
 import top.haicube.hcl.data.ModrinthVersion
+import top.haicube.hcl.data.ProjectSource
 import top.haicube.hcl.data.StatusSnapshot
 
 enum class HclTab(
@@ -41,8 +42,10 @@ data class DownloadsUiState(
     val searchedQuery: String = "",
     val searchFilters: ModrinthSearchFilters = ModrinthSearchFilters(),
     val searchCategories: List<String> = emptyList(),
+    val catalogSource: ProjectSource = ProjectSource.MODRINTH,
     val detailProject: ModrinthProject? = null,
     val detailVersions: List<ModrinthVersion> = emptyList(),
+    val detailDescription: String = "",
     val detailLoading: Boolean = false,
     val detailError: String? = null,
     val downloadingVersionId: String? = null,
