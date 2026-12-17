@@ -30,6 +30,8 @@ import top.haicube.hcl.desktop.data.DesktopInstance
 import top.haicube.hcl.desktop.data.DesktopSettings
 import top.haicube.hcl.desktop.data.DesktopStore
 import top.haicube.hcl.desktop.data.GameWindowMode
+import top.haicube.hcl.desktop.data.IP_PREFERENCE_IPV4
+import top.haicube.hcl.desktop.data.IP_PREFERENCE_IPV6
 import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
@@ -157,7 +159,9 @@ class GameLauncher(
         onProgress("生成启动参数…", null)
         val launchRequest = LaunchRequest(
             version = resolved,
-            launchVersionName = "HaiCubeLauncher ${DesktopBuildInfo.VERSION}",
+            launchVersionName = settings.launchCustomInfo.trim().ifBlank {
+                "HaiCubeLauncher ${DesktopBuildInfo.VERSION}"
+            },
             session = session,
             gameDir = gameDataDir,
             memoryMb = if (settings.memoryMode == MEMORY_MODE_MANUAL) {
@@ -182,6 +186,21 @@ class GameLauncher(
         }
         if (jvmArgs.none { it.startsWith("-Djava.library.path=") }) {
             jvmArgs += "-Djava.library.path=${nativesDir.absolutePath}"
+        }
+        when (settings.ipPreference) {
+            IP_PREFERENCE_IPV4 -> {
+                if (jvmArgs.none { it.startsWith("-Djava.net.preferIPv4Stack=") }) {
+                    jvmArgs += "-Djava.net.preferIPv4Stack=true"
+                }
+            }
+            IP_PREFERENCE_IPV6 -> {
+                if (jvmArgs.none { it.startsWith("-Djava.net.preferIPv6Addresses=") }) {
+                    jvmArgs += "-Djava.net.preferIPv6Addresses=true"
+                }
+                if (jvmArgs.none { it.startsWith("-Djava.net.preferIPv4Stack=") }) {
+                    jvmArgs += "-Djava.net.preferIPv4Stack=false"
+                }
+            }
         }
         val command = ArrayList<String>()
         command += runtime.launchExecutable.absolutePath
@@ -211,6 +230,7 @@ class GameLauncher(
         if (windowMode == GameWindowMode.MAXIMIZED) {
             GameWindowMaximizer.maximizeWhenReady(process)
         }
+        GameProcessPriority.apply(process, settings.processPriority)
         GameLaunchResult(process, log, actualVersionId)
     }
 

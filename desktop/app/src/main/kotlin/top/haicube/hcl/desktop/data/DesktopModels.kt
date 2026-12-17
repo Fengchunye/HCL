@@ -91,6 +91,12 @@ data class DesktopSettings(
     val versionIsolationDefault: Boolean = true,
     /** Default launch state for versions that do not override the window mode. */
     val gameWindowMode: GameWindowMode = GameWindowMode.DEFAULT,
+    /** Optional custom brand shown in the F3 debug screen; blank uses the default. */
+    val launchCustomInfo: String = "",
+    /** JVM network preference for modded game sessions. */
+    val ipPreference: String = IP_PREFERENCE_SYSTEM,
+    /** Windows process priority applied to a newly launched game process. */
+    val processPriority: String = PROCESS_PRIORITY_NORMAL,
 )
 
 @Serializable
@@ -119,6 +125,15 @@ const val MEMORY_MODE_AUTO = "auto"
 const val MEMORY_MODE_MANUAL = "manual"
 const val MEMORY_MIN_MB = 1024
 const val MEMORY_MAX_MB = 16384
+
+const val IP_PREFERENCE_SYSTEM = "system"
+const val IP_PREFERENCE_IPV4 = "ipv4"
+const val IP_PREFERENCE_IPV6 = "ipv6"
+
+const val PROCESS_PRIORITY_BELOW_NORMAL = "below_normal"
+const val PROCESS_PRIORITY_NORMAL = "normal"
+const val PROCESS_PRIORITY_ABOVE_NORMAL = "above_normal"
+const val PROCESS_PRIORITY_HIGH = "high"
 
 const val UPDATE_CHECK_LAUNCH = "launch"
 const val UPDATE_CHECK_DAILY = "daily"

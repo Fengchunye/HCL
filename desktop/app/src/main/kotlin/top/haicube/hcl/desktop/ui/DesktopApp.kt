@@ -84,6 +84,7 @@ fun FrameWindowScope.HclDesktopApp(
     val instances by controller.instances.collectAsState()
     val skinRevision by controller.skinRevision.collectAsState()
     val operation by controller.operation.collectAsState()
+    val updateSuccess by controller.updateSuccessVisible.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val activeAccount = accounts.firstOrNull { it.id == settings.activeAccountId }
     LaunchedEffect(controller) {
@@ -142,7 +143,7 @@ fun FrameWindowScope.HclDesktopApp(
                 }
             }
         }
-        UpdateDialog(controller)
+        if (!updateSuccess) UpdateDialog(controller)
         UpdateSuccessDialog(controller)
     }
 }

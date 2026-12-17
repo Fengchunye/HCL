@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,10 +56,17 @@ import kotlin.math.roundToInt
 import top.haicube.hcl.desktop.DesktopBuildInfo
 import top.haicube.hcl.desktop.LauncherController
 import top.haicube.hcl.desktop.data.GameWindowMode
+import top.haicube.hcl.desktop.data.IP_PREFERENCE_IPV4
+import top.haicube.hcl.desktop.data.IP_PREFERENCE_IPV6
+import top.haicube.hcl.desktop.data.IP_PREFERENCE_SYSTEM
 import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
+import top.haicube.hcl.desktop.data.PROCESS_PRIORITY_ABOVE_NORMAL
+import top.haicube.hcl.desktop.data.PROCESS_PRIORITY_BELOW_NORMAL
+import top.haicube.hcl.desktop.data.PROCESS_PRIORITY_HIGH
+import top.haicube.hcl.desktop.data.PROCESS_PRIORITY_NORMAL
 import top.haicube.hcl.desktop.game.AutoMemory
 import top.haicube.hcl.desktop.game.JavaRuntime
 import top.haicube.hcl.desktop.game.MinecraftInstallationScanner
@@ -206,8 +214,102 @@ private fun GameSettingsPage(
             )
         }
         Spacer(Modifier.height(12.dp))
+        AdvancedLaunchSettingsCard(controller, settings)
+        Spacer(Modifier.height(12.dp))
         MemorySettingsCard(controller, settings)
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun AdvancedLaunchSettingsCard(
+    controller: LauncherController,
+    settings: top.haicube.hcl.desktop.data.DesktopSettings,
+) {
+    var customInfo by remember(settings.launchCustomInfo) {
+        mutableStateOf(settings.launchCustomInfo)
+    }
+    SettingsCard("高级启动选项") {
+        Text("自定义信息", fontWeight = FontWeight.Bold)
+        Text(
+            "显示在 F3 调试屏幕等启动信息中；留空恢复默认的 HaiCubeLauncher 版本信息。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = customInfo,
+                onValueChange = { customInfo = it.take(80) },
+                singleLine = true,
+                placeholder = { Text("默认：HaiCubeLauncher ${DesktopBuildInfo.VERSION}") },
+                modifier = Modifier.weight(1f).height(SettingsFieldHeight),
+            )
+            Spacer(Modifier.width(10.dp))
+            Button(
+                onClick = {
+                    controller.updateSettings {
+                        it.copy(launchCustomInfo = customInfo.trim().take(80))
+                    }
+                    controller.notifyUser("自定义信息已保存")
+                },
+                modifier = Modifier.height(SettingsFieldHeight),
+            ) {
+                Text("保存")
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("IP 协议偏好", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                IP_PREFERENCE_SYSTEM to "跟随系统",
+                IP_PREFERENCE_IPV4 to "优先 IPv4",
+                IP_PREFERENCE_IPV6 to "优先 IPv6",
+            ).forEach { (value, label) ->
+                ChoiceChip(
+                    label = label,
+                    selected = settings.ipPreference == value,
+                    onClick = {
+                        controller.updateSettings { it.copy(ipPreference = value) }
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "仅在遇到 IPv4 / IPv6 连接兼容问题时调整；会为游戏 JVM 添加对应网络参数。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(16.dp))
+        Text("进程优先级", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                PROCESS_PRIORITY_BELOW_NORMAL to "低于正常",
+                PROCESS_PRIORITY_NORMAL to "正常",
+                PROCESS_PRIORITY_ABOVE_NORMAL to "高于正常",
+                PROCESS_PRIORITY_HIGH to "高",
+            ).forEach { (value, label) ->
+                ChoiceChip(
+                    label = label,
+                    selected = settings.processPriority == value,
+                    onClick = {
+                        controller.updateSettings { it.copy(processPriority = value) }
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "在下次启动 Minecraft 时应用到游戏进程；不提供实时优先级。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
