@@ -19,6 +19,7 @@ class DesktopStore(rootOverride: File? = null) {
     private val config = File(root, "desktop")
     val instanceRoot: File = File(root, "instances")
     val skinsDir: File = File(config, "skins")
+    val capesDir: File = File(config, "capes")
     val javaDir: File = File(config, "java")
     val cacheDir: File = File(config, "cache")
     val logsDir: File = File(config, "logs")
@@ -34,7 +35,7 @@ class DesktopStore(rootOverride: File? = null) {
     }
 
     init {
-        listOf(root, config, instanceRoot, skinsDir, javaDir, cacheDir, logsDir, vaultDir).forEach { it.mkdirs() }
+        listOf(root, config, instanceRoot, skinsDir, capesDir, javaDir, cacheDir, logsDir, vaultDir).forEach { it.mkdirs() }
     }
 
     fun loadSettings(): DesktopSettings = read(settingsFile, DesktopSettings()) { text ->
@@ -147,6 +148,14 @@ class DesktopStore(rootOverride: File? = null) {
 
     fun removeSkin(accountId: String) {
         runCatching { skinFile(accountId).delete() }
+    }
+
+    /** Cached official cape texture, keyed by account and Mojang cape UUID. */
+    fun capeFile(accountId: String, capeId: String): File =
+        File(File(capesDir, sha256(accountId).take(16)), sha256(capeId).take(32) + ".png")
+
+    fun removeCapes(accountId: String) {
+        runCatching { File(capesDir, sha256(accountId).take(16)).deleteRecursively() }
     }
 
     private fun defaultRoot(): File {
