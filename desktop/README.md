@@ -2,7 +2,7 @@
 
 HCL 的 Windows x64 桌面启动器，使用 Compose Desktop，界面包含自绘标题栏和左侧固定竖排 dock。Minecraft 安装、加载器安装、Java 运行时管理、账号逻辑和启动内核复用 [`android/engine/core`](../android/engine/core)，桌面层只负责 Windows 进程、原生 DLL、DPAPI 凭据存储和界面。
 
-当前版本：`2.1.0`，与 Android 版版本号一致。应用、标题栏、安装程序、安装目录和快捷方式名称使用 HaiCubeLauncher 全称。
+当前版本：`2.1.1`，与 Android 版版本号一致。应用、标题栏、安装程序、安装目录和快捷方式名称使用 HaiCubeLauncher 全称。
 
 > 2.0.12 起 Windows 安装程序由 MSI 改为 EXE。2.0.11 及更早版本的内置更新器无法自动切换到 EXE 渠道，请手动运行一次 2.0.12 或更新版安装程序；之后的版本可继续使用内置更新。数据目录仍为 `%APPDATA%\HCL`。
 >
@@ -10,12 +10,12 @@ HCL 的 Windows x64 桌面启动器，使用 Compose Desktop，界面包含自�
 
 ## 功能
 
-- **标题栏与窗口**：无系统标题栏的自绘标题栏，显示 HaiCubeLauncher 品牌和白底圆形社徽，支持拖动和最小化；关闭窗口会隐藏到系统托盘而不是结束进程。启动器主窗口不提供最大化按钮或双击最大化；Minecraft 游戏窗口的启动状态在版本/全局设置中单独配置。主窗口使用 Windows 11 DWM 圆角，首次启动时在工作区居中显示，之后记住上次所在位置并保存到 `desktop/window.json`。
+- **标题栏与窗口**：无系统标题栏的自绘标题栏，显示 HaiCubeLauncher 品牌和白底圆形社徽，支持拖动和最小化；关闭窗口默认隐藏到系统托盘，也可在设置中选择直接退出启动器。启动器主窗口不提供最大化按钮或双击最大化；Minecraft 游戏窗口的启动状态在版本/全局设置中单独配置；还可以设置游戏启动后启动器保持当前状态、最小化、隐藏到托盘或关闭。主窗口使用 Windows 11 DWM 圆角，首次启动时在工作区居中显示，之后记住上次所在位置并保存到 `desktop/window.json`。
 - **系统托盘**：应用运行时在 Windows 通知区域显示白底圆形社徽图标。单击或双击图标、以及托盘菜单的“显示 HaiCubeLauncher”都会恢复主窗口；右键菜单使用与主界面一致的圆角卡片、强调色和社徽，点击外部或按 Esc 关闭，只有“退出 HaiCubeLauncher”才真正结束进程。
 - **左侧 dock**：首页、账号、下载、状态、设置五页，底部显示当前账号。
 - **首页**：账号概览、压缩为单行的实例胶囊列表、新建实例、导入实例、右下角悬浮启动胶囊（复刻 Android 版）和实例设置入口；操作进度显示在右上角，提示显示在底部。实例行在一行内显示名称、Minecraft 版本与加载器，带“当前”标记和齿轮设置按钮；点击实例行只选中当前版本，点击齿轮图标进入实例设置；删除入口已移到实例设置。启动胶囊可点击“启动”运行当前版本，右侧箭头用于切换实例；首次启动会自动安装游戏文件。首页导入会先打开文件夹选择器（不修改设置中的实例安装路径），读取所选 `.minecraft`、其上级目录或 `versions` 文件夹，解析 `versions/<版本>/<版本>.json` 并识别原版 / Fabric / Forge / NeoForge 和基础 Minecraft 版本；导入对话框支持逐项复选框、全选和清空，可一次导入多个版本。导入实例默认继承全局版本隔离设置：开启隔离时直接使用原有 `versions/<版本>` 文件夹（模组、配置、存档、options.txt 等）作为游戏目录，关闭时使用共享游戏目录；与其他实例统一显示和管理，不再展示“导入”标记。新建实例的版本文件、依赖库和资源安装到设置中的实例安装路径，数据目录位于该路径下 `versions/` 中。
-- **实例设置**：左侧分类包括概览、游戏设置、模组、资源包、光影包、存档和高级管理，右侧整页滚动。概览显示核心状态、启动次数、启动/安装按钮以及打开实例/存档文件夹快捷方式；游戏设置可覆盖版本隔离和游戏窗口启动状态；内容页支持启用/禁用（`.disabled` 后缀）、添加、删除、多选与快捷操作，并通过文件图标显示模组等内容类型。开启隔离时导入版本使用原 `versions/<版本>`，新建实例使用设置路径下 `versions/<数据文件夹>`；关闭时未隔离实例共用游戏数据目录（默认 `.minecraft`，无则回退 `%APPDATA%\.minecraft`）。高级管理提供“从列表中删除”（仅移除记录、保留文件）与“删除实例文件夹”（删除隔离数据目录与版本核心文件夹，点击前显示警告；共享数据目录不删除）。
-- **账号与皮肤**：添加、切换、删除离线账号；Microsoft 官方设备代码登录（自动复制一次性代码并打开 `https://www.microsoft.com/link`）；登录后自动从 Minecraft 官方档案同步皮肤和手臂模型类型（纤细/经典）。账号头像为无圆角的方形皮肤头像。皮肤管理位于账号页的二级页面：按住模型拖动旋转，可切换史蒂夫/艾利克斯手臂模型、导入 PNG 皮肤、恢复默认皮肤或重新同步官方皮肤；Microsoft 账号的官方皮肤会自动同步手臂模型，导入本地皮肤并确认后会同步到该 Microsoft 账号（128/256 高清皮肤会等比缩小为 64×64/64×32 后上传），也可以在皮肤页手动重新上传本地皮肤。离线账号的本地皮肤仅用于 HCL 内的头像与 3D 预览，不会写入游戏；游戏内正版皮肤以 Microsoft 账号档案为准。Microsoft 访问令牌和刷新令牌使用当前 Windows 用户的 DPAPI 加密保存（`%APPDATA%\HCL\desktop\secrets`），启动前自动校验和续期。Microsoft 账号的皮肤页还会显示已拥有的官方披风，可切换或卸下，并在 3D 预览中显示当前披风。
+- **实例设置**：顶部分类包括概览、游戏设置、模组、资源包、光影包、存档和高级管理，内容区整页滚动。概览显示核心状态、启动次数、启动/安装按钮以及打开实例/存档文件夹快捷方式；游戏设置可覆盖版本隔离、游戏窗口、游戏 Java（跟随全局或指定运行时）以及版本设置；内容页显示模组、资源包、光影包和存档的真实图标，支持启用/禁用（`.disabled` 后缀）、添加、删除、多选与快捷操作。开启隔离时导入版本使用原 `versions/<版本>`，新建实例使用设置路径下 `versions/<数据文件夹>`；关闭时未隔离实例共用游戏数据目录（默认 `.minecraft`，无则回退 `%APPDATA%\.minecraft`）。高级管理提供“从列表中删除”（仅移除记录、保留文件）与“删除实例文件夹”（删除隔离数据目录与版本核心文件夹，点击前显示警告；共享数据目录不删除）。
+- **账号与皮肤**：添加、切换、删除离线账号；Microsoft 官方设备代码登录（自动复制一次性代码并打开 `https://www.microsoft.com/link`）；登录后自动从 Minecraft 官方档案同步皮肤和手臂模型类型（纤细/经典）。账号头像为无圆角的方形皮肤头像。皮肤管理位于账号页的二级页面，披风列表只在该页面打开时请求：按住模型拖动旋转，可切换史蒂夫/艾利克斯手臂模型、导入 PNG 皮肤、恢复默认皮肤或重新同步官方皮肤；Microsoft 账号的官方皮肤会自动同步手臂模型，导入本地皮肤并确认后会同步到该 Microsoft 账号（128/256 高清皮肤会等比缩小为 64×64/64×32 后上传），也可以在皮肤页手动重新上传本地皮肤。离线账号的本地皮肤仅用于 HCL 内的头像与 3D 预览，不会写入游戏；游戏内正版皮肤以 Microsoft 账号档案为准。Microsoft 访问令牌和刷新令牌使用当前 Windows 用户的 DPAPI 加密保存（`%APPDATA%\HCL\desktop\secrets`），启动前自动校验和续期。Microsoft 账号的皮肤页还会显示已拥有的官方披风，可切换或卸下，并在 3D 预览中显示当前披风。
 - **任务控制**：进行中的游戏启动/安装、更新检查、更新下载与准备、资源下载和本地整合包导入都可在进度卡片或对话框中点 X 取消；更新弹窗的 X 只关闭弹窗，后台下载可在设置页继续查看和取消。
 - **下载**：支持 Mojang 游戏版本、Fabric / Forge / NeoForge 加载器版本、Modrinth 模组/材质/光影/整合包，以及通过 Millida 代理获取的 CurseForge 模组。可按关键词搜索，并按游戏版本、加载器、分类和排序筛选；项目图标直接显示图案，不再叠加图标底色；项目详情按游戏版本分组显示版本，可选择兼容实例安装或仅下载。整合包支持 Modrinth `.mrpack`、CurseForge manifest、MultiMC/Prism 和通用 ZIP（无版本信息时可选择现有实例或新建实例）；可以把 `.zip`/`.mrpack` 拖入窗口；下载或导入前会弹出实例名称对话框，默认使用整合包名称，遇到同名实例会警告且不会自动改名；支持在整合包页导入本地文件。
 - **实例**：Minecraft 版本 + Vanilla / Fabric / Forge / NeoForge 加载器；新建实例首次启动自动安装游戏文件、依赖库、资源和加载器；导入的版本直接使用 `.minecraft/versions` 中已有的版本描述启动，所需缺失文件仍会补齐。
@@ -69,7 +69,7 @@ $env:HCL_DESKTOP_HOME = "D:\HCL-Desktop-Data"
 产物位于 `app/build/compose/binaries/main/app/HaiCubeLauncher/`。发布免安装更新时，将该目录压缩为 ZIP（顶层目录保持 `HaiCubeLauncher/`）：
 
 ```powershell
-Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -DestinationPath .\app\build\compose\binaries\main\app\HaiCubeLauncher-2.1.0-windows-x64-portable.zip -Force
+Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -DestinationPath .\app\build\compose\binaries\main\app\HaiCubeLauncher-2.1.1-windows-x64-portable.zip -Force
 ```
 
 生成 EXE 安装程序：
@@ -78,7 +78,7 @@ Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -De
 .\gradlew.bat :app:packageExe
 ```
 
-Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/exe/HaiCubeLauncher-2.1.0.exe`。安装程序仅用于首次安装和旧客户端升级；2.0.15 起的应用内更新使用便携 ZIP，不再启动安装程序。安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项；使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。安装程序和向导使用白底圆形社徽图标，并通过 `src/main/resources/installer/` 中的 `main.wxs` 模板、`win-banner.bmp` 和 `win-dialog.bmp` 覆盖 WiX 默认向导横幅与欢迎/完成画面。
+Compose 插件会自动下载并使用 WiX 3.11（首次构建需要网络）；也可以通过系统 PATH 提供 WiX 3 的 `candle.exe` / `light.exe`。当前版本输出为 `app/build/compose/binaries/main/exe/HaiCubeLauncher-2.1.1.exe`。安装程序仅用于首次安装和旧客户端升级；2.0.15 起的应用内更新使用便携 ZIP，不再启动安装程序。安装程序会提供创建桌面快捷方式和开始菜单快捷方式的选项；使用固定升级 UUID，`perUserInstall = true`，无需管理员权限。安装程序和向导使用白底圆形社徽图标，并通过 `src/main/resources/installer/` 中的 `main.wxs` 模板、`win-banner.bmp` 和 `win-dialog.bmp` 覆盖 WiX 默认向导横幅与欢迎/完成画面。
 
 ## 数据布局
 
@@ -123,3 +123,4 @@ desktop/capes/                                  官方披风纹理缓存
 - 2.0.16 构建验证：`npm test` 22/22；桌面 `:app:compileKotlin`、Android `:app:assembleRelease`（versionCode 50）和 Windows 2.0.16 EXE / 便携 ZIP 构建通过；隔离/共享数据目录解析、设置和实例新字段序列化通过独立探针；窗口最大化辅助的窗口枚举回调冒烟通过。真实 Microsoft 账号的本地皮肤上传、真实 Minecraft 启动后的最大化/全屏窗口状态，以及新皮肤页/设置页的界面截图尚未在本轮验收。
 - 2.0.17 路径修复验证：用现有 9 个导入实例的数据副本执行只读探针，确认隔离游戏目录均解析到原 `.minecraft/versions/<版本>`，并能枚举版本文件夹里的模组；用临时安装路径验证新建实例的游戏根目录为设置路径、数据目录为 `versions/<实例名>` 且重名自动加后缀；删除实例不再删除版本文件夹。`npm test` 22/22；Windows 2.0.17 EXE / 便携 ZIP 与 Android 2.0.17（versionCode 51）构建通过。未实际启动 Minecraft 进行端到端验收。
 - 2.1.0 构建验证：`npm test` 22/22；桌面 `:app:compileKotlin` 与 Android `:app:compileDebugKotlin` 通过；Windows 2.1.0 EXE / 便携 ZIP 与 Android 2.1.0（versionCode 52）release APK 构建通过，APK 版本/签名与 Windows 产品版本已核对；Millida CurseForge 代理搜索接口实测返回 HTTP 200。新设置页/实例页的实际窗口交互、进程优先级、F3 自定义信息、官方披风账号切换、ZIP 拖入与命名对话框，以及 Android 的分享/ZIP 导入仅完成编译验证，尚未在真实输入与账号环境中做端到端验收。
+- 2.1.1 构建验证：`npm test` 22/22；桌面 `:app:packageExe` / `:app:createDistributable` 与 Android `:app:assembleRelease` 通过；Windows 2.1.1 EXE / 便携 ZIP、Android 2.1.1（versionCode 53）release APK 构建通过，APK 版本/签名与 Windows 产品版本已核对。3D 披风模型通过离线多角度渲染对照验证。侧栏置顶、Java 选择、关闭/启动后行为、真实内容图标和紧凑输入框仅完成编译与逻辑验证，尚未在真实窗口中逐项点击验收。

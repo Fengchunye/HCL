@@ -42,7 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +72,7 @@ import top.haicube.hcl.data.MinecraftVersion
 import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.data.ProjectSource
 import top.haicube.hcl.ui.DownloadsUiState
+import top.haicube.hcl.ui.components.CompactTextField
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.ScreenHeading
 import top.haicube.hcl.ui.components.TagChip
@@ -300,21 +300,15 @@ fun DownloadsScreen(
                             .padding(horizontal = 20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
+                        CompactTextField(
                             value = query,
                             onValueChange = { query = it.take(80) },
-                            singleLine = true,
-                            label = { Text("搜索${category.label}") },
-                            placeholder = { Text("例如 Sodium、Iris、Faithful") },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(56.dp),
+                            placeholder = "搜索${category.label}，例如 Sodium、Iris、Faithful",
+                            modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(
                             onClick = { showFilters = true },
-                            modifier = Modifier.height(56.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp),
                             shape = RoundedCornerShape(14.dp),
                         ) {
@@ -339,7 +333,6 @@ fun DownloadsScreen(
                             onClick = {
                                 viewModel.searchModrinth(modrinthType, query)
                             },
-                            modifier = Modifier.height(56.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             shape = RoundedCornerShape(14.dp),
                             enabled = !downloads.searching,

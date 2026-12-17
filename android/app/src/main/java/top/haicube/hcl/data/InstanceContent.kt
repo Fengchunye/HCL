@@ -84,7 +84,11 @@ class InstanceContentManager(private val context: Context) {
      * Every failure degrades to null so the UI can show its placeholder.
      */
     private fun iconFor(file: File, kind: InstanceContentKind): File? {
-        if (kind == InstanceContentKind.SAVE) return null
+        // Minecraft writes each world's map image next to level.dat. Showing it
+        // directly avoids re-encoding a 64x64 icon on every listing.
+        if (kind == InstanceContentKind.SAVE) {
+            return File(file, "icon.png").takeIf { it.isFile && it.length() > 0L }
+        }
         return runCatching {
             val cacheDirectory = iconCacheDirectory()
             val logicalName = file.name.removeSuffix(DISABLED_SUFFIX)

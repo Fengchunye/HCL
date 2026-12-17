@@ -80,8 +80,8 @@ Android 更新由 `/opt/hcm/public/android-release.json` 和 `/opt/hcm/public/do
 
 ```bash
 npm run publish:android -- \
-  --apk releases/HCL-2.1.0-android.apk \
-  --version-code 52 --version-name 2.1.0 \
+  --apk releases/HCL-2.1.1-android.apk \
+  --version-code 53 --version-name 2.1.1 \
   --notes "更新说明"
 ```
 
@@ -95,7 +95,7 @@ npm run publish:android -- \
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/android
-curl -sI https://hcl.fengchunye.top/downloads/HCL-2.1.0-52.apk
+curl -sI https://hcl.fengchunye.top/downloads/HCL-2.1.1-53.apk
 ```
 
 注意：
@@ -112,17 +112,17 @@ Windows 更新由 `/opt/hcm/public/windows-release.json` 和 `/opt/hcm/public/do
 cd desktop
 .\gradlew.bat :app:packageExe
 .\gradlew.bat :app:createDistributable
-Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -DestinationPath .\app\build\compose\binaries\main\app\HaiCubeLauncher-2.1.0-windows-x64-portable.zip -Force
+Compress-Archive -Path .\app\build\compose\binaries\main\app\HaiCubeLauncher -DestinationPath .\app\build\compose\binaries\main\app\HaiCubeLauncher-2.1.1-windows-x64-portable.zip -Force
 ```
 
 然后在仓库根目录生成清单，并复制 EXE 与免安装更新用的便携 ZIP（应用和安装程序都使用 HaiCubeLauncher 全称）：
 
 ```bash
 npm run publish:windows -- \
-  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.1.0.exe \
-  --portable-zip desktop/app/build/compose/binaries/main/app/HaiCubeLauncher-2.1.0-windows-x64-portable.zip \
-  --github-portable-url https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.0/HaiCubeLauncher-2.1.0-windows-x64-portable.zip \
-  --version-code 52 --version-name 2.1.0 \
+  --exe desktop/app/build/compose/binaries/main/exe/HaiCubeLauncher-2.1.1.exe \
+  --portable-zip desktop/app/build/compose/binaries/main/app/HaiCubeLauncher-2.1.1-windows-x64-portable.zip \
+  --github-portable-url https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.1/HaiCubeLauncher-2.1.1-windows-x64-portable.zip \
+  --version-code 53 --version-name 2.1.1 \
   --notes "更新说明"
 ```
 
@@ -130,8 +130,8 @@ EXE 安装程序会提供创建桌面快捷方式和开始菜单快捷方式的�
 
 ```bash
 curl -fsS https://hcl.fengchunye.top/api/app/windows
-curl -sI https://hcl.fengchunye.top/downloads/HaiCubeLauncher-2.1.0-windows-x64.exe
-curl -sI https://hcl.fengchunye.top/downloads/HaiCubeLauncher-2.1.0-windows-x64-portable.zip
+curl -sI https://hcl.fengchunye.top/downloads/HaiCubeLauncher-2.1.1-windows-x64.exe
+curl -sI https://hcl.fengchunye.top/downloads/HaiCubeLauncher-2.1.1-windows-x64-portable.zip
 ```
 
 客户端版本代码由 `desktop/.../LauncherController.kt` 的 `DesktopBuildInfo.VERSION_CODE` 决定；发布新版本时它必须大于线上清单中的版本代码，客户端才会提示更新。2.0.15 起客户端使用清单的 `portableUrl` 下载便携 ZIP（可选优先使用 `githubPortableUrl`），校验 `portableSha256` 后在安装目录内暂存，重启时直接替换程序文件，不再运行安装程序；清单中的 `exeUrl`/`githubExeUrl` 继续服务旧客户端。服务器会校验并转发这些清单字段。
