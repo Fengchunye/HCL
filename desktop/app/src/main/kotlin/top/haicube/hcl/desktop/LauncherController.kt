@@ -67,6 +67,7 @@ import top.haicube.hcl.desktop.data.UPDATE_CHECK_LAUNCH
 import top.haicube.hcl.desktop.data.UPDATE_CHECK_MONTHLY
 import top.haicube.hcl.desktop.data.UPDATE_CHECK_WEEKLY
 import top.haicube.hcl.desktop.game.GameLauncher
+import top.haicube.hcl.desktop.game.JavaRuntime
 import top.haicube.hcl.desktop.game.JavaRuntimeManager
 import top.haicube.hcl.desktop.game.MicrosoftSkinService
 import top.haicube.hcl.desktop.game.MinecraftInstallation
@@ -149,9 +150,25 @@ class LauncherController(
     val update = MutableStateFlow(DesktopUpdateState())
     val skinRevision = MutableStateFlow(0L)
     val contentRevision = MutableStateFlow(0L)
+    val updateSuccessVisible = MutableStateFlow(false)
     val events = MutableSharedFlow<String>(extraBufferCapacity = 32)
+    val javaRuntimes = MutableStateFlow<List<JavaRuntime>>(emptyList())
+    val javaScanning = MutableStateFlow(false)
+    private var javaScanGeneration = 0
+    private var javaScanJob: Job? = null
 
     init {
+        val hadSettings = File(store.root, "desktop/settings.json").isFile
+        val previousVersionCode = settings.value.lastLaunchedVersionCode
+        if (
+            (previousVersionCode > 0 && previousVersionCode < DesktopBuildInfo.VERSION_CODE) ||
+            (previousVersionCode == 0 && hadSettings && DesktopBuildInfo.VERSION_CODE > 1)
+        ) {
+            updateSuccessVisible.value = true
+        }
+        if (previousVersionCode != DesktopBuildInfo.VERSION_CODE) {
+            updateSettings { it.copy(lastLaunchedVersionCode = DesktopBuildInfo.VERSION_CODE) }
+        }
         normalizeSelections()
         accounts.value
             .filter { it.kind == DesktopAccountKind.MICROSOFT && it.autoSkin }
@@ -430,6 +447,13 @@ class LauncherController(
                     installRequested = false,
                 )
                 if (!available && manual) notify("当前已是最新版本")
+                if (
+                    newest != null &&
+                    previousPrepared == null &&
+                    settings.value.autoDownloadUpdates
+                ) {
+                    downloadUpdate()
+                }
             } catch (cancelled: CancellationException) {
                 update.value = update.value.copy(checking = false, error = null)
                 throw cancelled
@@ -564,6 +588,10 @@ class LauncherController(
         update.value = update.value.copy(dialogVisible = false)
     }
 
+    fun dismissUpdateSuccess() {
+        updateSuccessVisible.value = false
+    }
+
     private fun startUpdateScheduler() {
         scope.launch {
             delay(2_000)
@@ -639,6 +667,35 @@ class LauncherController(
     }
 
     fun sharedGameDir(): File = store.sharedGameDir(settings.value)
+
+    fun refreshJavaRuntimes() {
+        val generation = ++javaScanGeneration
+        javaScanJob?.cancel()
+        javaScanning.value = true
+        javaScanJob = scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    javaManager.available(settings.value.javaPath)
+                }
+                if (generation != javaScanGeneration) return@launch
+                javaRuntimes.value = found
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } finally {
+                if (generation == javaScanGeneration) {
+                    javaScanning.value = false
+                    javaScanJob = null
+                }
+            }
+        }
+    }
+
+    fun setJavaPath(path: String) {
+        val normalized = path.trim()
+        if (normalized == settings.value.javaPath) return
+        updateSettings { it.copy(javaPath = normalized) }
+        refreshJavaRuntimes()
+    }
 
     fun uploadLocalMicrosoftSkin(accountId: String) {
         startMicrosoftProfileSkinUpload(accountId)

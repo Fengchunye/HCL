@@ -143,6 +143,7 @@ fun FrameWindowScope.HclDesktopApp(
             }
         }
         UpdateDialog(controller)
+        UpdateSuccessDialog(controller)
     }
 }
 

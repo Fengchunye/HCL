@@ -2,6 +2,7 @@ package top.haicube.hcl.desktop.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,13 +10,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Coffee
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,18 +42,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.File
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
 import kotlin.math.roundToInt
 import top.haicube.hcl.desktop.DesktopBuildInfo
 import top.haicube.hcl.desktop.LauncherController
+import top.haicube.hcl.desktop.data.GameWindowMode
 import top.haicube.hcl.desktop.data.MEMORY_MAX_MB
 import top.haicube.hcl.desktop.data.MEMORY_MIN_MB
 import top.haicube.hcl.desktop.data.MEMORY_MODE_AUTO
 import top.haicube.hcl.desktop.data.MEMORY_MODE_MANUAL
-import top.haicube.hcl.desktop.data.GameWindowMode
 import top.haicube.hcl.desktop.game.AutoMemory
+import top.haicube.hcl.desktop.game.JavaRuntime
 import top.haicube.hcl.desktop.game.MinecraftInstallationScanner
 import top.haicube.hcl.desktop.ui.HCL_ACCENTS
 import top.haicube.hcl.desktop.ui.Badge
@@ -53,21 +69,471 @@ import top.haicube.hcl.desktop.ui.HclCard
 import top.haicube.hcl.desktop.ui.PageHeader
 import top.haicube.hcl.desktop.ui.UpdateSettingsCard
 
+private val SettingsFieldHeight: Dp = 56.dp
+
+private enum class SettingsCategory(
+    val title: String,
+    val icon: ImageVector,
+) {
+    GAME("游戏", Icons.Filled.SportsEsports),
+    JAVA("Java", Icons.Filled.Coffee),
+    MANAGE("管理", Icons.Filled.Settings),
+    LAUNCHER("启动器", Icons.Filled.Home),
+    ABOUT("关于", Icons.Filled.Info),
+}
+
 @Composable
 fun SettingsScreen(controller: LauncherController) {
     val settings by controller.settings.collectAsState()
-    var javaPath by remember(settings.javaPath) { mutableStateOf(settings.javaPath) }
+    var category by remember { mutableStateOf(SettingsCategory.GAME) }
+
+    Column(Modifier.fillMaxSize()) {
+        PageHeader(
+            title = "设置",
+            subtitle = "按类别管理游戏、Java、实例与启动器选项。",
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth().weight(1f)) {
+            Column(
+                modifier = Modifier.width(184.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                SettingsCategory.entries.forEach { item ->
+                    SettingsNavItem(
+                        category = item,
+                        selected = item == category,
+                        onClick = { category = item },
+                    )
+                }
+            }
+            Spacer(Modifier.width(18.dp))
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                when (category) {
+                    SettingsCategory.GAME -> GameSettingsPage(controller, settings)
+                    SettingsCategory.JAVA -> JavaSettingsPage(controller, settings)
+                    SettingsCategory.MANAGE -> ManageSettingsPage(controller, settings)
+                    SettingsCategory.LAUNCHER -> LauncherSettingsPage(controller, settings)
+                    SettingsCategory.ABOUT -> AboutSettingsPage(controller)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavItem(
+    category: SettingsCategory,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = category.icon,
+                contentDescription = null,
+                modifier = Modifier.size(19.dp),
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text = category.title,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun GameSettingsPage(
+    controller: LauncherController,
+    settings: top.haicube.hcl.desktop.data.DesktopSettings,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        SettingsCard("启动选项") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("版本隔离（默认）", fontWeight = FontWeight.Bold)
+                    Text(
+                        if (settings.versionIsolationDefault) {
+                            "导入版本使用各自的 versions/<版本> 目录；新建实例使用实例安装路径下的独立数据目录。"
+                        } else {
+                            "未单独设置的版本共用实例安装路径中的游戏数据目录。"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.versionIsolationDefault,
+                    onCheckedChange = { checked ->
+                        controller.updateSettings { it.copy(versionIsolationDefault = checked) }
+                    },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text("游戏窗口启动状态（默认）", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameWindowMode.entries.forEach { mode ->
+                    ChoiceChip(
+                        label = mode.label,
+                        selected = settings.gameWindowMode == mode,
+                        onClick = {
+                            controller.updateSettings { it.copy(gameWindowMode = mode) }
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "版本设置可继承全局或单独覆盖。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        MemorySettingsCard(controller, settings)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun MemorySettingsCard(
+    controller: LauncherController,
+    settings: top.haicube.hcl.desktop.data.DesktopSettings,
+) {
     var memoryGb by remember(settings.memoryMb) { mutableStateOf(settings.memoryMb / 1024f) }
+    val manualMemory = settings.memoryMode == MEMORY_MODE_MANUAL
+    val totalMb = AutoMemory.systemMemoryMb()
+    val recommendedMb = AutoMemory.recommendedMb(totalMb)
+    SettingsCard("游戏内存") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("内存上限", fontWeight = FontWeight.Bold)
+                Text(
+                    text = if (manualMemory) {
+                        "手动设置：${AutoMemory.formatMb(settings.memoryMb)}；每次启动使用该堆上限。"
+                    } else {
+                        buildString {
+                            append("自动分配：")
+                            append(AutoMemory.formatMb(recommendedMb))
+                            if (totalMb != null) {
+                                append("（本机物理内存约 ")
+                                append((totalMb + 511) / 1024)
+                                append(" GB）")
+                            }
+                            append("；每次启动时按本机内存重新计算。")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Badge(if (manualMemory) "手动" else "自动")
+        }
+        Spacer(Modifier.height(7.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MemoryModeChoice(
+                label = "自动分配",
+                selected = !manualMemory,
+                onClick = {
+                    controller.updateSettings { it.copy(memoryMode = MEMORY_MODE_AUTO) }
+                },
+            )
+            MemoryModeChoice(
+                label = "手动设置",
+                selected = manualMemory,
+                onClick = {
+                    controller.updateSettings { it.copy(memoryMode = MEMORY_MODE_MANUAL) }
+                },
+            )
+        }
+        if (manualMemory) {
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    value = memoryGb.coerceIn(1f, 16f),
+                    onValueChange = { memoryGb = it },
+                    onValueChangeFinished = {
+                        controller.updateSettings {
+                            it.copy(
+                                memoryMb = (memoryGb.roundToInt() * 1024)
+                                    .coerceIn(MEMORY_MIN_MB, MEMORY_MAX_MB),
+                            )
+                        }
+                    },
+                    valueRange = 1f..16f,
+                    steps = 14,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = "${memoryGb.roundToInt()} GB",
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(64.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun JavaSettingsPage(
+    controller: LauncherController,
+    settings: top.haicube.hcl.desktop.data.DesktopSettings,
+) {
+    var javaPath by remember(settings.javaPath) { mutableStateOf(settings.javaPath) }
+    val runtimes by controller.javaRuntimes.collectAsState()
+    val scanning by controller.javaScanning.collectAsState()
+    LaunchedEffect(Unit) { controller.refreshJavaRuntimes() }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
     ) {
-        PageHeader(
-            title = "设置",
-            subtitle = "HaiCubeLauncher 设置；更改会立即保存到本机。",
-        )
-        Spacer(Modifier.height(16.dp))
+        SettingsCard("手动 Java 路径") {
+            Text(
+                "留空时自动检测和下载；手动指定后，兼容该版本的运行时会优先使用它。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = javaPath,
+                    onValueChange = { javaPath = it },
+                    singleLine = true,
+                    placeholder = { Text("例如 C:\\Program Files\\Java\\jdk-25\\bin\\java.exe") },
+                    modifier = Modifier.weight(1f).height(SettingsFieldHeight),
+                )
+                Spacer(Modifier.width(10.dp))
+                Button(
+                    onClick = { controller.setJavaPath(javaPath) },
+                    modifier = Modifier.height(SettingsFieldHeight),
+                ) {
+                    Text("保存")
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = controller::refreshJavaRuntimes,
+                    enabled = !scanning,
+                    modifier = Modifier.height(SettingsFieldHeight),
+                ) {
+                    if (scanning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text("检测中…")
+                    } else {
+                        Text("自动检测 Java")
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val chosen = chooseJavaExecutable()
+                        if (chosen != null && !chosen.name.equals("java.exe", ignoreCase = true)) {
+                            controller.notifyUser("请选择 Java 的 bin\\java.exe")
+                        } else if (chosen != null) {
+                            controller.setJavaPath(chosen.absolutePath)
+                            controller.notifyUser("已设置手动 Java：${chosen.absolutePath}")
+                        }
+                    },
+                    modifier = Modifier.height(SettingsFieldHeight),
+                ) {
+                    Text("手动导入 Java…")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "如果版本要求的 Java 主版本没有安装，HCL 会从 Adoptium 下载对应的 Windows x64 Temurin JRE 并验证 SHA-256。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsCard("已检测到的 Java（${runtimes.size}）") {
+            if (scanning && runtimes.isEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("正在查找本机 Java…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else if (runtimes.isEmpty()) {
+                Text(
+                    "没有检测到可用的 Java。可以点击“自动检测 Java”重试，或手动导入 java.exe。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    runtimes.forEach { runtime ->
+                        JavaRuntimeRow(runtime)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
 
+@Composable
+private fun JavaRuntimeRow(runtime: JavaRuntime) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Badge("Java ${runtime.major}")
+            if (runtime.manual) {
+                Spacer(Modifier.width(6.dp))
+                Badge("手动")
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = runtime.executable.absolutePath,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManageSettingsPage(
+    controller: LauncherController,
+    settings: top.haicube.hcl.desktop.data.DesktopSettings,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        SettingsCard("下载源") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (settings.downloadSource == "official") {
+                    Button(onClick = {}) { Text("官方源") }
+                } else {
+                    OutlinedButton(onClick = {
+                        controller.updateSettings { it.copy(downloadSource = "official") }
+                    }) { Text("官方源") }
+                }
+                if (settings.downloadSource == "bmclapi") {
+                    Button(onClick = {}) { Text("BMCLAPI 镜像") }
+                } else {
+                    OutlinedButton(onClick = {
+                        controller.updateSettings { it.copy(downloadSource = "bmclapi") }
+                    }) { Text("BMCLAPI 镜像") }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "镜像覆盖 Mojang 版本清单、客户端、依赖库、资源和 Fabric 元数据，失败时会自动回退官方源。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsCard("实例安装路径") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = settings.instanceFolderPath,
+                    onValueChange = { path ->
+                        controller.updateSettings { it.copy(instanceFolderPath = path) }
+                    },
+                    label = { Text("实例文件夹路径") },
+                    placeholder = { Text("选择 .minecraft 或 versions 文件夹") },
+                    singleLine = true,
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                val current = settings.instanceFolderPath.trim()
+                                    .takeIf { it.isNotEmpty() }
+                                    ?.let(::File)
+                                    ?.takeIf { it.isDirectory }
+                                val chosen = chooseMinecraftDirectory(
+                                    current ?: MinecraftInstallationScanner.defaultMinecraftDir(),
+                                )
+                                if (chosen != null) {
+                                    controller.updateSettings {
+                                        it.copy(instanceFolderPath = chosen.absolutePath)
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Filled.FolderOpen, contentDescription = "选择实例文件夹")
+                        }
+                    },
+                    modifier = Modifier.weight(1f).height(SettingsFieldHeight),
+                )
+                Spacer(Modifier.width(10.dp))
+                Button(
+                    onClick = {
+                        controller.importAllMinecraftProfiles(settings.instanceFolderPath)
+                    },
+                    modifier = Modifier.height(SettingsFieldHeight),
+                ) {
+                    Text("从路径导入所有实例")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "支持 .minecraft、包含 .minecraft 的文件夹，或其中的 versions 文件夹；新建实例会安装到此路径，旁边的按钮会导入其中所有版本实例。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        SettingsCard("数据目录") {
+            Text(
+                text = controller.dataRoot.absolutePath,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = controller::openDataFolder) {
+                Text("打开数据目录")
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "accounts.json、settings.json、实例记录和 Java 运行时都在这里；登录令牌单独保存在 Windows DPAPI 加密文件中。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun LauncherSettingsPage(
+    controller: LauncherController,
+    settings: top.haicube.hcl.desktop.data.DesktopSettings,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
         SettingsCard("外观") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -103,9 +569,9 @@ fun SettingsScreen(controller: LauncherController) {
                             text = accent.name,
                             color = if (selected) {
                                 if (accent.color.luminanceSimple() > 0.56f) {
-                                    androidx.compose.ui.graphics.Color.Black
+                                    Color.Black
                                 } else {
-                                    androidx.compose.ui.graphics.Color.White
+                                    Color.White
                                 }
                             } else {
                                 MaterialTheme.colorScheme.onSurface
@@ -118,253 +584,36 @@ fun SettingsScreen(controller: LauncherController) {
             }
         }
         Spacer(Modifier.height(12.dp))
-
-        SettingsCard("Minecraft 启动") {
-            val manualMemory = settings.memoryMode == MEMORY_MODE_MANUAL
-            val totalMb = AutoMemory.systemMemoryMb()
-            val recommendedMb = AutoMemory.recommendedMb(totalMb)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("内存上限", fontWeight = FontWeight.Bold)
-                    Text(
-                        text = if (manualMemory) {
-                            "手动设置：${AutoMemory.formatMb(settings.memoryMb)}；每次启动使用该堆上限。"
-                        } else {
-                            buildString {
-                                append("自动分配：")
-                                append(AutoMemory.formatMb(recommendedMb))
-                                if (totalMb != null) {
-                                    append("（本机物理内存约 ")
-                                    append((totalMb + 511) / 1024)
-                                    append(" GB）")
-                                }
-                                append("；每次启动时按本机内存重新计算。")
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Badge(if (manualMemory) "手动" else "自动")
-            }
-            Spacer(Modifier.height(7.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MemoryModeChoice(
-                    label = "自动分配",
-                    selected = !manualMemory,
-                    onClick = {
-                        controller.updateSettings { it.copy(memoryMode = MEMORY_MODE_AUTO) }
-                    },
-                )
-                MemoryModeChoice(
-                    label = "手动设置",
-                    selected = manualMemory,
-                    onClick = {
-                        controller.updateSettings { it.copy(memoryMode = MEMORY_MODE_MANUAL) }
-                    },
-                )
-            }
-            if (manualMemory) {
-                Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Slider(
-                        value = memoryGb.coerceIn(1f, 16f),
-                        onValueChange = { memoryGb = it },
-                        onValueChangeFinished = {
-                            controller.updateSettings {
-                                it.copy(
-                                    memoryMb = (memoryGb.roundToInt() * 1024)
-                                        .coerceIn(MEMORY_MIN_MB, MEMORY_MAX_MB),
-                                )
-                            }
-                        },
-                        valueRange = 1f..16f,
-                        steps = 14,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "${memoryGb.roundToInt()} GB",
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.width(64.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Text("下载源", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (settings.downloadSource == "official") {
-                    Button(onClick = {}) { Text("官方源") }
-                } else {
-                    OutlinedButton(onClick = {
-                        controller.updateSettings { it.copy(downloadSource = "official") }
-                    }) { Text("官方源") }
-                }
-                if (settings.downloadSource == "bmclapi") {
-                    Button(onClick = {}) { Text("BMCLAPI 镜像") }
-                } else {
-                    OutlinedButton(onClick = {
-                        controller.updateSettings { it.copy(downloadSource = "bmclapi") }
-                    }) { Text("BMCLAPI 镜像") }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "镜像覆盖 Mojang 版本清单、客户端、依赖库、资源和 Fabric 元数据，失败时会自动回退官方源。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-
-        SettingsCard("全局设置") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("版本隔离（默认）", fontWeight = FontWeight.Bold)
-                    Text(
-                        if (settings.versionIsolationDefault) {
-                            "版本默认使用独立的游戏数据目录；可在版本设置中单独覆盖。"
-                        } else {
-                            "未单独设置的版本共用游戏数据目录：${controller.sharedGameDir().absolutePath}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = settings.versionIsolationDefault,
-                    onCheckedChange = { checked ->
-                        controller.updateSettings { it.copy(versionIsolationDefault = checked) }
-                    },
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            Text("游戏窗口启动状态（默认）", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GameWindowMode.entries.forEach { mode ->
-                    ChoiceChip(
-                        label = mode.label,
-                        selected = settings.gameWindowMode == mode,
-                        onClick = {
-                            controller.updateSettings { it.copy(gameWindowMode = mode) }
-                        },
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "版本设置可继承全局或单独覆盖；关闭隔离时，未隔离版本共用实例安装路径中的游戏数据目录。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-
-        SettingsCard("Java 运行时") {
-            Text("自定义 Java 路径（留空自动检测/下载）", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = javaPath,
-                    onValueChange = { javaPath = it },
-                    singleLine = true,
-                    placeholder = { Text("例如 C:\\Program Files\\Java\\jdk-25\\bin\\java.exe") },
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(10.dp))
-                Button(onClick = {
-                    controller.updateSettings { it.copy(javaPath = javaPath.trim()) }
-                }) {
-                    Text("保存")
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "如果版本要求的 Java 主版本没有安装，HCL 会从 Adoptium 下载对应的 Windows x64 Temurin JRE，并验证 SHA-256。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-
-        SettingsCard("实例安装路径") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = settings.instanceFolderPath,
-                    onValueChange = { path ->
-                        controller.updateSettings { it.copy(instanceFolderPath = path) }
-                    },
-                    label = { Text("实例文件夹路径") },
-                    placeholder = { Text("选择 .minecraft 或 versions 文件夹") },
-                    singleLine = true,
-                    trailingIcon = {
-                        IconButton(
-                            onClick = {
-                                val current = settings.instanceFolderPath.trim()
-                                    .takeIf { it.isNotEmpty() }
-                                    ?.let(::File)
-                                    ?.takeIf { it.isDirectory }
-                                val chosen = chooseMinecraftDirectory(
-                                    current ?: MinecraftInstallationScanner.defaultMinecraftDir(),
-                                )
-                                if (chosen != null) {
-                                    controller.updateSettings {
-                                        it.copy(instanceFolderPath = chosen.absolutePath)
-                                    }
-                                }
-                            },
-                        ) {
-                            Icon(Icons.Filled.FolderOpen, contentDescription = "选择实例文件夹")
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(10.dp))
-                Button(onClick = {
-                    controller.importAllMinecraftProfiles(settings.instanceFolderPath)
-                }) {
-                    Text("从路径导入所有实例")
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "支持 .minecraft、包含 .minecraft 的文件夹，或其中的 versions 文件夹；新建实例会安装到此路径，旁边的按钮会导入其中所有版本实例。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-
         UpdateSettingsCard(controller)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(24.dp))
+    }
+}
 
-        SettingsCard("数据目录") {
+@Composable
+private fun AboutSettingsPage(controller: LauncherController) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+    ) {
+        SettingsCard("HaiCubeLauncher") {
+            Text(
+                text = "版本 ${DesktopBuildInfo.VERSION}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "基于 Millida Launcher 开源内核；Windows 桌面层负责进程、原生 DLL、DPAPI 凭据存储和界面。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
             Text(
                 text = controller.dataRoot.absolutePath,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = controller::openDataFolder) {
-                Text("打开数据目录")
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "accounts.json、settings.json、实例目录和 Java 运行时都在上面这个目录中；登录令牌单独保存在 Windows DPAPI 加密文件中。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
-        Spacer(Modifier.height(12.dp))
-
-        Text(
-            text = "HaiCubeLauncher ${DesktopBuildInfo.VERSION} · 基于 Millida Launcher 开源内核",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 6.dp),
-        )
+        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -412,6 +661,20 @@ private fun MemoryModeChoice(
             },
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
         )
+    }
+}
+
+private fun chooseJavaExecutable(): File? {
+    val chooser = JFileChooser().apply {
+        dialogTitle = "选择 Java 的 java.exe"
+        fileSelectionMode = JFileChooser.FILES_ONLY
+        isAcceptAllFileFilterUsed = false
+        fileFilter = FileNameExtensionFilter("Java 可执行文件 (*.exe)", "exe")
+    }
+    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+        chooser.selectedFile
+    } else {
+        null
     }
 }
 

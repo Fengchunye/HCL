@@ -27,6 +27,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -174,8 +175,51 @@ fun UpdateSettingsCard(controller: LauncherController) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("自动下载更新包", fontWeight = FontWeight.Bold)
+                    Text(
+                        "检测到新版本后自动下载并准备好便携更新包；不会自动重启。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.autoDownloadUpdates,
+                    onCheckedChange = { checked ->
+                        controller.updateSettings { it.copy(autoDownloadUpdates = checked) }
+                        if (checked && update.latest != null && update.preparedDir == null) {
+                            controller.downloadUpdate()
+                        }
+                    },
+                )
+            }
         }
     }
+}
+
+@Composable
+fun UpdateSuccessDialog(controller: LauncherController) {
+    val visible by controller.updateSuccessVisible.collectAsState()
+    if (!visible) return
+    AlertDialog(
+        onDismissRequest = controller::dismissUpdateSuccess,
+        title = {
+            Text(
+                text = "更新成功",
+                fontWeight = FontWeight.ExtraBold,
+            )
+        },
+        text = {
+            Text("已更新到 HaiCubeLauncher ${DesktopBuildInfo.VERSION}。")
+        },
+        confirmButton = {
+            Button(onClick = controller::dismissUpdateSuccess) {
+                Text("知道了")
+            }
+        },
+    )
 }
 
 @Composable

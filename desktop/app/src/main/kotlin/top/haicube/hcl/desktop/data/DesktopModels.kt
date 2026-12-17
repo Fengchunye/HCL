@@ -78,6 +78,10 @@ data class DesktopSettings(
     val selectedInstanceId: String = "",
     val updateCheckInterval: String = UPDATE_CHECK_DEFAULT,
     val lastUpdateCheckAt: Long = 0L,
+    /** Automatically download and prepare an available portable update. */
+    val autoDownloadUpdates: Boolean = false,
+    /** Last launcher version code that completed startup; used for update-success prompt. */
+    val lastLaunchedVersionCode: Int = 0,
     /** Folder containing Minecraft version profiles used by "import all instances". */
     val instanceFolderPath: String = defaultInstanceFolderPath(),
     /** Default for versions that do not override the isolation setting. */
