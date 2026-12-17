@@ -1,15 +1,20 @@
 {
   "available": true,
-  "versionCode": 51,
-  "versionName": "2.0.17",
-  "title": "HCL 2.0.17",
-  "apkUrl": "/downloads/HCL-2.0.17-51.apk",
-  "sha256": "6ab6649eeb0e719c06d607a68264ea3b8a57d20c59f14618a64e3d72fc992aee",
-  "size": 22554674,
-  "publishedAt": "2026-12-17T10:25:18.749Z",
+  "versionCode": 52,
+  "versionName": "2.1.0",
+  "title": "HCL 2.1.0",
+  "apkUrl": "/downloads/HCL-2.1.0-52.apk",
+  "sha256": "d1c1343638bb293e916e4fd9fbb7dc972ddd306a6249dd9c1863bbddd2022bc3",
+  "size": 22634138,
+  "publishedAt": "2026-12-17T15:22:32.283Z",
   "minVersionCode": null,
   "notes": [
-    "版本同步至 2.0.17。"
+    "实例设置新增“游戏设置”和“管理”分类，并显示启动次数；模组、资源包、光影包、存档支持多选、批量启用/禁用/删除和快捷操作。",
+    "首页移除删除按钮；实例设置管理分类区分“从列表中删除”（保留文件）和“删除实例文件夹”（删除前显示警告，共享数据目录不删除）。",
+    "更新设置新增“自动下载更新包”开关，后台定期检查也会自动下载；更新后首次启动显示成功提示。",
+    "状态页支持添加/删除自定义服务器，配置显示名称和备注，并直接探测在线、延迟、版本与人数。",
+    "下载页新增通过 Millida 代理获取的 CurseForge 模组；整合包支持 Modrinth .mrpack、CurseForge 清单、MultiMC/Prism 和通用 ZIP，支持文件选择/分享；下载或导入前弹出实例名称对话框并警告同名实例。",
+    "F3 调试屏幕的版本信息显示 HaiCubeLauncher；启动胶囊箭头方向修正；输入框与按钮高度统一。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.17/HCL-2.0.17-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.0/HCL-2.1.0-android.apk"
 }

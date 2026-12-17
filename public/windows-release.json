@@ -1,21 +1,25 @@
 {
   "available": true,
-  "versionCode": 51,
-  "versionName": "2.0.17",
-  "title": "HaiCubeLauncher 2.0.17",
-  "exeUrl": "/downloads/HaiCubeLauncher-2.0.17-windows-x64.exe",
-  "sha256": "f501a10eac7ae8e5c26b71a80dbfa2f8a7f9b301775eb449515068ef1c81fd91",
-  "size": 120691712,
-  "publishedAt": "2026-12-17T10:25:19.303Z",
+  "versionCode": 52,
+  "versionName": "2.1.0",
+  "title": "HaiCubeLauncher 2.1.0",
+  "exeUrl": "/downloads/HaiCubeLauncher-2.1.0-windows-x64.exe",
+  "sha256": "6ecd013757085c4563df69add77e05132ec9b1be1122443a665f822d6c212199",
+  "size": 120933376,
+  "publishedAt": "2026-12-17T15:22:35.060Z",
   "minVersionCode": null,
   "notes": [
-    "修复开启版本隔离时导入实例的游戏目录：现在直接使用原有 .minecraft/versions/<版本>，模组、存档、配置和 options.txt 不再落到 HCL 临时目录。",
-    "新建实例现在安装到设置中的实例安装路径，隔离数据目录为同一路径下的 versions/<实例名>（重名时自动加后缀）。",
-    "删除实例只移除 HCL 记录，不再删除版本文件夹；设置页补充了实例安装路径的用途说明。"
+    "Windows 设置页按 PCL 风格重构为“游戏 / Java / 管理 / 启动器 / 关于”分类；Java 页支持自动检测、手动导入和运行时列表；新增 F3 自定义信息、IP 协议偏好与进程优先级。",
+    "实例设置页改为侧栏分类与整页滚动，新增概览、游戏设置和管理分类、启动次数、内容图标、多选与快捷操作；高级管理区分“从列表中删除”和“删除实例文件夹”，首页删除入口移除。",
+    "首页导入始终先弹出文件夹选择器，不再修改设置中的实例安装路径；输入框与按钮高度统一。",
+    "账号页支持查看、切换和卸下官方披风，并在 3D 预览中显示当前披风；移除顶部 DPAPI 说明和“Microsoft 正版账号”副标题；状态页移除服务器类型文字。",
+    "状态页新增自定义服务器（地址、显示名称、备注、添加/删除），并直接探测在线、延迟、版本与人数。",
+    "下载页新增通过 Millida 代理获取的 CurseForge 模组；整合包支持 Modrinth .mrpack、CurseForge 清单、MultiMC/Prism 和通用 ZIP，支持拖入窗口；下载或导入前弹出实例名称对话框并警告同名实例。",
+    "更新支持自动下载更新包和更新后首次启动成功提示；F3 调试屏幕的版本信息显示 HaiCubeLauncher。"
   ],
-  "githubExeUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.17/HaiCubeLauncher-2.0.17-windows-x64.exe",
-  "portableUrl": "/downloads/HaiCubeLauncher-2.0.17-windows-x64-portable.zip",
-  "portableSha256": "d9168879de3e986f06ca686bbc1b26ce4ac72c369d9ed0128807363618815505",
-  "portableSize": 118653950,
-  "githubPortableUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.17/HaiCubeLauncher-2.0.17-windows-x64-portable.zip"
+  "githubExeUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.0/HaiCubeLauncher-2.1.0-windows-x64.exe",
+  "portableUrl": "/downloads/HaiCubeLauncher-2.1.0-windows-x64-portable.zip",
+  "portableSha256": "7907a26102131335f9cf45b887056a9f5743d70520b66a71eea1c877dababb65",
+  "portableSize": 118892939,
+  "githubPortableUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.1.0/HaiCubeLauncher-2.1.0-windows-x64-portable.zip"
 }
