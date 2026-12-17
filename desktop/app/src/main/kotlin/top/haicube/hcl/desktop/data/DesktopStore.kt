@@ -10,8 +10,9 @@ import kotlinx.serialization.json.Json
 
 /**
  * Everything the desktop launcher owns: accounts, instances, settings and the
- * encrypted credential vault. Instance folders use the same layout as HCL on
- * Android, so a game directory can be moved between the two by hand.
+ * encrypted credential vault. Imported versions keep their existing Minecraft
+ * installation; HCL-created instances install into the configured installation
+ * root and use per-instance data folders there.
  */
 class DesktopStore(rootOverride: File? = null) {
     val root: File = rootOverride ?: defaultRoot()
@@ -76,8 +77,45 @@ class DesktopStore(rootOverride: File? = null) {
     fun instanceDir(instance: DesktopInstance): File =
         instance.gameDir.takeIf { it.isNotBlank() }?.let(::File) ?: File(instanceRoot, instance.id)
 
-    /** HCL-owned directory used as the isolated game directory for this instance. */
-    fun isolatedDataDir(instance: DesktopInstance): File = File(instanceRoot, instance.id)
+    /**
+     * Isolated game directory. Imported versions run in the original
+     * `versions/<version>` folder; HCL-created instances use their own folder
+     * under the configured installation root's `versions/` directory.
+     */
+    fun isolatedDataDir(instance: DesktopInstance): File {
+        val root = instance.gameDir.takeIf { it.isNotBlank() }
+        if (root != null) {
+            val folder = instance.dataFolder.takeIf { it.isNotBlank() }
+                ?: instance.launchVersionId.takeIf { it.isNotBlank() }
+            if (folder != null) return File(File(root, "versions"), folder)
+        }
+        return File(instanceRoot, instance.id)
+    }
+
+    /**
+     * Minecraft installation root used for newly installed instances. Accepts a
+     * `.minecraft` folder, its parent with a nested `.minecraft`, or the
+     * `versions` folder itself.
+     */
+    fun installationRoot(settings: DesktopSettings): File? {
+        val configured = settings.instanceFolderPath.trim()
+        if (configured.isNotEmpty()) {
+            val selected = File(configured)
+            if (!selected.isDirectory) return null
+            val nested = File(selected, ".minecraft")
+            sequenceOf(selected, nested)
+                .firstOrNull { File(it, "versions").isDirectory }
+                ?.let { return it }
+            if (selected.name.equals("versions", ignoreCase = true)) {
+                return selected.parentFile ?: selected
+            }
+            if (nested.isDirectory) return nested
+            return selected
+        }
+        val appData = System.getenv("APPDATA")?.trim().orEmpty()
+        if (appData.isNotEmpty()) return File(appData, ".minecraft")
+        return null
+    }
 
     /**
      * Game-data directory used when version isolation is off. The configured
@@ -85,21 +123,7 @@ class DesktopStore(rootOverride: File? = null) {
      * versions share saves, mods, configs and options with it (and each other).
      */
     fun sharedGameDir(settings: DesktopSettings): File {
-        val configured = settings.instanceFolderPath.trim()
-        if (configured.isNotEmpty()) {
-            val selected = File(configured)
-            if (selected.isDirectory) {
-                val nested = File(selected, ".minecraft")
-                sequenceOf(selected, nested)
-                    .firstOrNull { File(it, "versions").isDirectory }
-                    ?.let { return it }
-                if (selected.name.equals("versions", ignoreCase = true)) {
-                    return selected.parentFile ?: selected
-                }
-                if (nested.isDirectory) return nested
-                return selected
-            }
-        }
+        installationRoot(settings)?.let { return it }
         val appData = System.getenv("APPDATA")?.trim().orEmpty()
         if (appData.isNotEmpty()) return File(appData, ".minecraft")
         return File(root, "shared-game")

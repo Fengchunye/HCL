@@ -330,7 +330,7 @@ fun SettingsScreen(controller: LauncherController) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                "支持 .minecraft、包含 .minecraft 的文件夹，或其中的 versions 文件夹；旁边的按钮会导入其中所有版本实例。",
+                "支持 .minecraft、包含 .minecraft 的文件夹，或其中的 versions 文件夹；新建实例会安装到此路径，旁边的按钮会导入其中所有版本实例。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

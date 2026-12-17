@@ -39,7 +39,7 @@ compose.desktop {
             modules("java.management", "jdk.management")
             targetFormats(TargetFormat.Exe)
             packageName = "HaiCubeLauncher"
-            packageVersion = "2.0.16"
+            packageVersion = "2.0.17"
             description = "HaiCubeLauncher for Windows"
             vendor = "HaiCube"
             copyright = "© HaiCube"

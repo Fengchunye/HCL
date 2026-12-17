@@ -260,7 +260,7 @@ fun HomeScreen(
     deleteTarget?.let { target ->
         ConfirmDialog(
             title = "删除实例",
-            message = "从 HCL 移除“${target.name}”？如果实例使用独立数据目录，其中的模组、存档和配置也会一并删除；共享数据目录不受影响。",
+            message = "从 HCL 移除“${target.name}”？只会移除实例记录，不会删除 Minecraft 版本文件夹、模组、存档或配置。",
             confirmLabel = "删除",
             onConfirm = {
                 controller.deleteInstance(target.id)

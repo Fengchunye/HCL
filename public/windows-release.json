@@ -1,22 +1,21 @@
 {
   "available": true,
-  "versionCode": 50,
-  "versionName": "2.0.16",
-  "title": "HaiCubeLauncher 2.0.16",
-  "exeUrl": "/downloads/HaiCubeLauncher-2.0.16-windows-x64.exe",
-  "sha256": "66ea6871fc6c41854f46fc3e6951a5797428463e6c612d513f83544d62e426b1",
-  "size": 120687616,
-  "publishedAt": "2026-12-17T08:04:41.738Z",
+  "versionCode": 51,
+  "versionName": "2.0.17",
+  "title": "HaiCubeLauncher 2.0.17",
+  "exeUrl": "/downloads/HaiCubeLauncher-2.0.17-windows-x64.exe",
+  "sha256": "f501a10eac7ae8e5c26b71a80dbfa2f8a7f9b301775eb449515068ef1c81fd91",
+  "size": 120691712,
+  "publishedAt": "2026-12-17T10:25:19.303Z",
   "minVersionCode": null,
   "notes": [
-    "版本设置新增版本隔离与 Minecraft 游戏窗口启动状态（保持游戏设置/窗口化/最大化/全屏）；设置页新增全局设置。",
-    "关闭版本隔离时，未隔离版本共享实例安装路径中的游戏数据目录；导入的实例默认继承全局版本隔离设置。",
-    "皮肤管理移至账号二级页面；Microsoft 账号自动读取官方手臂模型，本地皮肤导入确认后会同步到 Microsoft 账号。",
-    "首页点击实例只选中当前版本，点击齿轮图标进入实例设置；账号页移除离线副标题、“使用这个账号”按钮以及皮肤页多余说明。"
+    "修复开启版本隔离时导入实例的游戏目录：现在直接使用原有 .minecraft/versions/<版本>，模组、存档、配置和 options.txt 不再落到 HCL 临时目录。",
+    "新建实例现在安装到设置中的实例安装路径，隔离数据目录为同一路径下的 versions/<实例名>（重名时自动加后缀）。",
+    "删除实例只移除 HCL 记录，不再删除版本文件夹；设置页补充了实例安装路径的用途说明。"
   ],
-  "githubExeUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.16/HaiCubeLauncher-2.0.16-windows-x64.exe",
-  "portableUrl": "/downloads/HaiCubeLauncher-2.0.16-windows-x64-portable.zip",
-  "portableSha256": "0c4b27cbe41c8a0351acc8b4b4d3c17a33e2a29fc6c511ab9c3930de6d6c0e73",
-  "portableSize": 118650767,
-  "githubPortableUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.16/HaiCubeLauncher-2.0.16-windows-x64-portable.zip"
+  "githubExeUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.17/HaiCubeLauncher-2.0.17-windows-x64.exe",
+  "portableUrl": "/downloads/HaiCubeLauncher-2.0.17-windows-x64-portable.zip",
+  "portableSha256": "d9168879de3e986f06ca686bbc1b26ce4ac72c369d9ed0128807363618815505",
+  "portableSize": 118653950,
+  "githubPortableUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.17/HaiCubeLauncher-2.0.17-windows-x64-portable.zip"
 }

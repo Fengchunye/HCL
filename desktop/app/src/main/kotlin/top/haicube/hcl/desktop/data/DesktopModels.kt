@@ -45,10 +45,15 @@ data class DesktopInstance(
     val loaderVersion: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val gameInstalled: Boolean = false,
-    /** Existing game directory for an instance whose game files live outside the HCL data root. */
+    /** Installation root (usually `.minecraft`) for an imported or HCL-created instance. */
     val gameDir: String = "",
     /** Existing version profile id in [gameDir], when the instance launches a profile already on disk. */
     val launchVersionId: String = "",
+    /**
+     * Folder under `versions/` used as isolated game data for instances created
+     * by HCL. Imported versions leave this empty and use their original profile folder.
+     */
+    val dataFolder: String = "",
     /** Per-version override; null inherits [DesktopSettings.versionIsolationDefault]. */
     val isolated: Boolean? = null,
     /** Per-version game-window override; null inherits [DesktopSettings.gameWindowMode]. */

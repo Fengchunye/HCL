@@ -103,8 +103,8 @@ data class DesktopUpdateState(
 )
 
 object DesktopBuildInfo {
-    const val VERSION = "2.0.16"
-    const val VERSION_CODE = 50
+    const val VERSION = "2.0.17"
+    const val VERSION_CODE = 51
     const val MICROSOFT_CLIENT_ID = "b9255dfc-01d9-45a9-8f57-d6d37d9aa58e"
     const val DEFAULT_SERVER_URL = "https://hcl.fengchunye.top"
 
@@ -1032,6 +1032,16 @@ class LauncherController(
             notify("请选择 ${loader} 版本")
             return false
         }
+        val root = store.installationRoot(settings.value)
+        if (root == null) {
+            notify("请先在设置中填写有效的实例安装路径")
+            return false
+        }
+        if (!runCatching { root.mkdirs() || root.isDirectory }.getOrDefault(false)) {
+            notify("无法创建实例安装路径：${root.absolutePath}")
+            return false
+        }
+        val dataFolder = allocateDataFolder(root, name)
         val instance = DesktopInstance(
             id = UUID.randomUUID().toString(),
             name = name,
@@ -1039,14 +1049,55 @@ class LauncherController(
             versionType = versionType,
             loader = loader,
             loaderVersion = loaderVersion.trim(),
+            gameDir = root.absolutePath,
+            dataFolder = dataFolder,
         )
-        store.ensureGameDataDir(instance, settings.value)
+        runCatching { store.ensureGameDataDir(instance, settings.value) }
+            .onFailure { error ->
+                notify("无法准备实例游戏目录：${error.message ?: "未知错误"}")
+                return false
+            }
+        if (settings.value.instanceFolderPath.isBlank()) {
+            updateSettings { it.copy(instanceFolderPath = root.absolutePath) }
+        }
         val next = instances.value + instance
         instances.value = next
         store.saveInstances(next)
         updateSettings { it.copy(selectedInstanceId = instance.id) }
         notify("已创建实例：$name")
         return true
+    }
+
+    private fun allocateDataFolder(root: File, name: String): String {
+        val versions = File(root, "versions")
+        val taken = instances.value
+            .mapNotNull { it.dataFolder.takeIf(String::isNotBlank) }
+            .map { it.lowercase() }
+            .toMutableSet()
+        val candidateBase = sanitizeDataFolderName(name).ifBlank { "HCLInstance" }
+        var candidate = candidateBase
+        var suffix = 2
+        while (
+            candidate.lowercase() in taken ||
+            File(versions, candidate).exists()
+        ) {
+            candidate = "$candidateBase-$suffix"
+            suffix += 1
+        }
+        return candidate
+    }
+
+    private fun sanitizeDataFolderName(name: String): String {
+        var value = name
+            .replace(Regex("[<>:\"/\\\\|?*\\u0000-\\u001F]"), "_")
+            .trim()
+            .trimEnd('.', ' ')
+            .take(48)
+        if (value.isBlank() || value == "." || value == "..") return ""
+        if (value.substringBefore('.').uppercase() in WINDOWS_RESERVED_NAMES) {
+            value = "_$value"
+        }
+        return value
     }
 
     fun importAllMinecraftProfiles(path: String): Int {
@@ -1127,7 +1178,9 @@ class LauncherController(
         if (settings.value.selectedInstanceId == id) {
             updateSettings { it.copy(selectedInstanceId = next.firstOrNull()?.id.orEmpty()) }
         }
-        runCatching { store.isolatedDataDir(target).deleteRecursively() }
+        if (target.gameDir.isBlank()) {
+            runCatching { File(store.instanceRoot, target.id).deleteRecursively() }
+        }
         notify("已删除实例：${target.name}")
     }
 
@@ -1152,7 +1205,7 @@ class LauncherController(
                 val result = gameLauncher.launch(instance, session, settings.value) { stage, fraction ->
                     operation.value = operation.value?.copy(stage = stage, progress = fraction)
                 }
-                markInstalled(instance.id)
+                markInstalled(instance.id, result.versionId)
                 operation.value = null
                 notify("已启动 ${instance.name}")
                 scope.launch {
@@ -1189,9 +1242,14 @@ class LauncherController(
         if (operation.value?.running == false) operation.value = null
     }
 
-    private fun markInstalled(id: String) {
+    private fun markInstalled(id: String, versionId: String = "") {
         val updated = instances.value.map {
-            if (it.id == id && !it.gameInstalled) it.copy(gameInstalled = true) else it
+            if (it.id != id) return@map it
+            val installed = it.copy(
+                gameInstalled = true,
+                launchVersionId = it.launchVersionId.ifBlank { versionId },
+            )
+            if (installed == it) it else installed
         }
         if (updated == instances.value) return
         instances.value = updated
@@ -1346,5 +1404,10 @@ class LauncherController(
         const val REFRESH_MARGIN_MS = 60 * 60 * 1000L
         const val SKIN_MAX_BYTES = 4 * 1024 * 1024
         val ILLEGAL_NAME_CHARS = Regex("[\\u0000-\\u001f\\u007f<>/\\\\:]")
+        val WINDOWS_RESERVED_NAMES: Set<String> = setOf(
+            "CON", "PRN", "AUX", "NUL",
+            "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        )
     }
 }

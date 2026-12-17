@@ -1,15 +1,15 @@
 {
   "available": true,
-  "versionCode": 50,
-  "versionName": "2.0.16",
-  "title": "HCL 2.0.16",
-  "apkUrl": "/downloads/HCL-2.0.16-50.apk",
-  "sha256": "34514766ec2b3538bc7f1b4902a9dc537a5a68a391a754745e4a0867f026feb1",
-  "size": 22554678,
-  "publishedAt": "2026-12-17T08:04:28.541Z",
+  "versionCode": 51,
+  "versionName": "2.0.17",
+  "title": "HCL 2.0.17",
+  "apkUrl": "/downloads/HCL-2.0.17-51.apk",
+  "sha256": "6ab6649eeb0e719c06d607a68264ea3b8a57d20c59f14618a64e3d72fc992aee",
+  "size": 22554674,
+  "publishedAt": "2026-12-17T10:25:18.749Z",
   "minVersionCode": null,
   "notes": [
-    "版本设置新增版本隔离（跟随全局/开启/关闭）；设置中新增全局默认版本隔离，关闭后未隔离版本共享游戏数据目录。"
+    "版本同步至 2.0.17。"
   ],
-  "githubApkUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.16/HCL-2.0.16-android.apk"
+  "githubApkUrl": "https://github.com/Fengchunye/HaiCubeLauncher/releases/download/v2.0.17/HCL-2.0.17-android.apk"
 }
