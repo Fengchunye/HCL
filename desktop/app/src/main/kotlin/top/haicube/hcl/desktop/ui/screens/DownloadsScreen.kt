@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.io.IOException
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 import kotlinx.coroutines.CancellationException
@@ -64,11 +65,13 @@ import net.millida.launcher.core.http.HttpError
 import net.millida.launcher.core.loader.LoaderVersion
 import net.millida.launcher.core.mojang.VersionManifest
 import top.haicube.hcl.desktop.LauncherController
+import top.haicube.hcl.desktop.data.CurseForgeDesktopClient
 import top.haicube.hcl.desktop.data.DesktopInstance
 import top.haicube.hcl.desktop.data.DesktopModrinthFilters
 import top.haicube.hcl.desktop.data.DesktopModrinthProject
 import top.haicube.hcl.desktop.data.DesktopModrinthVersion
 import top.haicube.hcl.desktop.data.ModrinthDesktopClient
+import top.haicube.hcl.desktop.data.ProjectSource
 import top.haicube.hcl.desktop.data.normalizeModrinthFilters
 import top.haicube.hcl.desktop.ui.Badge
 import top.haicube.hcl.desktop.ui.HclCard
@@ -104,9 +107,11 @@ fun DownloadsScreen(
     val instances by controller.instances.collectAsState()
     val scope = rememberCoroutineScope()
     val modrinth = remember { ModrinthDesktopClient() }
+    val curseForge = remember { CurseForgeDesktopClient() }
 
     var category by remember { mutableStateOf(DownloadCategory.GAME) }
     var query by remember { mutableStateOf("") }
+    var modSource by remember { mutableStateOf(ProjectSource.MODRINTH) }
 
     var versions by remember { mutableStateOf<List<VersionManifest.ManifestEntry>?>(null) }
     var versionsLoading by remember { mutableStateOf(true) }
@@ -135,6 +140,7 @@ fun DownloadsScreen(
 
     var detailProject by remember { mutableStateOf<DesktopModrinthProject?>(null) }
     var detailVersions by remember { mutableStateOf<List<DesktopModrinthVersion>>(emptyList()) }
+    var detailDescription by remember { mutableStateOf("") }
     var detailLoading by remember { mutableStateOf(false) }
     var detailError by remember { mutableStateOf<String?>(null) }
     var detailGeneration by remember { mutableStateOf(0) }
@@ -147,6 +153,9 @@ fun DownloadsScreen(
     var localImportProgress by remember { mutableStateOf<Float?>(null) }
     var contentDownloadJob by remember { mutableStateOf<Job?>(null) }
     var localImportJob by remember { mutableStateOf<Job?>(null) }
+
+    fun sourceFor(projectType: String): ProjectSource =
+        if (projectType == "mod") modSource else ProjectSource.MODRINTH
 
     LaunchedEffect(versionsReload) {
         versionsLoading = true
@@ -191,6 +200,7 @@ fun DownloadsScreen(
         queryValue: String,
         newFilters: DesktopModrinthFilters,
     ) {
+        val source = sourceFor(projectType)
         val normalized = normalizeModrinthFilters(projectType, newFilters)
         filters = normalized
         searchGeneration += 1
@@ -200,7 +210,11 @@ fun DownloadsScreen(
         searchResults = emptyList()
         scope.launch {
             try {
-                val results = modrinth.search(projectType, queryValue, normalized)
+                val results = if (source == ProjectSource.CURSEFORGE) {
+                    curseForge.search(queryValue, normalized)
+                } else {
+                    modrinth.search(projectType, queryValue, normalized)
+                }
                 if (generation == searchGeneration) {
                     searchResults = results
                     searching = false
@@ -211,7 +225,31 @@ fun DownloadsScreen(
                 if (generation == searchGeneration) {
                     searching = false
                     searchResults = emptyList()
-                    searchError = modrinthErrorText(error, "Modrinth 搜索失败")
+                    searchError = if (source == ProjectSource.CURSEFORGE) {
+                        error.message ?: "CurseForge 搜索失败，请检查网络后重试"
+                    } else {
+                        modrinthErrorText(error, "Modrinth 搜索失败")
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectModSource(source: ProjectSource) {
+        if (category != DownloadCategory.MOD || modSource == source) return
+        modSource = source
+        detailProject = null
+        detailDescription = ""
+        searchCategories = emptyList()
+        searchModrinthNow("mod", query, filters)
+        if (source == ProjectSource.MODRINTH) {
+            scope.launch {
+                try {
+                    searchCategories = modrinth.categories("mod")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // The category dropdown stays usable with the remaining filters.
                 }
             }
         }
@@ -222,22 +260,35 @@ fun DownloadsScreen(
         val generation = detailGeneration
         detailProject = project
         detailVersions = emptyList()
+        detailDescription = ""
         detailLoading = true
         detailError = null
         scope.launch {
             try {
-                val found = modrinth.versions(project.id)
+                val found = if (project.source == ProjectSource.CURSEFORGE) {
+                    curseForge.versions(project.id)
+                } else {
+                    modrinth.versions(project.id)
+                }
                 if (generation == detailGeneration) {
                     detailVersions = found
                     detailLoading = false
                     detailError = null
+                }
+                if (project.source == ProjectSource.CURSEFORGE) {
+                    val description = curseForge.description(project.id)
+                    if (generation == detailGeneration) detailDescription = description
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (generation == detailGeneration) {
                     detailLoading = false
-                    detailError = modrinthErrorText(error, "加载版本列表失败")
+                    detailError = if (project.source == ProjectSource.CURSEFORGE) {
+                        error.message ?: "CurseForge 版本列表加载失败，请检查网络后重试"
+                    } else {
+                        modrinthErrorText(error, "加载版本列表失败")
+                    }
                 }
             }
         }
@@ -247,6 +298,7 @@ fun DownloadsScreen(
         detailGeneration += 1
         detailProject = null
         detailVersions = emptyList()
+        detailDescription = ""
         detailLoading = false
         detailError = null
     }
@@ -274,20 +326,38 @@ fun DownloadsScreen(
         downloadProgress = 0f
         contentDownloadJob = scope.launch {
             try {
-                val target = controller.downloadContentFile(
-                    file = file,
-                    projectType = project.projectType,
-                    targetInstanceId = targetInstanceId,
-                ) { progress ->
-                    scope.launch {
-                        if (downloadingVersionId == versionId) downloadProgress = progress
+                val candidates = if (project.source == ProjectSource.CURSEFORGE) {
+                    curseForge.downloadFiles(project.id, version)
+                } else {
+                    listOf(file)
+                }
+                if (candidates.isEmpty()) throw IOException("该文件没有可用的下载地址")
+                var lastError: Exception? = null
+                var target: File? = null
+                for (candidate in candidates) {
+                    try {
+                        target = controller.downloadContentFile(
+                            file = candidate,
+                            projectType = project.projectType,
+                            targetInstanceId = targetInstanceId,
+                        ) { progress ->
+                            scope.launch {
+                                if (downloadingVersionId == versionId) downloadProgress = progress
+                            }
+                        }
+                        break
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        lastError = error
                     }
                 }
+                val downloaded = target ?: throw lastError ?: IOException("下载失败，请稍后重试")
                 if (targetInstanceId == null) {
-                    controller.notifyUser("已下载到：${target.absolutePath}")
+                    controller.notifyUser("已下载到：${downloaded.absolutePath}")
                 } else {
                     val instance = controller.instances.value.firstOrNull { it.id == targetInstanceId }
-                    controller.notifyUser("已安装到 ${instance?.name ?: "实例"}：${target.name}")
+                    controller.notifyUser("已安装到 ${instance?.name ?: "实例"}：${downloaded.name}")
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -419,20 +489,23 @@ fun DownloadsScreen(
         val resetFilters = normalizeModrinthFilters(type, filters.copy(category = ""))
         searchCategories = emptyList()
         searchModrinthNow(type, query, resetFilters)
-        try {
-            searchCategories = modrinth.categories(type)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // The category dropdown stays usable with the remaining filters.
+        if (sourceFor(type) == ProjectSource.MODRINTH) {
+            try {
+                searchCategories = modrinth.categories(type)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The category dropdown stays usable with the remaining filters.
+            }
         }
     }
 
+    val selectedSource = category.modrinthType?.let { sourceFor(it) } ?: ProjectSource.MODRINTH
     val activeFilterCount = listOf(
         filters.gameVersion.isNotBlank(),
         filters.loader.isNotBlank(),
-        filters.category.isNotBlank(),
-        filters.sort != "relevance",
+        selectedSource == ProjectSource.MODRINTH && filters.category.isNotBlank(),
+        selectedSource == ProjectSource.MODRINTH && filters.sort != "relevance",
     ).count { it }
 
     Column(Modifier.fillMaxSize()) {
@@ -449,6 +522,7 @@ fun DownloadsScreen(
                 onRetry = { openProject(detail) },
                 onDownload = { version -> requestContentDownload(detail, version) },
                 onCancelDownload = { cancelContentDownload() },
+                description = detailDescription,
             )
         } else {
             LazyColumn(
@@ -459,7 +533,7 @@ fun DownloadsScreen(
                 item {
                     PageHeader(
                         title = "下载",
-                        subtitle = "游戏版本、加载器与 Modrinth 扩展资源",
+                        subtitle = "游戏版本、加载器与 Modrinth / CurseForge 扩展资源",
                         trailing = {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = onOpenHome) { Text("返回首页") }
@@ -494,6 +568,29 @@ fun DownloadsScreen(
                                     }
                                 },
                             )
+                        }
+                    }
+                }
+
+                if (category == DownloadCategory.MOD) {
+                    item {
+                        Row(
+                            modifier = Modifier.padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "来源",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            ProjectSource.entries.forEach { source ->
+                                FilterChip(
+                                    selected = modSource == source,
+                                    onClick = { selectModSource(source) },
+                                    label = { Text(source.label) },
+                                )
+                            }
                         }
                     }
                 }
@@ -708,7 +805,7 @@ fun DownloadsScreen(
                             }
                         }
                         when {
-                            searching -> item { LoadingCard("正在搜索 Modrinth…") }
+                            searching -> item { LoadingCard("正在搜索 ${selectedSource.label}…") }
                             searchError != null -> item {
                                 ErrorCard(searchError.orEmpty()) {
                                     category.modrinthType?.let { type ->
@@ -719,13 +816,16 @@ fun DownloadsScreen(
                             searchResults.isEmpty() -> item {
                                 MessageCard("没有找到相关${category.label}，换个关键词或调整筛选条件试试。")
                             }
-                            else -> items(searchResults, key = { it.id }) { project ->
+                            else -> items(
+                                searchResults,
+                                key = { "${it.source.id}:${it.id}" },
+                            ) { project ->
                                 ModrinthProjectCard(project) { openProject(project) }
                             }
                         }
                         item {
                             Text(
-                                text = "搜索结果来自 Modrinth；点击项目查看可用版本，再选择安装到实例或仅下载文件。",
+                                text = "搜索结果来自 ${selectedSource.label}；点击项目查看可用版本，再选择安装到实例或仅下载文件。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -776,6 +876,7 @@ fun DownloadsScreen(
                 categoryLabel = category.label,
                 filters = filters,
                 categories = searchCategories,
+                source = selectedSource,
                 onDismiss = { showFilters = false },
                 onApply = { applied ->
                     showFilters = false

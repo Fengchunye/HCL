@@ -64,6 +64,7 @@ import top.haicube.hcl.data.GameInstance
 import top.haicube.hcl.data.ModrinthInstallRules
 import top.haicube.hcl.data.ModrinthProject
 import top.haicube.hcl.data.ModrinthVersion
+import top.haicube.hcl.data.ProjectSource
 import top.haicube.hcl.ui.DownloadsUiState
 import top.haicube.hcl.ui.components.HclCard
 import top.haicube.hcl.ui.components.TagChip
@@ -161,6 +162,11 @@ internal fun ModrinthProjectDetailPage(
         item {
             ProjectHeader(project)
         }
+        if (downloads.detailDescription.isNotBlank()) {
+            item(key = "description") {
+                ProjectDescriptionCard(downloads.detailDescription)
+            }
+        }
         item {
             Row(
                 modifier = Modifier
@@ -216,7 +222,7 @@ internal fun ModrinthProjectDetailPage(
                     key = { row ->
                         when (row) {
                             is ModrinthVersionRow.Group -> "group:${row.group.gameVersion}"
-                            is ModrinthVersionRow.Version -> "version:${row.version.id}"
+                            is ModrinthVersionRow.Version -> "version:${row.version.source.id}:${row.version.id}"
                         }
                     },
                 ) { row ->
@@ -334,6 +340,10 @@ private fun ProjectHeader(project: ModrinthProject) {
                             else -> project.projectType
                         },
                     )
+                    if (project.source == ProjectSource.CURSEFORGE) {
+                        Spacer(Modifier.width(6.dp))
+                        TagChip("CurseForge")
+                    }
                 }
                 if (project.description.isNotBlank()) {
                     Text(
@@ -346,6 +356,28 @@ private fun ProjectHeader(project: ModrinthProject) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ProjectDescriptionCard(description: String) {
+    HclCard(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Column {
+            Text(
+                text = "项目介绍",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
